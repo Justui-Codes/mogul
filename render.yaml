@@ -1,0 +1,27 @@
+# Render-Blueprint: Spiel-Server + Datenbank. Render trägt die Datenbank-Adresse selbst als DATABASE_URL ein.
+services:
+  - type: web
+    name: mogul
+    runtime: node
+    region: frankfurt
+    plan: free
+    branch: main
+    buildCommand: npm install
+    startCommand: node server.js
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mogul-db
+          property: connectionString
+      - key: RESTORE_SECRET
+        sync: false
+
+databases:
+  - name: mogul-db
+    region: frankfurt
+    plan: free
+    postgresMajorVersion: "17"
+    databaseName: mogul_db_mgf8
+    user: mogul_db_mgf8_user
+    ipAllowList: []
