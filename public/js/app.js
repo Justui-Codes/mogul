@@ -845,6 +845,7 @@ async function renderAdmin(reload = true) {
     h('div', { class: 'ad-btns' },
       h('button', { class: 'btn ghost sm', onclick: () => giveAll() }, '🎁 Allen Taler geben'),
       h('button', { class: 'btn ghost sm', onclick: () => exportAll() }, '💾 Sicherung'),
+      h('button', { class: 'btn ghost sm', onclick: () => openTransfer() }, '📦 Umzug'),
       h('button', { class: 'btn ghost sm', onclick: () => { sfx.tap(); renderAdmin(true); } }, '↻ Aktualisieren')));
   const list = h('div', { class: 'ad-list' });
   const drawList = () => {
@@ -875,6 +876,30 @@ function giveAll() {
     h('div', { class: 'field' }, h('label', {}, 'Nachricht (optional)'), h('input', { class: 'nm', maxlength: 14, placeholder: 'z. B. Testrunde', oninput: (e) => { f.note = e.target.value; } })),
     h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('giveall') }, 'Abbrechen'),
       h('button', { class: 'btn good', onclick: async () => { closeModal('giveall'); if (await adminDo({ op: 'coinsAll', delta: f.n, note: f.note }, `${num(f.n)} Taler an alle verteilt`)) renderAdmin(true); } }, 'Verteilen'))), { mw: 440 });
+}
+
+// Umzug auf einen anderen Server: Konten samt Passwörtern exportieren bzw. importieren
+function openTransfer() {
+  const out = h('div', { class: 'sub' });
+  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    let data; try { data = JSON.parse(await f.text()); } catch { toast('Datei ist kein gültiges JSON.', 'err'); return; }
+    const r = await adminDo({ op: 'transferImport', data });
+    if (r) { sfx.kaching(); out.textContent = `✅ ${r.added} Konten übernommen, ${r.skipped} übersprungen (gab es schon).`; toast(`📦 ${r.added} Konten übernommen`); }
+  } });
+  openModal('transfer', (card) => card.append(
+    h('h3', {}, '📦 Umzug auf einen anderen Server'),
+    h('p', { class: 'sub' }, '1. Auf dem alten Server »Exportieren« – die Datei enthält alle Konten mit Passwörtern (verschlüsselt). Gut aufbewahren und niemandem geben!'),
+    h('p', { class: 'sub' }, '2. Auf dem neuen Server als Admin anmelden (erstes Konto dort = Admin) und »Importieren«. Danach melden sich alle mit E-Mail und Passwort wie gewohnt an.'),
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'btn blue', onclick: async () => {
+        const r = await adminDo({ op: 'transferExport' }); if (!r) return;
+        const blob = new Blob([JSON.stringify(r)], { type: 'application/json' });
+        const a = h('a', { href: URL.createObjectURL(blob), download: `mogul-umzug-${new Date().toISOString().slice(0, 10)}.json` });
+        document.body.append(a); a.click(); a.remove(); out.textContent = `💾 ${r.accounts.length} Konten exportiert.`;
+      } }, '💾 Exportieren'),
+      h('button', { class: 'btn good', onclick: () => file.click() }, '📥 Importieren')),
+    out, file), { mw: 540 });
 }
 
 async function exportAll() {

@@ -293,10 +293,10 @@ setInterval(() => {
 
 // ───────────────────────── API ─────────────────────────
 
-function readBody(req) {
+function readBody(req, max = 600000) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > 600000) { reject(new Error('zu groß')); req.destroy(); } else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > max) { reject(new Error('zu groß')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch { reject(new Error('Ungültiges JSON')); } });
     req.on('error', reject);
   });
@@ -351,7 +351,7 @@ async function handleApi(req, res, url) {
 
   if (req.method !== 'POST') return fail(res, 'Nicht erlaubt.', 405);
   let body;
-  try { body = await readBody(req); } catch (e) { return fail(res, e.message); }
+  try { body = await readBody(req, route === "/api/admin" ? 20_000_000 : 600000); } catch (e) { return fail(res, e.message); }
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 

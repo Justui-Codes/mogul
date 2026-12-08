@@ -194,3 +194,19 @@ node test/sim.js 500   # beliebige Anzahl
 * **Neue Version einspielen**: Server aktualisieren und die App einmal schließen/neu öffnen. Bei Änderungen an
   Dateien in `public/` die Zahl in `CACHE` in `public/sw.js` (`mogul-v1` → `mogul-v2`) erhöhen, damit Geräte den
   Cache erneuern.
+
+## Eigener Server zu Hause (Proxmox)
+
+In der Proxmox-Oberfläche links den Server anklicken → **Shell** → diesen Befehl einfügen:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Justui-Codes/mogul/main/scripts/proxmox-install.sh)"
+```
+
+Das Skript legt einen kleinen Debian-Container `mogul` an, installiert Node.js und das Spiel als Dienst
+(startet automatisch mit) und holt sich **alle 5 Minuten neue Updates von GitHub**. Konten liegen dort
+dauerhaft in `/opt/mogul-data`. Ein zweiter Aufruf aktualisiert nur.
+
+**Konten umziehen:** Auf dem alten Server im Admin-Menü **📦 Umzug → Exportieren**, auf dem neuen Server
+als erstes Konto registrieren (wird Admin) und **📦 Umzug → Importieren**. Alle melden sich danach mit
+ihrer E-Mail und ihrem Passwort an.

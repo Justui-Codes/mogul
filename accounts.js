@@ -297,6 +297,23 @@ export async function admin(me, b, online) {
   const op = b.op;
   if (op === 'list') return { persistent: !!db, list: [...accounts.values()].map((a) => summary(a, online)).sort((x, y) => (y.seen || 0) - (x.seen || 0)) };
   if (op === 'export') return { at: Date.now(), accounts: [...accounts.values()].map((a) => { const { pw, sessions, ...r } = a; return r; }) };
+  // Umzug auf einen anderen Server: vollständige Konten (mit Passwort-Prüfwert, ohne Sitzungen)
+  if (op === 'transferExport') return { kind: 'mogul-umzug', v: 1, at: Date.now(), accounts: [...accounts.values()].map((a) => { const { sessions, ...r } = a; return r; }) };
+  if (op === 'transferImport') {
+    const d = b.data;
+    if (!d || d.kind !== 'mogul-umzug' || !Array.isArray(d.accounts)) throw new Error('Das ist keine Umzugsdatei.');
+    let added = 0, skipped = 0;
+    for (const src of d.accounts.slice(0, 20000)) {
+      if (!src?.id || !src.email || !src.pw?.s || !src.pw?.h) { skipped++; continue; }
+      const email = normEmail(src.email);
+      if (accounts.has(src.id) || byEmail.has(email)) { skipped++; continue; }
+      const a = { ...src, email, sessions: [] };
+      if (a.code && byCode.has(a.code)) a.code = newCode();
+      index(a); save(a); added++;
+    }
+    console.log(`📦 Umzug: ${added} Konten übernommen, ${skipped} übersprungen.`);
+    return { ok: true, added, skipped };
+  }
   if (op === 'coinsAll') {
     const d = Math.trunc(+b.delta); if (!Number.isFinite(d) || !d || Math.abs(d) > 100000) throw new Error('Ungültiger Betrag.');
     for (const a of accounts.values()) { a.coins = Math.max(0, a.coins + d); save(a); hooks.changed(a); if (d > 0) hooks.gift(a, d, cleanName(b.note, '')); }
