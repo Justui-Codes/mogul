@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mogul – Das Immobilien-Brettspiel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Mogul: Kaufen, Bauen, Kassieren – das animierte Immobilien-Brettspiel für iPad und Browser. Zusammen spielen am gleichen iPad oder online mit Raumcode.">
+<meta name="theme-color" content="#0a0f2c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mogul">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<main id="app">
+  <!-- Startbildschirm -->
+  <section id="home" class="screen"></section>
+  <!-- Einrichten / Lobby / Beitreten -->
+  <section id="setup" class="screen"></section>
+  <!-- Spiel -->
+  <section id="game" class="screen">
+    <div class="stage" id="stage">
+      <div class="board-wrap" id="boardWrap"><div class="board" id="board"><div class="grid" id="grid"></div></div></div>
+      <div class="overlay" id="overlay"></div>
+      <div class="banner" id="banner"></div>
+    </div>
+    <aside class="panel" id="panel">
+      <header class="hud" id="hud"></header>
+      <div class="players" id="players"></div>
+      <div class="bar" id="bar"></div>
+      <div class="log" id="log"></div>
+    </aside>
+  </section>
+</main>
+
+<div id="modals"></div>
+<div id="toasts"></div>
+<div id="rotate-hint">Dreh dein iPad quer – dann sieht das Brett am besten aus 🎲</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

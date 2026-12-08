@@ -1,0 +1,887 @@
+// Spielbildschirm: Zustand → Oberfläche, Ereignis-Animationen, Seitenleiste, Dialoge
+import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES } from './data.js';
+import {
+  expectedActor, rentFor, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, ownedBy, ownsAll,
+  houseSupply, netWorth, liquidValue, tradable,
+} from './engine.js';
+import { botAction } from './bot.js';
+import { board, tokenOf, CHEST_SVG } from './board.js';
+import { sfx, setSfx, setMusic, isSfx, isMusic, unlock } from './sfx.js';
+import * as fx from './fx.js';
+import { $, h, toast, openModal, closeModal, isOpen, refreshModals, closeAllModals } from './dom.js';
+import { ls } from './net.js';
+
+const G = {
+  session: null, me: null, room: null, cur: null, lastSeq: -1, queue: [], playing: false, lock: false,
+  disp: { owner: {}, h: {}, m: {}, cash: {}, out: {} }, activePid: null, cards: {}, botT: null, exit: null, tradeDraft: null, winShown: false, tilt: 14,
+};
+export const game = { start, stop, onSync, layout, get running() { return !!G.session; } };
+
+const GROUP_ORDER = ['brown', 'lightblue', 'pink', 'orange', 'red', 'yellow', 'green', 'darkblue', 'rail', 'util'];
+const DECK = { chest: { c1: '#ffe27a', c2: '#f2b705', title: 'Gemeinschaftsfeld', icon: 'chest' }, chance: { c1: '#ffb14d', c2: '#f07c1a', title: 'Ereignisfeld', icon: '?' } };
+
+// ═════════════════════════ Start / Stop ═════════════════════════
+
+function start({ session, onExit, onRematch }) {
+  stop();
+  G.session = session; G.exit = onExit; G.rematch = onRematch;
+  G.me = null; G.cur = null; G.lastSeq = -1; G.queue = []; G.playing = false; G.lock = false; G.winShown = false; G.room = null;
+  G.tilt = Number(ls.get('mogul.tilt') ?? 11);
+  fx.speed.f = ls.get('mogul.fast') ? 1.7 : 1;
+  $('#log').innerHTML = '';
+  $('#overlay').innerHTML = '';
+  layout();
+}
+
+function stop(keepSession = false) {
+  clearTimeout(G.botT);
+  if (G.session && !keepSession) G.session.close();
+  G.session = null; G.cur = null; G.queue = []; G.playing = false;
+  closeAllModals();
+}
+
+export function layout() {
+  const game = $('#game'); if (!game.classList.contains('on') && !G.cur) return;
+  const W = game.clientWidth, H = game.clientHeight;
+  const portrait = H > W * 1.02;
+  let size, panelW = 0;
+  if (!portrait) {
+    panelW = Math.round(Math.min(400, Math.max(330, W * 0.31)));
+    size = Math.min(H - 14, W - panelW - 14);
+  } else {
+    const panelH = Math.max(300, H * 0.36);
+    size = Math.min(W - 10, H - panelH);
+  }
+  size = Math.max(280, Math.floor(size));
+  game.classList.toggle('portrait', portrait);
+  game.style.setProperty('--bs', size + 'px');
+  game.style.setProperty('--panel-w', panelW + 'px');
+  document.documentElement.style.setProperty('--bs', size + 'px');
+  $('#board').style.setProperty('--tilt', (portrait ? Math.min(G.tilt, 10) : G.tilt) + 'deg');
+  if (G.cur) requestAnimationFrame(() => board.place(G.cur.players, true));
+}
+addEventListener('resize', () => game.layout());
+addEventListener('orientationchange', () => setTimeout(() => game.layout(), 250));
+
+// ═════════════════════════ Synchronisierung ═════════════════════════
+
+function onSync(msg) {
+  if (msg.room) G.room = msg.room;
+  if (msg.you !== undefined) G.me = msg.you === null || msg.you < 0 ? null : msg.you;
+  if (!msg.state) return;
+  const st = msg.state;
+  const first = G.lastSeq < 0;
+  if (!first && st.seq === G.lastSeq && !msg.snapshot) { if (G.cur) { renderPlayers(); renderBar(); } return; }
+  if (!first && st.seq < G.lastSeq) return;
+  const contiguous = !first && st.seq === G.lastSeq + 1 && msg.events && msg.events.length;
+  G.lock = false;
+  G.queue.push({ state: st, events: contiguous ? msg.events : null, first });
+  G.lastSeq = st.seq;
+  pump();
+}
+
+async function pump() {
+  if (G.playing) return;
+  G.playing = true;
+  pending(true);
+  try {
+    while (G.queue.length) {
+      const it = G.queue.shift();
+      if (it.first || !G.cur) initGame(it.state);
+      else if (it.events) { fx.speed.f = (ls.get('mogul.fast') ? 1.7 : 1) * (G.queue.length > 1 ? 2.2 : 1); await play(it.events, it.state); fx.speed.f = ls.get('mogul.fast') ? 1.7 : 1; }
+      applyState(it.state, !it.events);
+    }
+  } catch (e) { console.error(e); }
+  G.playing = false;
+  pending(false);
+  afterIdle();
+}
+
+function initGame(st) {
+  $('#overlay').innerHTML = '';
+  $('#log').innerHTML = '';
+  G.disp = { owner: {}, h: {}, m: {}, cash: {}, out: {} };
+  for (const p of st.players) G.disp.cash[p.id] = p.cash;
+  board.build(st.players, (id) => openDeed(id));
+  board.place(st.players, true);
+  buildHud();
+  buildPlayers(st);
+  G.cur = st;
+  for (const m of st.log.slice(-7)) appendLog(m, false);
+  // Fallspiel: Figuren purzeln aufs Brett
+  st.players.forEach((p, i) => {
+    const rec = board.tokens.get(p.id);
+    if (rec) rec.pawn.animate([{ transform: 'translateY(-420px) scale(1.6)', opacity: 0 }, { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.7 }, { transform: 'translateY(-14px) scale(.95,1.1)', offset: 0.85 }, { transform: 'translateY(0) scale(1)' }], { duration: 900, delay: 700 + i * 140, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'backwards' });
+  });
+  sfx.whoosh();
+}
+
+function afterIdle() {
+  if (!G.cur) return;
+  renderBar(); renderOverlay(); refreshModals();
+  const st = G.cur, v = viewer();
+  // Handelsangebot an mich?
+  if (st.trade && v !== null && st.trade.to === v && !isOpen('tradeIn')) openTradeIn();
+  if ((!st.trade || st.trade.to !== v) && isOpen('tradeIn')) closeModal('tradeIn');
+  if (st.phase === 'gameover') showWin();
+  kickBots();
+}
+
+function kickBots() {
+  clearTimeout(G.botT);
+  if (!G.session || G.session.mode !== 'local' || G.playing || G.queue.length || !G.cur) return;
+  const a = botAction(G.cur);
+  if (!a) return;
+  G.botT = setTimeout(() => { if (!G.playing && !G.queue.length && G.session) G.session.send(a); }, 750 / fx.speed.f);
+}
+
+// Wer sitzt vor diesem Bildschirm? (Hotseat: der, der gerade handeln muss – sofern kein Computer)
+function viewer() {
+  if (!G.cur) return null;
+  if (G.session.mode === 'local') {
+    const a = expectedActor(G.cur);
+    return a !== null && !G.cur.players[a].bot ? a : null;
+  }
+  return G.me;
+}
+
+function pending(on) { $('#bar').classList.toggle('busy', on); $('#overlay').classList.toggle('wait', on); }
+
+async function act(action) {
+  if (G.lock || G.playing) return;
+  unlock(); sfx.tap();
+  G.lock = true;
+  pending(true);
+  setTimeout(() => { G.lock = false; if (!G.playing) pending(false); }, 2500);
+  const r = await G.session.send({ ...action, by: G.session.mode === 'local' ? (action.by ?? viewer()) : undefined });
+  if (r.error) { G.lock = false; pending(false); toast(r.error, 'err'); sfx.error(); }
+}
+
+// ═════════════════════════ Zustand anwenden ═════════════════════════
+
+function applyState(st, instant) {
+  G.cur = st;
+  for (const id of OWNABLE) {
+    const pr = st.props[id];
+    if (G.disp.owner[id] !== pr.o) { board.setOwner(id, pr.o, st.players, !instant); G.disp.owner[id] = pr.o; }
+    if ((G.disp.h[id] || 0) !== pr.h) { board.setHouses(id, pr.h, !instant); G.disp.h[id] = pr.h; }
+    if (!!G.disp.m[id] !== pr.m) { board.setMortgaged(id, pr.m); G.disp.m[id] = pr.m; }
+  }
+  for (const p of st.players) { G.disp.cash[p.id] = p.cash; G.disp.out[p.id] = p.out; if (p.out) board.removeToken(p.id); }
+  board.place(st.players, instant);
+  board.setPot(st.pot, st.opts.jackpot);
+  G.activePid = st.phase === 'gameover' ? null : st.cur;
+  board.setActive(G.activePid);
+  for (let i = 0; i < 40; i++) board.glow(i, st.phase === 'buy' && st.tile === i);
+  renderPlayers();
+  renderHud();
+}
+
+// ═════════════════════════ Seitenleiste ═════════════════════════
+
+function buildHud() {
+  const hud = $('#hud'); hud.innerHTML = '';
+  hud.append(
+    h('button', { class: 'icon-btn', onclick: () => openMenu(), 'aria-label': 'Menü' }, '☰'),
+    h('div', { class: 'info', id: 'hudinfo' }),
+    h('button', { class: 'icon-btn', id: 'hSfx', onclick: () => { unlock(); setSfx(!isSfx()); renderHud(); sfx.tap(); } }, '🔊'),
+    h('button', { class: 'icon-btn', id: 'hMus', onclick: () => { unlock(); setMusic(!isMusic()); renderHud(); } }, '🎵'),
+  );
+}
+function renderHud() {
+  const st = G.cur; if (!st) return;
+  const info = $('#hudinfo'); if (!info) return;
+  info.innerHTML = '';
+  info.append(`Runde ${st.round}${st.opts.rounds ? ' / ' + st.opts.rounds : ''}`, h('small', {}, G.session.mode === 'remote' && G.room ? `Raum ${G.room.code}` : `Hotseat · ${st.players.filter((p) => !p.out).length} Spieler`));
+  $('#hSfx').classList.toggle('off', !isSfx()); $('#hMus').classList.toggle('off', !isMusic());
+}
+
+function buildPlayers(st) {
+  const box = $('#players'); box.innerHTML = ''; G.cards = {};
+  for (const p of st.players) {
+    const tok = h('div', { class: 'tok', style: `--c:${p.color}` }, tokenOf(p.token).emoji);
+    const pn = h('div', { class: 'pn' });
+    const pips = h('div', { class: 'pips' });
+    const cash = h('div', { class: 'cash' }, fmt(p.cash));
+    const jb = h('span', { class: 'jb' });
+    const el = h('div', { class: 'pcard', style: `--c:${p.color}`, onclick: () => openPlayer(p.id) }, tok, h('div', { class: 'mid' }, pn, pips), jb, cash);
+    box.append(el);
+    G.cards[p.id] = { el, pn, pips, cash, jb };
+  }
+}
+
+function renderPlayers() {
+  const st = G.cur; if (!st) return;
+  const actor = expectedActor(st);
+  for (const p of st.players) {
+    const c = G.cards[p.id]; if (!c) continue;
+    c.el.classList.toggle('active', p.id === G.activePid);
+    c.el.classList.toggle('acting', actor === p.id && !G.playing);
+    c.el.classList.toggle('me', G.me === p.id && G.session.mode === 'remote');
+    c.el.classList.toggle('out', !!G.disp.out[p.id]);
+    const seat = G.room?.seats?.[p.id];
+    c.el.classList.toggle('offline', G.session.mode === 'remote' && seat && !seat.bot && !seat.online);
+    c.pn.textContent = p.name + (p.bot ? ' 🤖' : '');
+    c.jb.textContent = (p.jail > 0 ? '🔒' : '') + (p.jc.length ? '🃏' : '');
+    const shown = Number(c.cash.dataset.v ?? p.cash);
+    const want = G.disp.cash[p.id];
+    if (shown !== want) setCashView(p.id, want);
+    // Straßen-Punkte
+    c.pips.innerHTML = '';
+    for (const g of GROUP_ORDER) {
+      const mine = GROUP_TILES[g].filter((id) => G.disp.owner[id] === p.id);
+      if (!mine.length) continue;
+      c.pips.append(h('span', { class: 'pg' }, mine.map((id) => h('i', { style: `--g:${GROUPS[g].color}`, class: G.disp.m[id] ? 'm' : '' }))));
+    }
+  }
+}
+
+function setCashView(pid, value) {
+  const c = G.cards[pid]; if (!c) return;
+  const from = Number(c.cash.dataset.v ?? value);
+  c.cash.dataset.v = value; G.disp.cash[pid] = value;
+  if (from === value) { c.cash.textContent = fmt(value); return; }
+  fx.tweenNumber(c.cash, from, value, 700, fmt);
+  c.cash.classList.remove('up', 'down'); void c.cash.offsetWidth;
+  c.cash.classList.add(value > from ? 'up' : 'down');
+}
+
+function appendLog(msg, anim = true) {
+  const log = $('#log');
+  const p = h('p', {}, msg);
+  if (!anim) p.style.animation = 'none';
+  log.append(p);
+  while (log.children.length > 60) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
+// ═════════════════════════ Aktionsleiste ═════════════════════════
+
+const manageBtns = (v) => h('div', { class: 'row' },
+  h('button', { class: 'btn ghost sm', onclick: () => openManage(v) }, h('span', { class: 'ic' }, '🏠'), 'Straßen'),
+  h('button', { class: 'btn ghost sm', onclick: () => openTrade(v) }, h('span', { class: 'ic' }, '🤝'), 'Handeln'));
+
+function msg(text, sub, extra) {
+  return h('div', { class: 'msg' }, text, sub ? h('small', {}, sub) : null, extra || null);
+}
+
+function renderBar() {
+  const st = G.cur, bar = $('#bar'); if (!st || !bar) return;
+  bar.innerHTML = '';
+  const v = viewer(), actor = expectedActor(st), P = st.players;
+  const name = (i) => P[i].name;
+
+  if (st.phase === 'gameover') {
+    bar.append(msg(`🏆 ${name(st.winner)} gewinnt!`), h('button', { class: 'btn good', onclick: () => showWin(true) }, 'Ergebnis ansehen'));
+    return;
+  }
+  if (st.trade) {
+    const t = st.trade;
+    if (v === t.from) bar.append(msg(`Warte auf ${name(t.to)}…`, 'Dein Handelsangebot liegt auf dem Tisch.'), h('button', { class: 'btn ghost sm', onclick: () => act({ type: 'tradeCancel' }) }, 'Angebot zurückziehen'));
+    else if (v === t.to) bar.append(msg(`Angebot von ${name(t.from)}`), h('button', { class: 'btn blue', onclick: () => openTradeIn() }, 'Ansehen'));
+    else bar.append(msg(`${name(t.from)} und ${name(t.to)} verhandeln…`));
+    return;
+  }
+  if (v === null || actor !== v) {
+    const who = actor === null ? '' : name(actor);
+    const bot = actor !== null && P[actor].bot;
+    const label = st.phase === 'auction' ? `${who} ist beim Bieten dran` : st.phase === 'buy' ? `${who} überlegt…` : bot ? `${who} denkt nach…` : `${who} ist am Zug`;
+    bar.append(msg([h('span', { class: 'spinner' }), label]));
+    if (v !== null && st.phase !== 'auction') bar.append(manageBtns(v));
+    return;
+  }
+
+  const me = P[v];
+  switch (st.phase) {
+    case 'roll': {
+      if (me.jail > 0) {
+        bar.append(msg('🔒 Du sitzt im Gefängnis', `Versuch ${me.jail} von 3 – würfle einen Pasch oder zahle die Kaution.`),
+          h('button', { class: 'btn xl pulse', onclick: () => act({ type: 'roll' }) }, h('span', { class: 'ic' }, '🎲'), 'Pasch versuchen'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn sm good' + (me.cash < 50 ? ' dim' : ''), onclick: () => act({ type: 'jailPay' }) }, '💶 50 € zahlen'),
+            me.jc.length ? h('button', { class: 'btn sm blue', onclick: () => act({ type: 'jailCard' }) }, '🃏 Freikarte') : null),
+          manageBtns(v));
+      } else {
+        bar.append(
+          st.again ? msg('🎉 Pasch! Du darfst nochmal.') : (G.session.mode === 'local' ? msg(`${me.name}, du bist dran!`) : null),
+          h('button', { class: 'btn xl pulse', onclick: () => act({ type: 'roll' }) }, h('span', { class: 'ic' }, '🎲'), 'Würfeln'),
+          manageBtns(v));
+      }
+      break;
+    }
+    case 'buy': bar.append(msg('Kaufen oder versteigern?', 'Entscheide dich bei der Straße in der Mitte.'), manageBtns(v)); break;
+    case 'auction': bar.append(msg(G.session.mode === 'local' ? `${me.name} ist beim Bieten dran` : 'Du bist beim Bieten dran', 'Nutze die Gebotsknöpfe in der Mitte.')); break;
+    case 'debt': {
+      const d = st.debt, short = d.amount - me.cash, creditor = typeof d.to === 'number' ? name(d.to) : 'die Bank';
+      const can = liquidValue(st, v) >= d.amount;
+      bar.append(
+        h('div', { class: 'msg alert' }, `Du schuldest ${fmt(d.amount)} an ${creditor}`, h('small', {}, `${d.why} · dir fehlen noch ${fmt(short)}${can ? '' : ' – auch mit Verkäufen reicht es nicht!'}`)),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn sm blue', onclick: () => openManage(v) }, '🏠 Geld beschaffen'),
+          h('button', { class: 'btn sm bad' + (can ? ' dim' : ''), onclick: () => confirmBankrupt() }, '💀 Pleite')));
+      break;
+    }
+    case 'end':
+      bar.append(msg(me.jail > 0 ? 'Du bleibst im Gefängnis.' : 'Noch etwas erledigen?', null),
+        h('button', { class: 'btn xl good', onclick: () => act({ type: 'endTurn' }) }, h('span', { class: 'ic' }, '✅'), 'Zug beenden'), manageBtns(v));
+      break;
+    default: break;
+  }
+}
+
+function confirmBankrupt() {
+  openModal('bankrupt', (card) => card.append(
+    h('h3', {}, 'Wirklich aufgeben?'), h('p', { class: 'sub' }, 'Dein gesamter Besitz geht an den Gläubiger (oder die Bank). Du scheidest aus dem Spiel aus.'),
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'btn ghost', onclick: () => closeModal('bankrupt') }, 'Weiterkämpfen'),
+      h('button', { class: 'btn bad', onclick: () => { closeModal('bankrupt'); act({ type: 'bankrupt' }); } }, 'Pleite erklären'))), { mw: 460 });
+}
+
+// ═════════════════════════ Mitte: Angebot & Versteigerung ═════════════════════════
+
+export function deedEl(id, st, opts = {}) {
+  const t = TILES[id], pr = st.props[id], g = GROUPS[t.group];
+  const own = pr && pr.o !== null ? st.players[pr.o] : null;
+  const el = h('div', { class: 'deed deed-' + t.type, style: `--g:${g.color}` });
+  const body = h('div', { class: 'db' });
+  const lv = pr ? pr.h : 0;
+  const row = (label, val, now = false, cls = '') => h('div', { class: 'rent' + (now ? ' now' : '') + (cls ? ' ' + cls : '') }, h('span', {}, label), h('span', {}, val));
+  if (t.type === 'prop') {
+    el.append(h('div', { class: 'dh' }, h('small', {}, 'Eigentumsurkunde'), h('b', {}, t.name)));
+    const full = own && ownsAll(st, pr.o, t.group);
+    body.append(row('Miete', fmt(t.rent[0]), false, 'big'));
+    body.append(row('👑 Ganze Farbgruppe', fmt(t.rent[0] * 2), full && lv === 0));
+    const labels = ['', 'Mit 1 Haus', 'Mit 2 Häusern', 'Mit 3 Häusern', 'Mit 4 Häusern', 'Mit Hotel'];
+    for (let i = 1; i <= 5; i++) body.append(row(labels[i], fmt(t.rent[i]), lv === i));
+    body.append(h('div', { class: 'sep' }));
+    body.append(row('Hypothekenwert', fmt(t.price / 2), false, 'small'));
+    body.append(row('Häuser kosten je', fmt(t.house), false, 'small'));
+    body.append(row('Hotels kosten je', `${fmt(t.house)} plus 4 Häuser`, false, 'small'));
+    body.append(h('div', { class: 'foot' }, 'Besitzt ein Spieler alle Straßen einer Farbgruppe, verdoppelt sich die Miete auf den unbebauten Straßen dieser Gruppe.'));
+  } else if (t.type === 'rail') {
+    el.append(h('div', { class: 'dh plain' }, h('i', { html: '🚂' }), h('b', {}, t.name)));
+    const n = own ? OWNABLE.filter((i) => TILES[i].type === 'rail' && st.props[i].o === pr.o).length : 0;
+    body.append(row('Miete', fmt(t.rent[0]), n === 1, 'big'));
+    for (let i = 1; i < 4; i++) body.append(row(`Wenn ${i + 1} Bahnhöfe besessen werden`, fmt(t.rent[i]), n === i + 1));
+    body.append(h('div', { class: 'sep' }));
+    body.append(row('Hypothekenwert', fmt(t.price / 2), false, 'small'));
+  } else {
+    el.append(h('div', { class: 'dh plain' }, h('i', { html: t.icon || '💡' }), h('b', {}, t.name)));
+    body.append(h('div', { class: 'txt' }, 'Wenn man ein Versorgungswerk besitzt, ist die Miete 4-mal so hoch wie die gewürfelte Augenzahl.'));
+    body.append(h('div', { class: 'txt' }, 'Wenn man beide Versorgungswerke besitzt, ist die Miete 10-mal so hoch wie die gewürfelte Augenzahl.'));
+    body.append(h('div', { class: 'sep' }));
+    body.append(row('Hypothekenwert', fmt(t.price / 2), false, 'small'));
+  }
+  body.append(h('div', { class: 'foot price' }, `Kaufpreis ${fmt(t.price)}`));
+  if (own) body.append(h('div', { class: 'own-line', style: `--oc:${own.color}` }, `${tokenOf(own.token).emoji} ${own.name}${pr.m ? ' · verpfändet' : ''}`));
+  el.append(body);
+  return el;
+}
+
+function renderOverlay() {
+  const st = G.cur, ov = $('#overlay'); if (!st) return;
+  const v = viewer(), actor = expectedActor(st);
+  // Kaufangebot
+  let off = $('.offer', ov);
+  if (st.phase === 'buy') {
+    const t = TILES[st.tile], key = 'buy' + st.tile + ':' + st.turnNo;
+    if (!off || off.dataset.key !== key) {
+      off?.remove();
+      off = h('div', { class: 'offer', 'data-key': key });
+      ov.append(off);
+    }
+    off.innerHTML = '';
+    const wrap = h('div', { class: 'deedwrap', style: 'width:calc(var(--bs)*.3);font-size:calc(var(--bs)*.021)' });
+    wrap.append(deedEl(st.tile, st));
+    off.append(wrap);
+    if (v !== null && actor === v) {
+      const me = st.players[v];
+      off.append(h('div', { class: 'actions' },
+        h('button', { class: 'btn good' + (me.cash < t.price ? ' dim' : ''), onclick: () => { if (me.cash < t.price) { toast(`Dir fehlen ${fmt(t.price - me.cash)} – verpfände etwas oder versteigere.`, 'err'); sfx.error(); } else act({ type: 'buy' }); } }, h('span', { class: 'ic' }, '💰'), `Kaufen`, h('small', {}, fmt(t.price))),
+        h('button', { class: 'btn blue', onclick: () => act({ type: 'auctionStart' }) }, h('span', { class: 'ic' }, '🔨'), 'Versteigern')));
+    } else off.append(h('div', { class: 'wait' }, [h('span', { class: 'spinner' }), `${st.players[actor].name} überlegt…`]));
+  } else if (off && !off.classList.contains('out')) { off.classList.add('out'); setTimeout(() => off.remove(), 360); }
+
+  // Versteigerung
+  let auc = $('.auction', ov);
+  if (st.phase === 'auction' && st.auction) {
+    const a = st.auction, t = TILES[a.tile];
+    const first = !auc;
+    if (!auc) { auc = h('div', { class: 'auction' }); ov.append(auc); }
+    const prevBid = Number(auc.dataset.bid || -1);
+    auc.dataset.bid = a.bid;
+    auc.innerHTML = '';
+    const bidder = a.bidder !== null ? st.players[a.bidder] : null;
+    const turn = a.order[a.idx];
+    const chips = a.order.map((pid) => h('span', { class: 'chip' + (a.folded.includes(pid) ? ' fold' : '') + (pid === turn ? ' turn' : '') + (pid === a.bidder ? ' top' : ''), style: `--c:${st.players[pid].color}` }, h('i', {}, tokenOf(st.players[pid].token).emoji), st.players[pid].name));
+    const num = h('div', { class: 'bidnum' }, fmt(a.bid));
+    if (!first && prevBid !== a.bid) { void num.offsetWidth; num.classList.add('bump'); }
+    const side = h('div', { class: 'side' },
+      h('h3', {}, '🔨 Versteigerung'),
+      num,
+      h('div', { class: 'bidder' }, bidder ? `Höchstgebot: ${bidder.name}` : 'Noch kein Gebot (ab 1 €)'),
+      h('div', { class: 'chips' }, chips));
+    if (v !== null && turn === v) {
+      const me = st.players[v], min = a.bid === 0 ? 1 : a.bid + 1;
+      const mk = (inc) => { const amt = a.bid + inc; const ok = amt <= me.cash && amt >= min; return h('button', { class: 'btn sm' + (ok ? '' : ' dim'), onclick: () => ok ? act({ type: 'bid', amount: amt }) : (toast(amt > me.cash ? 'Zu wenig Geld.' : 'Gebot zu niedrig.', 'err'), sfx.error()) }, `+${inc}`); };
+      side.append(h('div', { class: 'bidder', style: 'color:var(--gold);font-weight:900' }, `${me.name}, du bist dran! (Bargeld ${fmt(me.cash)})`),
+        h('div', { class: 'bids' }, [mk(1), mk(10), mk(50), mk(100)],
+          h('button', { class: 'btn sm bad', onclick: () => act({ type: 'fold' }) }, 'Passen')));
+    } else side.append(h('div', { class: 'bidder' }, [h('span', { class: 'spinner' }), `${st.players[turn].name} überlegt…`]));
+    auc.append(h('div', { class: 'deedwrap', style: 'width:calc(var(--bs)*.22);font-size:calc(var(--bs)*.016)' }, deedEl(a.tile, st)), side);
+  } else if (auc) { auc.remove(); }
+}
+
+// ═════════════════════════ Ereignis-Animationen ═════════════════════════
+
+async function play(events, st) {
+  for (const e of events) {
+    const fn = H[e.t];
+    if (fn) { try { await fn(e, st); } catch (err) { console.error('Event', e.t, err); } }
+  }
+}
+
+const P = (pid) => G.cur?.players[pid];
+const cardPos = (pid) => fx.center(G.cards[pid]?.cash || document.body);
+const bankPos = () => { const r = $('#grid').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.28 }; };
+
+function banner(text, color, emoji = '', ms = 1600) {
+  const b = $('#banner');
+  b.innerHTML = '';
+  const n = h('div', { class: 'bn', style: color ? `--bc:${color}` : '' }, emoji ? h('span', { class: 'em' }, emoji) : null, text);
+  n.style.animationDuration = ms / fx.speed.f + 'ms';
+  b.append(n);
+  setTimeout(() => { if (b.contains(n)) n.remove(); }, ms / fx.speed.f + 100);
+}
+
+const H = {
+  log: (e) => { appendLog(e.msg); },
+
+  async turn(e, st) {
+    G.activePid = e.pid; board.setActive(e.pid);
+    renderPlayers();
+    const p = st.players[e.pid];
+    sfx.turn();
+    const mine = G.session.mode === 'remote' && G.me === e.pid;
+    banner(mine ? 'Du bist dran!' : `${p.name} ist dran`, hexA(p.color, 0.92), tokenOf(p.token).emoji, 1500);
+    renderHud();
+    await fx.sleep(mine ? 900 : 650);
+  },
+
+  async dice(e) { await rollDice(e.d, e.extra); },
+
+  async move(e) {
+    await board.hop(e.pid, e.path, { back: e.back });
+  },
+
+  async warp(e) {
+    await board.warp(e.pid, e.to, true);
+  },
+
+  async jail(e) {
+    const p = P(e.pid);
+    if (e.in) {
+      fx.stamp('Gefängnis!', '#e5383b'); sfx.jail(); fx.shake($('#stage'), 'shake-all');
+      const c = G.cards[e.pid]; fx.shake(c?.el);
+      await fx.sleep(1100);
+    } else {
+      fx.stamp('Frei!', '#19b86a'); sfx.free();
+      fx.sparkle(...Object.values(board.tileScreen(10)), 18);
+      await fx.sleep(700);
+    }
+  },
+
+  async pay(e) {
+    if (e.pot !== undefined) board.setPot(e.pot, G.cur?.opts.jackpot);
+    const fromP = typeof e.from === 'number', toP = typeof e.to === 'number';
+    if (e.amount <= 0) return;
+    const n = Math.max(3, Math.min(10, Math.round(e.amount / 45)));
+    const isGo = e.why === 'Los';
+    const src = fromP ? cardPos(e.from) : isGo ? board.tileScreen(0) : e.from === 'pot' ? board.tileScreen(20) : bankPos();
+    const dst = toP ? cardPos(e.to) : e.to === 'pot' ? board.tileScreen(20) : bankPos();
+    // Zahler: sofort abbuchen
+    if (fromP && e.cash && e.cash[e.from] !== undefined) {
+      setCashView(e.from, e.cash[e.from]);
+      fx.floatText(src.x, src.y, '−' + fmt(e.amount), 'minus');
+      fx.shake(G.cards[e.from]?.el);
+    }
+    if (isGo) { fx.coinBurst(src.x, src.y, 10); fx.floatText(src.x, src.y - 20, '+' + fmt(e.amount), 'big'); sfx.coins(4); }
+    else if (fromP && toP) sfx.pay(); else if (toP) sfx.coin(); else sfx.coins(3);
+    await fx.flyCoins(src, dst, n, (i) => { if (i === 0) sfx.coin(); }, e.amount);
+    if (toP && e.cash && e.cash[e.to] !== undefined) {
+      setCashView(e.to, e.cash[e.to]);
+      fx.floatText(dst.x, dst.y, '+' + fmt(e.amount), 'plus');
+      if (fromP) sfx.kaching(); else sfx.gain();
+      fx.sparkle(dst.x, dst.y, 10, ['#ffe066', '#fff']);
+    }
+    await fx.sleep(120);
+  },
+
+  async card(e) { await showCard(e); },
+
+  async owner(e, st) {
+    const tile = e.tile;
+    G.disp.owner[tile] = e.owner; G.disp.h[tile] = e.h; G.disp.m[tile] = e.m;
+    board.setOwner(tile, e.owner, st.players, true);
+    board.setHouses(tile, e.h, false); board.setMortgaged(tile, e.m);
+    renderPlayers();
+    if (e.owner !== null) {
+      const pos = board.tileScreen(tile);
+      sfx.buy(); fx.sparkle(pos.x, pos.y, 18); fx.burst(pos.x, pos.y, { n: 14, colors: [st.players[e.owner].color, '#fff', '#ffcc33'], speed: 6, size: 7, life: 1 });
+      board.pulse(tile);
+      await fx.sleep(750);
+    }
+  },
+
+  async build(e) {
+    G.disp.h[e.tile] = e.h;
+    board.setHouses(e.tile, e.h, true);
+    const pos = board.tileScreen(e.tile);
+    if (e.sold) { sfx.sell(); fx.dust(pos.x, pos.y); }
+    else { sfx.build(); fx.dust(pos.x, pos.y + 6); if (e.h === 5) { fx.sparkle(pos.x, pos.y, 22, ['#ff5468', '#ffcc33', '#fff']); fx.floatText(pos.x, pos.y, '🏨 Hotel!', 'big'); } }
+    board.pulse(e.tile);
+    await fx.sleep(550);
+  },
+
+  async mortgage(e) {
+    G.disp.m[e.tile] = e.m; board.setMortgaged(e.tile, e.m); renderPlayers();
+    sfx.sell(); await fx.sleep(250);
+  },
+
+  async offer(e) { board.pulse(e.tile); sfx.pop(); await fx.sleep(350); },
+
+  async group(e) {
+    const p = G.cur.players[e.pid] || {}, g = GROUPS[e.group];
+    for (const id of GROUP_TILES[e.group]) board.pulse(id);
+    sfx.kaching(); banner(`${g.name} komplett!`, hexA(g.color, 0.94), '👑', 1700);
+    const r = $('#stage').getBoundingClientRect();
+    fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 70, speed: 11, spread: Math.PI * 1.3, life: 2.2, size: 11, colors: [g.color, '#ffcc33', '#fff'] });
+    toast(`${p.name || 'Jemand'} kassiert ab jetzt doppelte Miete auf ${g.name}!`);
+    await fx.sleep(1500);
+  },
+
+  async double(e) {
+    const pos = board.tileScreen(e.tile);
+    board.pulse(e.tile); fx.floatText(pos.x, pos.y - 20, '×2 Miete!', 'big'); fx.sparkle(pos.x, pos.y, 16, ['#ffcc33', '#fff']);
+    await fx.sleep(600);
+  },
+
+  async debt() { sfx.error(); banner('Schulden!', 'rgba(143,20,40,.92)', '💸', 1400); await fx.sleep(500); },
+
+  async auction(e) {
+    if (e.kind === 'start') { sfx.gavel(); banner('Versteigerung!', 'rgba(60,40,140,.92)', '🔨', 1400); await fx.sleep(500); }
+    else if (e.kind === 'bid') { sfx.bid(); }
+    else if (e.kind === 'end') { sfx.gavel(); if (e.winner !== null) fx.stamp('Verkauft!', '#19b86a'); await fx.sleep(900); }
+  },
+
+  async trade(e) {
+    if (e.kind === 'accept') { sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 2, 40); toast('🤝 Handel abgeschlossen!'); await fx.sleep(500); }
+    else if (e.kind === 'propose') { sfx.pop(); }
+    else sfx.error();
+  },
+
+  async bankrupt(e) {
+    sfx.bankrupt(); board.removeToken(e.pid); G.disp.out[e.pid] = true;
+    fx.stamp('PLEITE', '#8f1428'); fx.shake(G.cards[e.pid]?.el); fx.shake($('#stage'), 'shake-all');
+    renderPlayers();
+    await fx.sleep(1700);
+  },
+
+  async win(e) {
+    sfx.win(); fx.confettiRain(5000); fx.fireworks(7);
+    await fx.sleep(1500);
+  },
+};
+
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+
+// ───── Würfel ─────
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const ORIENT = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
+
+function makeDie(i, n) {
+  const faces = [1, 2, 3, 4, 5, 6].map((k) => h('div', { class: `face f${k}` + (k === 1 || k === 4 ? ' r' : '') }, PIPS[k].map((c) => h('b', { style: `grid-area:${Math.ceil(c / 3)}/${((c - 1) % 3) + 1}` }))));
+  const die = h('div', { class: 'die' }, faces);
+  const shadow = h('div', { class: 'die-shadow' });
+  const wrap = h('div', { class: 'die-wrap', style: `--dx:calc(var(--ds) * ${((i - (n - 1) / 2) * 1.3).toFixed(2)});--dy:0px` }, shadow, die);
+  return { wrap, die, shadow };
+}
+
+async function rollDice(d, extra = false) {
+  const ov = $('#overlay');
+  let zone = $('.dice-zone', ov);
+  zone?.remove();
+  zone = h('div', { class: 'dice-zone' });
+  ov.append(zone);
+  const ds = $('#board').offsetWidth * 0.105;
+  const dice = d.map((v, i) => makeDie(i, d.length));
+  dice.forEach((x) => zone.append(x.wrap));
+  sfx.dice();
+  const dur = 1150 / fx.speed.f;
+  const anims = dice.map((x, i) => {
+    const [ax, ay] = ORIENT[d[i]];
+    const k = () => 360 * (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
+    const sx = fx.rand(-2.6, 2.6) * ds * (i ? 1 : -1) * 0.6 + (i ? 1.8 : -1.8) * ds, sy = -ds * fx.rand(3.4, 4.6);
+    const spin = x.die.animate([
+      { transform: `rotateX(${ax + k()}deg) rotateY(${ay + k()}deg) rotateZ(${fx.rand(-90, 90)}deg)` },
+      { transform: `rotateX(${ax + 360}deg) rotateY(${ay - 360}deg) rotateZ(${fx.rand(-20, 20)}deg)`, offset: 0.55 },
+      { transform: `rotateX(${ax}deg) rotateY(${ay}deg) rotateZ(${fx.rand(-7, 7)}deg)` },
+    ], { duration: dur, easing: 'cubic-bezier(.2,.6,.3,1)', fill: 'forwards' });
+    const fall = x.wrap.animate([
+      { transform: `translate(${sx}px, ${sy}px) scale(1.9)`, easing: 'cubic-bezier(.55,0,1,.6)' },
+      { transform: `translate(${sx * 0.25}px, 0) scale(1)`, offset: 0.36, easing: 'cubic-bezier(0,.5,.4,1)' },
+      { transform: `translate(${-sx * 0.05}px, ${-ds * 0.6}px) scale(1.12)`, offset: 0.55, easing: 'cubic-bezier(.55,0,1,.6)' },
+      { transform: `translate(0, 0) scale(1)`, offset: 0.7, easing: 'cubic-bezier(0,.5,.4,1)' },
+      { transform: `translate(0, ${-ds * 0.15}px) scale(1.03)`, offset: 0.84, easing: 'cubic-bezier(.55,0,1,.6)' },
+      { transform: 'translate(0,0) scale(1)' },
+    ], { duration: dur, fill: 'forwards' });
+    x.shadow.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 0.6, transform: 'scale(1)', offset: 0.36 }, { opacity: 0.3, transform: 'scale(.7)', offset: 0.55 }, { opacity: 0.6, transform: 'scale(1)', offset: 0.7 }, { opacity: 0.6, transform: 'scale(1)' }], { duration: dur, fill: 'forwards' });
+    return Promise.all([spin.finished, fall.finished]);
+  });
+  setTimeout(() => { const r = $('#grid').getBoundingClientRect(); fx.dust(r.left + r.width / 2, r.top + r.height / 2); fx.shake($('#stage'), 'shake-all'); }, dur * 0.36);
+  await Promise.all(anims).catch(() => {});
+  const sum = d[0] + d[1], dbl = d[0] === d[1];
+  const r = $('#grid').getBoundingClientRect();
+  fx.floatText(r.left + r.width / 2, r.top + r.height / 2 - ds * 1.1, extra ? `${sum}× 10` : String(sum), 'big');
+  if (dbl && !extra) { fx.sparkle(r.left + r.width / 2, r.top + r.height / 2, 24); banner('PASCH!', 'rgba(150,60,200,.92)', '🎉', 1200); }
+  await fx.sleep(dbl ? 650 : 450);
+  setTimeout(() => { zone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, fill: 'forwards' }).finished.then(() => zone.remove()).catch(() => {}); }, 900 / fx.speed.f);
+}
+
+// ───── Karte ziehen ─────
+async function showCard(e) {
+  const ov = $('#overlay'), D = DECK[e.deck];
+  const deckEl = $(`.deck.${e.deck}`), dr = deckEl.getBoundingClientRect(), or = ov.getBoundingClientRect();
+  const dx = dr.left + dr.width / 2 - (or.left + or.width / 2), dy = dr.top + dr.height / 2 - (or.top + or.height / 2);
+  const card = h('div', { class: 'cardfly', style: `--c1:${D.c1};--c2:${D.c2}` },
+    h('div', { class: 'in' },
+      h('div', { class: 'side back', html: D.icon === 'chest' ? CHEST_SVG + '<span>Gemeinschafts&shy;feld</span>' : '<b class="qm">?</b><span>Ereignisfeld</span>' }),
+      h('div', { class: 'side front' }, h('h4', {}, D.title), h('p', {}, e.text))));
+  ov.append(card);
+  const inner = card.firstChild;
+  sfx.card();
+  const T = 650 / fx.speed.f;
+  await card.animate([{ transform: `translate(${dx}px,${dy}px) scale(.3) rotate(-24deg)`, opacity: 0.4 }, { transform: 'translate(0,0) scale(1.05) rotate(0)', opacity: 1, offset: 0.8 }, { transform: 'translate(0,0) scale(1) rotate(0)' }], { duration: T, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' }).finished.catch(() => {});
+  await inner.animate([{ transform: 'rotateY(0deg) scale(1)' }, { transform: 'rotateY(90deg) scale(1.12)', offset: 0.5 }, { transform: 'rotateY(180deg) scale(1)' }], { duration: 650 / fx.speed.f, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
+  sfx.pop();
+  const hold = Math.max(1700, e.text.length * 42) / fx.speed.f;
+  await new Promise((res) => { const t = setTimeout(res, hold); card.addEventListener('click', () => { clearTimeout(t); res(); }, { once: true }); });
+  await card.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(0,-60px) scale(.7) rotate(8deg)`, opacity: 0 }], { duration: 380 / fx.speed.f, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+  card.remove();
+}
+
+// ═════════════════════════ Dialoge ═════════════════════════
+
+const gName = (g) => GROUPS[g].name;
+
+function openDeed(id) {
+  const st = G.cur; if (!st) return;
+  const t = TILES[id];
+  sfx.tap();
+  openModal('deed', (card) => {
+    if (t.group && GROUPS[t.group]) {
+      card.append(h('div', { class: 'deedwrap', style: 'width:min(300px,100%);font-size:16px' }, deedEl(id, st)));
+      const pr = st.props[id], v = viewer();
+      if (pr && pr.o !== null && pr.m === false) card.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, `Aktuelle Miete: ${fmt(rentFor(st, id, 7))}${t.type === 'util' ? ' (bei 7 gewürfelt)' : ''}`));
+    } else {
+      const info = {
+        go: 'Jedes Mal, wenn du über Los kommst oder darauf landest, bekommst du 200 €.',
+        jail: 'Hier bist du nur zu Besuch – oder du sitzt ein. Raus kommst du mit einem Pasch, 50 € Kaution oder einer Freikarte.',
+        parking: st.opts.jackpot ? `Hausregel Jackpot: Alle Steuern und Gebühren landen hier – ${fmt(st.pot)} liegen aktuell im Topf!` : 'Ausruhen. Hier passiert nichts.',
+        gotojail: 'Direkt ins Gefängnis – ohne über Los zu gehen.',
+        chest: 'Ziehe eine Gemeinschaftskarte.', chance: 'Ziehe eine Ereigniskarte.', tax: `Zahle ${fmt(t.amount)}.`,
+      }[t.type];
+      card.append(h('h3', {}, t.name), h('p', { class: 'sub' }, info));
+    }
+  }, { mw: 380 });
+}
+
+function openMenu() {
+  unlock(); sfx.tap();
+  openModal('menu', (card) => {
+    const tog = (label, on, fn) => h('div', { class: 'mrow' }, label, h('div', { class: 'seg', style: 'min-width:150px' }, h('button', { class: on ? 'on' : '', onclick: () => fn(true) }, 'An'), h('button', { class: on ? '' : 'on', onclick: () => fn(false) }, 'Aus')));
+    card.append(h('h3', {}, 'Menü'),
+      tog('🔊 Soundeffekte', isSfx(), (v) => { setSfx(v); renderHud(); openMenu(); }),
+      tog('🎵 Musik', isMusic(), (v) => { setMusic(v); renderHud(); openMenu(); }),
+      h('div', { class: 'mrow' }, '⚡ Tempo', h('div', { class: 'seg', style: 'min-width:150px' }, h('button', { class: ls.get('mogul.fast') ? '' : 'on', onclick: () => { ls.set('mogul.fast', false); fx.speed.f = 1; openMenu(); } }, 'Normal'), h('button', { class: ls.get('mogul.fast') ? 'on' : '', onclick: () => { ls.set('mogul.fast', true); fx.speed.f = 1.7; openMenu(); } }, 'Schnell'))),
+      tog('🎲 3D-Brett', G.tilt > 0, (v) => { G.tilt = v ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); }),
+      h('div', { class: 'mrow' }, '📖 Spielregeln', h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')));
+    if (G.session.mode === 'remote' && G.room) {
+      card.append(h('div', { class: 'mrow' }, `Raumcode`, h('b', { style: 'font-size:26px;letter-spacing:.2em' }, G.room.code)));
+      const st = G.cur, isHost = G.room.host === G.me;
+      if (isHost) {
+        for (const s of G.room.seats.map((s, i) => ({ ...s, i })).filter((s) => !s.bot && s.i !== G.me && !s.online && !G.cur.players[s.i].out)) {
+          card.append(h('div', { class: 'mrow' }, `${s.name} ist offline`, h('button', { class: 'btn sm blue', onclick: async () => { try { await G.session.lobby('botify', { index: s.i }); closeModal('menu'); } catch (e) { toast(e.message, 'err'); } } }, '🤖 Computer übernimmt')));
+        }
+      }
+    }
+    card.append(h('div', { class: 'row-actions' },
+      h('button', { class: 'btn bad', onclick: () => { closeModal('menu'); confirmLeave(); } }, G.session.mode === 'remote' ? 'Spiel verlassen' : 'Zum Startbildschirm')));
+  }, { mw: 480 });
+}
+
+function confirmLeave() {
+  openModal('leave', (card) => card.append(
+    h('h3', {}, 'Spiel verlassen?'),
+    h('p', { class: 'sub' }, G.session.mode === 'remote' ? 'Ein Computerspieler übernimmt deinen Platz. Du kannst später nicht zurückkehren.' : 'Dein Spielstand bleibt gespeichert – du kannst ihn später fortsetzen.'),
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'btn ghost', onclick: () => closeModal('leave') }, 'Weiterspielen'),
+      h('button', { class: 'btn bad', onclick: async () => { closeModal('leave'); if (G.session.mode === 'remote') { try { await G.session.lobby('leave'); } catch { /* */ } } const ex = G.exit; ex && ex(); } }, 'Verlassen'))), { mw: 460 });
+}
+
+function openRules() {
+  openModal('rules', (card) => card.append(h('h3', {}, 'Spielregeln'), h('div', { class: 'rules', html: `
+    <h4>Ziel</h4><p>Kaufe Straßen, kassiere Miete und treibe die anderen in die Pleite. Wer als Letzter übrig bleibt, gewinnt.</p>
+    <h4>Ein Zug</h4><ul><li>Würfeln und ziehen. Bei einem <b>Pasch</b> darfst du nochmal – beim dritten Pasch in Folge geht's ins Gefängnis.</li>
+    <li>Über <b>Los</b> gibt es 200 €.</li><li>Unbesetzte Straße: <b>kaufen</b> oder <b>versteigern</b> (alle bieten).</li><li>Fremde Straße: <b>Miete</b> zahlen.</li></ul>
+    <h4>Bauen</h4><ul><li>Gehört dir eine ganze Farbgruppe, verdoppelt sich die Miete – und du darfst <b>Häuser</b> bauen (gleichmäßig!). Vier Häuser werden zum <b>Hotel</b>.</li>
+    <li>Die Bank hat nur 32 Häuser und 12 Hotels.</li></ul>
+    <h4>Geld knapp?</h4><ul><li><b>Hypothek:</b> Verpfände Straßen für die Hälfte des Preises (keine Miete mehr dafür). Auslösen kostet 10 % extra.</li><li>Gebäude kannst du für den halben Preis zurückverkaufen.</li><li>Kannst du nicht zahlen, bist du <b>pleite</b>.</li></ul>
+    <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 € Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
+    <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>` })), { mw: 560 });
+}
+
+// ───── Eigene Straßen verwalten ─────
+function openManage(v) {
+  if (v === null || v === undefined) return;
+  unlock(); sfx.tap();
+  openModal('manage', (card) => {
+    const st = G.cur;
+    if (!st) return;
+    const me = st.players[v], sup = houseSupply(st);
+    card.append(h('h3', {}, 'Meine Straßen'), h('p', { class: 'sub' }, `Bargeld ${fmt(me.cash)} · Bank hat noch ${sup.houses} Häuser und ${sup.hotels} Hotels`));
+    if (st.phase === 'debt' && st.debt.pid === v) card.append(h('div', { class: 'msg alert', style: 'margin-bottom:10px;padding:8px 10px;border-radius:12px;background:rgba(255,84,104,.22);font-weight:800' }, `Du schuldest ${fmt(st.debt.amount)} – dir fehlen ${fmt(Math.max(0, st.debt.amount - me.cash))}.`));
+    let any = false;
+    for (const g of GROUP_ORDER) {
+      const ids = GROUP_TILES[g].filter((id) => st.props[id].o === v);
+      if (!ids.length) continue;
+      any = true;
+      const grp = h('div', { class: 'grp', style: `--g:${GROUPS[g].color}` }, h('h4', {}, `${gName(g)} ${ids.length}/${GROUP_TILES[g].length}${ownsAll(st, v, g) && g !== 'rail' && g !== 'util' ? ' · Monopol ⭐' : ''}`));
+      for (const id of ids) {
+        const t = TILES[id], pr = st.props[id];
+        const lv = h('div', { class: 'lv' }, pr.h === 5 ? h('i', { class: 'h' }) : Array.from({ length: pr.h }, () => h('i')));
+        const btn = (label, why, action, cls = '') => h('button', { class: `btn sm ${cls}${why ? ' dim' : ''}`, onclick: () => { if (why) { toast(why, 'err'); sfx.error(); } else act(action); } }, label);
+        const row = h('div', { class: 'prow' + (pr.m ? ' m' : ''), style: `--g:${GROUPS[g].color}` },
+          h('div', { class: 'pi' }, h('b', {}, t.name), h('small', {}, pr.m ? `verpfändet · Auslösen ${fmt(unmortgageCost(t))}` : `Miete jetzt ${fmt(rentFor(st, id, 7))}${t.type === 'util' ? ' (bei 7)' : ''}`)),
+          t.type === 'prop' ? lv : null);
+        if (t.type === 'prop' && ownsAll(st, v, g)) {
+          row.append(btn('−🏠', canSell(st, v, id), { type: 'sell', tile: id }, 'bad'), btn(`+${pr.h === 4 ? '🏨' : '🏠'}`, st.phase === 'debt' ? 'Erst die Schulden begleichen.' : canBuild(st, v, id), { type: 'build', tile: id }, 'good'));
+        }
+        row.append(pr.m ? btn('Auslösen', st.phase === 'debt' ? 'Erst die Schulden begleichen.' : canUnmortgage(st, v, id), { type: 'unmortgage', tile: id }, 'blue') : btn(`🔒 +${t.price / 2}`, canMortgage(st, v, id), { type: 'mortgage', tile: id }, 'ghost'));
+        grp.append(row);
+      }
+      card.append(grp);
+    }
+    if (!any) card.append(h('div', { class: 'empty' }, 'Dir gehört noch keine Straße.'));
+  }, { mw: 640 });
+}
+
+// ───── Handeln ─────
+function openTrade(v, preselect = null) {
+  if (v === null || v === undefined) return;
+  unlock(); sfx.tap();
+  const st0 = G.cur;
+  const others = st0.players.filter((p) => !p.out && p.id !== v);
+  if (!others.length) return;
+  if (!G.tradeDraft || G.tradeDraft.from !== v || (preselect !== null && G.tradeDraft.to !== preselect)) {
+    G.tradeDraft = { from: v, to: preselect ?? others[0].id, give: { cash: 0, props: new Set(), jc: 0 }, get: { cash: 0, props: new Set(), jc: 0 } };
+  }
+  openModal('trade', (card) => {
+    const st = G.cur, T = G.tradeDraft, me = st.players[v], other = st.players[T.to];
+    card.append(h('h3', {}, '🤝 Handel anbieten'), h('p', { class: 'sub' }, 'Wähle einen Partner und stelle euer Tauschgeschäft zusammen.'));
+    card.append(h('div', { class: 'partner' }, others.map((p) => h('button', { class: 'tok' + (p.id === T.to ? ' sel' : ''), style: `--c:${p.color}`, title: p.name, onclick: () => { G.tradeDraft = { from: v, to: p.id, give: { cash: 0, props: new Set(), jc: 0 }, get: { cash: 0, props: new Set(), jc: 0 } }; openTrade(v, p.id); } }, tokenOf(p.token).emoji))));
+    const col = (who, side, title, maxCash) => {
+      const c = h('div', { class: 'tcol' }, h('h4', {}, h('span', { class: 'tok', style: `--c:${who.color}` }, tokenOf(who.token).emoji), title));
+      const step = (d) => h('button', { onclick: () => { side.cash = Math.max(0, Math.min(maxCash, side.cash + d)); sfx.tap(); refreshModals(); } }, (d > 0 ? '+' : '−') + Math.abs(d));
+      c.append(h('div', { class: 'stepper' }, step(-100), step(-10), h('b', {}, fmt(side.cash)), step(10), step(100)));
+      if (who.jc.length) c.append(h('div', { class: 'stepper' }, h('button', { onclick: () => { side.jc = Math.max(0, side.jc - 1); refreshModals(); } }, '−'), h('b', {}, `🃏 ${side.jc} / ${who.jc.length}`), h('button', { onclick: () => { side.jc = Math.min(who.jc.length, side.jc + 1); refreshModals(); } }, '+')));
+      const chips = h('div', { class: 'pchips' });
+      for (const id of ownedBy(st, who.id)) {
+        const ok = tradable(st, who.id, id), sel = side.props.has(id);
+        chips.append(h('button', { class: 'pchip' + (sel ? ' sel' : '') + (ok ? '' : ' na'), style: `--g:${GROUPS[TILES[id].group].color}`, onclick: () => { if (!ok) { toast('Erst alle Gebäude dieser Farbgruppe verkaufen.', 'err'); sfx.error(); return; } sel ? side.props.delete(id) : side.props.add(id); sfx.tap(); refreshModals(); } }, TILES[id].name + (st.props[id].m ? ' 🔒' : '')));
+      }
+      if (!chips.children.length) chips.append(h('span', { style: 'opacity:.6' }, 'keine Straßen'));
+      c.append(chips);
+      return c;
+    };
+    card.append(h('div', { class: 'tgrid' }, col(me, T.give, 'Du gibst', me.cash), col(other, T.get, `${other.name} gibt`, other.cash)));
+    const empty = !T.give.cash && !T.give.props.size && !T.give.jc && !T.get.cash && !T.get.props.size && !T.get.jc;
+    card.append(h('div', { class: 'row-actions' },
+      h('button', { class: 'btn ghost', onclick: () => { G.tradeDraft = null; closeModal('trade'); } }, 'Abbrechen'),
+      h('button', { class: 'btn good' + (empty ? ' dim' : ''), onclick: async () => {
+        if (empty) { toast('Wähle mindestens etwas zum Tauschen aus.', 'err'); return; }
+        const conv = (s) => ({ cash: s.cash, props: [...s.props], jc: s.jc });
+        const give = conv(T.give), get = conv(T.get), to = T.to;
+        G.tradeDraft = null; closeModal('trade');
+        await act({ type: 'tradePropose', to, give, get, by: v });
+      } }, 'Angebot senden')));
+  }, { mw: 720, onClose: () => {} });
+}
+
+function sideChips(st, side) {
+  const out = [];
+  if (side.cash) out.push(h('span', { class: 'pchip', style: '--g:#ffcc33;' }, `💶 ${fmt(side.cash)}`));
+  for (const id of side.props) out.push(h('span', { class: 'pchip', style: `--g:${GROUPS[TILES[id].group].color}` }, TILES[id].name + (st.props[id].m ? ' 🔒' : '')));
+  if (side.jc) out.push(h('span', { class: 'pchip', style: '--g:#9aa3b2' }, `🃏 ${side.jc}× Freikarte`));
+  if (!out.length) out.push(h('span', { style: 'opacity:.6' }, 'nichts'));
+  return h('div', { class: 'pchips' }, out);
+}
+
+function openTradeIn() {
+  openModal('tradeIn', (card) => {
+    const st = G.cur, t = st.trade; if (!t) return;
+    const A = st.players[t.from], B = st.players[t.to];
+    card.append(h('h3', {}, `${A.name} bietet dir einen Handel an`), h('p', { class: 'sub' }, G.session.mode === 'local' ? `Gerät an ${B.name} weitergeben.` : 'Nimm das Angebot an oder lehne es ab.'),
+      h('div', { class: 'tgrid' },
+        h('div', { class: 'tcol' }, h('h4', {}, h('span', { class: 'tok', style: `--c:${A.color}` }, tokenOf(A.token).emoji), 'Du bekommst'), sideChips(st, t.give)),
+        h('div', { class: 'tcol' }, h('h4', {}, h('span', { class: 'tok', style: `--c:${B.color}` }, tokenOf(B.token).emoji), 'Du gibst'), sideChips(st, t.get))),
+      h('div', { class: 'row-actions' },
+        h('button', { class: 'btn bad', onclick: () => act({ type: 'tradeDecline' }) }, 'Ablehnen'),
+        h('button', { class: 'btn good', onclick: () => act({ type: 'tradeAccept' }) }, 'Annehmen')));
+  }, { dismiss: false, mw: 720 });
+}
+
+function openPlayer(pid) {
+  const st = G.cur; if (!st) return;
+  sfx.tap();
+  openModal('player', (card) => {
+    const p = st.players[pid], v = viewer();
+    card.append(h('div', { style: 'display:flex;gap:14px;align-items:center;margin-bottom:12px' }, h('div', { class: 'tok', style: `--c:${p.color};width:64px;height:64px;font-size:36px` }, tokenOf(p.token).emoji),
+      h('div', {}, h('h3', { style: 'margin:0' }, p.name + (p.bot ? ' 🤖' : '')), h('div', { class: 'sub', style: 'margin:0' }, p.out ? 'ausgeschieden' : `Bargeld ${fmt(p.cash)} · Vermögen ${fmt(netWorth(st, pid))}${p.jc.length ? ' · 🃏 ' + p.jc.length : ''}${p.jail ? ' · 🔒 im Gefängnis' : ''}`))));
+    let any = false;
+    for (const g of GROUP_ORDER) {
+      const ids = GROUP_TILES[g].filter((id) => st.props[id].o === pid);
+      if (!ids.length) continue; any = true;
+      card.append(h('div', { class: 'grp', style: `--g:${GROUPS[g].color}` }, h('h4', {}, gName(g)), h('div', { class: 'pchips' }, ids.map((id) => h('button', { class: 'pchip', style: `--g:${GROUPS[g].color}`, onclick: () => { closeModal('player'); openDeed(id); } }, TILES[id].name + (st.props[id].m ? ' 🔒' : '') + (st.props[id].h ? (st.props[id].h === 5 ? ' 🏨' : ' ' + '🏠'.repeat(st.props[id].h)) : ''))))));
+    }
+    if (!any) card.append(h('div', { class: 'empty' }, 'Noch keine Straßen.'));
+    if (v !== null && v !== pid && !p.out && !st.trade && ['roll', 'end', 'debt'].includes(st.phase)) card.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn blue', onclick: () => { closeModal('player'); openTrade(v, pid); } }, '🤝 Handel anbieten')));
+  }, { mw: 560 });
+}
+
+// ───── Siegerehrung ─────
+function showWin(force = false) {
+  const st = G.cur;
+  if (!st || st.phase !== 'gameover') return;
+  if (G.winShown && !force) return;
+  G.winShown = true;
+  openModal('win', (card) => {
+    const w = st.players[st.winner];
+    const rank = st.players.map((p) => ({ p, w: p.out ? -1 : netWorth(st, p.id) })).sort((a, b) => b.w - a.w);
+    card.append(h('div', { class: 'winbox' },
+      h('div', { class: 'big' }, '🏆'),
+      h('h3', { style: 'font-size:32px;padding:0' }, `${w.name} gewinnt!`),
+      h('p', { class: 'sub' }, 'Was für ein Immobilien-Imperium!'),
+      h('table', {}, rank.map((r, i) => h('tr', {}, h('td', {}, `${i + 1}. ${tokenOf(r.p.token).emoji} ${r.p.name}`), h('td', {}, r.p.out ? '💀 pleite' : fmt(r.w)))))));
+    const remote = G.session.mode === 'remote';
+    const isHost = remote && G.room && G.room.host === G.me;
+    card.append(h('div', { class: 'row-actions' },
+      h('button', { class: 'btn ghost', onclick: () => closeModal('win') }, 'Brett ansehen'),
+      remote
+        ? (isHost ? h('button', { class: 'btn good', onclick: async () => { try { await G.session.lobby('rematch'); closeModal('win'); } catch (e) { toast(e.message, 'err'); } } }, 'Nochmal spielen') : h('div', { class: 'msg', style: 'flex:1;align-self:center;text-align:center;opacity:.8' }, 'Der Gastgeber startet die nächste Runde.'))
+        : h('button', { class: 'btn good', onclick: () => { closeModal('win'); const r = G.rematch; r && r(); } }, 'Neues Spiel')));
+  }, { dismiss: false, mw: 520 });
+}
+
+// ═════════════════════════ Hilfen für Tests ═════════════════════════
+export const _debug = G;

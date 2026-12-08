@@ -1,12 +1,12 @@
 {
-  "name": "mogul",
+  "name": "mogul-brettspiel",
   "version": "1.0.0",
-  "private": true,
+  "description": "Mogul – ein Immobilien-Brettspiel für iPad & Browser (installierbare Web-App mit Mehrspieler-Server)",
   "type": "module",
+  "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node test/sim.js"
   },
-  "engines": {
-    "node": ">=18"
-  }
+  "engines": { "node": ">=18" }
 }

@@ -1,0 +1,151 @@
+// Computergegner: entscheidet immer genau EINE Aktion für den Spieler, der gerade handeln muss.
+import { TILES, GROUP_TILES, OWNABLE } from './data.js';
+import {
+  expectedActor, ownedBy, ownsAll, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, tradable,
+} from './engine.js';
+
+const BUILD_ORDER = ['orange', 'red', 'yellow', 'pink', 'lightblue', 'green', 'darkblue', 'brown'];
+
+// Wie wertvoll ist eine Straße für einen bestimmten Spieler?
+function worth(st, pid, id, ownerAfter = (i) => st.props[i].o) {
+  const t = TILES[id];
+  let v = st.props[id].m ? t.price / 2 : t.price;
+  const grp = GROUP_TILES[t.group];
+  const mine = grp.filter((i) => ownerAfter(i) === pid).length;
+  if (t.type === 'prop') {
+    if (mine === grp.length) v *= 2.2;
+    else if (mine === grp.length - 1 && grp.every((i) => ownerAfter(i) === pid || ownerAfter(i) === null)) v *= 1.35;
+  } else if (t.type === 'rail') v *= 1 + 0.25 * mine;
+  return v;
+}
+
+function bestBuild(st, p, reserve) {
+  for (const g of BUILD_ORDER) {
+    if (!ownsAll(st, p.id, g)) continue;
+    const cands = GROUP_TILES[g].filter((id) => canBuild(st, p.id, id) === null && p.cash - TILES[id].house >= reserve);
+    if (cands.length) return cands.sort((a, b) => st.props[a].h - st.props[b].h)[0];
+  }
+  return null;
+}
+
+function bestUnmortgage(st, p, reserve) {
+  const c = ownedBy(st, p.id)
+    .filter((id) => canUnmortgage(st, p.id, id) === null && p.cash - unmortgageCost(TILES[id]) >= reserve)
+    .sort((a, b) => TILES[b].price - TILES[a].price);
+  return c.length ? c[0] : null;
+}
+
+function evalTrade(st, p) {
+  const tr = st.trade;
+  const after = (id) => (tr.give.props.includes(id) ? tr.to : tr.get.props.includes(id) ? tr.from : st.props[id].o);
+  let gain = tr.give.cash + 60 * tr.give.jc;
+  let lose = tr.get.cash + 60 * tr.get.jc;
+  for (const id of tr.give.props) gain += worth(st, p.id, id, after);
+  for (const id of tr.get.props) {
+    lose += worth(st, p.id, id, (i) => st.props[i].o);
+    const grp = GROUP_TILES[TILES[id].group];
+    if (TILES[id].type === 'prop' && grp.every((i) => after(i) === tr.from)) lose += TILES[id].price * 1.5; // Gegner würde Monopol komplettieren
+  }
+  return gain >= lose * 1.15 + 30 && p.cash - tr.get.cash >= 0;
+}
+
+// Der Bot versucht, ein Monopol zu vervollständigen, indem er die fehlende Straße kauft.
+function proposeTrade(st, p) {
+  if (st.turnNo - p.tt < 10) return null;
+  let best = null;
+  for (const [g, ids] of Object.entries(GROUP_TILES)) {
+    if (g === 'rail' || g === 'util') continue;
+    const mine = ids.filter((i) => st.props[i].o === p.id);
+    const missing = ids.filter((i) => st.props[i].o !== p.id);
+    if (mine.length !== ids.length - 1 || missing.length !== 1) continue;
+    const id = missing[0], q = st.props[id].o;
+    if (q === null || st.players[q].out || !tradable(st, q, id)) continue;
+    if (!best || TILES[id].price > TILES[best.id].price) best = { id, q };
+  }
+  if (!best) return null;
+  const price = TILES[best.id].price;
+  const target = Math.ceil((price * 2.9) / 10) * 10 + 40;
+  const cash = Math.min(Math.max(0, p.cash - 100), target);
+  let rest = target - cash;
+  const props = [];
+  if (rest > 0) {
+    const spare = ownedBy(st, p.id)
+      .filter((id) => tradable(st, p.id, id) && !GROUP_TILES[TILES[id].group].every((i) => st.props[i].o === p.id || i === best.id))
+      .filter((id) => !(TILES[id].type === 'prop' && GROUP_TILES[TILES[id].group].filter((i) => st.props[i].o === p.id).length >= GROUP_TILES[TILES[id].group].length - 1))
+      .sort((a, b) => TILES[a].price - TILES[b].price);
+    for (const id of spare) { if (rest <= 0) break; props.push(id); rest -= st.props[id].m ? TILES[id].price / 2 : TILES[id].price; }
+  }
+  if (rest > 0) return null;
+  return { type: 'tradePropose', to: best.q, give: { cash, props, jc: 0 }, get: { cash: 0, props: [best.id], jc: 0 } };
+}
+
+function auctionAction(st, p) {
+  const a = st.auction, t = TILES[a.tile];
+  const maxBid = Math.min(p.cash - 20, Math.floor(worth(st, p.id, a.tile) * 0.95));
+  const min = a.bid === 0 ? 1 : a.bid + 1;
+  if (min > maxBid) return { type: 'fold' };
+  const step = Math.max(10, Math.round(t.price / 100) * 10);
+  const amount = Math.min(maxBid, Math.max(min, a.bid + step));
+  return { type: 'bid', amount };
+}
+
+function debtAction(st, p) {
+  const mort = ownedBy(st, p.id)
+    .filter((id) => canMortgage(st, p.id, id) === null)
+    .sort((a, b) => worth(st, p.id, a) - worth(st, p.id, b));
+  if (mort.length) return { type: 'mortgage', tile: mort[0] };
+  const sell = ownedBy(st, p.id)
+    .filter((id) => canSell(st, p.id, id) === null)
+    .sort((a, b) => st.props[b].h - st.props[a].h);
+  if (sell.length) return { type: 'sell', tile: sell[0] };
+  return { type: 'bankrupt' };
+}
+
+function decide(st, p) {
+  if (st.trade) return { type: evalTrade(st, p) ? 'tradeAccept' : 'tradeDecline' };
+  switch (st.phase) {
+    case 'roll': {
+      if (p.jail > 0) {
+        if (p.jc.length) return { type: 'jailCard' };
+        const unowned = OWNABLE.filter((id) => st.props[id].o === null).length;
+        if (p.cash >= 350 && unowned > 6) return { type: 'jailPay' };
+      }
+      const tp = proposeTrade(st, p);
+      if (tp) return tp;
+      const b = bestBuild(st, p, 150);
+      if (b !== null) return { type: 'build', tile: b };
+      const u = bestUnmortgage(st, p, 500);
+      if (u !== null) return { type: 'unmortgage', tile: u };
+      return { type: 'roll' };
+    }
+    case 'buy': {
+      const t = TILES[st.tile];
+      if (p.cash >= t.price) {
+        const w = worth(st, p.id, st.tile);
+        const reserve = w > t.price * 1.3 ? 60 : 200;
+        if (p.cash - t.price >= reserve) return { type: 'buy' };
+      }
+      return { type: 'auctionStart' };
+    }
+    case 'auction': return auctionAction(st, p);
+    case 'debt': return debtAction(st, p);
+    case 'end': {
+      const b = bestBuild(st, p, 150);
+      if (b !== null) return { type: 'build', tile: b };
+      const u = bestUnmortgage(st, p, 500);
+      if (u !== null) return { type: 'unmortgage', tile: u };
+      return { type: 'endTurn' };
+    }
+    default: return null;
+  }
+}
+
+export function botAction(st) {
+  const who = expectedActor(st);
+  if (who === null || who === undefined) return null;
+  const p = st.players[who];
+  if (!p || !p.bot) return null;
+  const a = decide(st, p);
+  if (a) a.by = who;
+  return a;
+}
