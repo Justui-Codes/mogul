@@ -45,7 +45,24 @@ export async function register(form, legacy) {
   if (legacy) markMigrated(legacy);
   return addEntry(r);
 }
-export async function login(email, password) { return addEntry(await api('api/auth/login', { email, password })); }
+export async function login(email, password) {
+  try { return addEntry(await api('api/auth/login', { email, password })); }
+  catch (x) {
+    // Konto fehlt auf dem Server (z. B. nach einem Server-Neustart ohne Datenbank)?
+    // Liegt eine Kopie auf diesem Gerät, wird das Konto damit neu angelegt – mit dem eingegebenen Passwort.
+    const mail = String(email || '').trim().toLowerCase();
+    const old = x.status === 404 && load().list.find((e) => String(e.doc.email || '').toLowerCase() === mail);
+    if (!old) throw x;
+    const d = old.doc;
+    const imp = { coins: d.coins, xp: d.xp, stats: d.stats, owned: d.owned, equip: d.equip, friends: d.friends, history: d.history, done: d.done, code: d.code, token: d.token };
+    const r = await api('api/auth/register', { email, password, name: d.name, avatar: d.avatar, token: d.token, import: imp });
+    const db = load();
+    db.list = db.list.filter((e) => e !== old);
+    const p = addEntry(r);
+    p.restored = true;
+    return p;
+  }
+}
 export async function logout(id) {
   const e = entry(id); if (!e) return;
   try { await flush(); } catch { /* */ }

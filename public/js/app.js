@@ -121,6 +121,7 @@ const needServer = () => toast('Dafür braucht Mogul den Online-Server (siehe RE
 const needAccount = () => { toast('Dafür brauchst du ein Konto.', 'err'); renderAuth({ mode: 'register' }); };
 
 function renderHome() {
+  if (UP.pending && !A.inGame) { reloadNow(); return; }
   A.screen = 'home';
   const p = me();
   if (!p && !A.guest) return renderAuth();
@@ -221,10 +222,14 @@ function renderAuth(o = {}) {
         if (p.admin) setTimeout(() => toast('🛠 Du bist Admin dieses Servers.'), 1800);
       } else {
         const p = await PF.login(form.email, form.password);
-        sfx.pop(); toast(`Hallo ${p.name}! 👋`);
+        sfx.pop(); toast(p.restored ? `✅ Konto wiederhergestellt, ${p.name}! Dein Fortschritt von diesem Gerät ist wieder da.` : `Hallo ${p.name}! 👋`);
       }
       done();
-    } catch (x) { busy = false; btn.disabled = false; btn.classList.remove('dim'); showErr(x.message); }
+    } catch (x) {
+      busy = false; btn.disabled = false; btn.classList.remove('dim');
+      if (!reg && x.status === 404) { toast('Kein Konto mit dieser E-Mail gefunden – lege es hier neu an.', 'err'); renderAuth({ mode: 'register', email: form.email }); return; }
+      showErr(x.message);
+    }
   };
   const btn = h('button', { class: 'btn good xl', onclick: submit }, h('span', { class: 'ic' }, reg ? '✨' : '🔑'), reg ? 'Konto erstellen' : 'Anmelden');
   const sheet = h('div', { class: 'sheet welcome auth', style: 'max-width:620px' },
@@ -500,7 +505,7 @@ const segment = (opts, value, onPick, lock = false) => h('div', { class: 'seg' +
 
 function optionsBlock(o, onChange, lock = false) {
   return h('div', { class: 'opts' },
-    h('div', { class: 'opt' }, h('label', {}, 'Startkapital'), segment([[1000, '1.000 M$'], [1500, '1.500 M$'], [2500, '2.500 M$']], o.cash, (v) => onChange({ cash: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, 'Startkapital'), segment([[1000, '1.000 \uE000'], [1500, '1.500 \uE000'], [2500, '2.500 \uE000']], o.cash, (v) => onChange({ cash: v }), lock)),
     h('div', { class: 'opt' }, h('label', {}, 'Spieldauer'), segment([[0, 'Bis zur Pleite'], [20, '20 Runden'], [40, '40 Runden']], o.rounds, (v) => onChange({ rounds: v }), lock)),
     h('div', { class: 'opt' }, h('label', {}, 'Frei Parken'), segment([[true, 'Topf: Steuern & Strafen'], [false, 'Nichts']], o.jackpot, (v) => onChange({ jackpot: v }), lock)),
     h('div', { class: 'opt' }, h('label', {}, 'Häuser bauen'), segment([[true, 'Frei – immer & unbegrenzt'], [false, 'Klassisch']], o.freeBuild !== false, (v) => onChange({ freeBuild: v }), lock)));
@@ -913,6 +918,41 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && A.inGame) keepAwake(); });
 
+// ═════════════════════════ Automatische Updates ═════════════════════════
+// Die App fragt regelmäßig und beim Zurückkehren (auch als Home-Bildschirm-App) nach der Server-Version.
+// Gibt es eine neue, lädt sie sich neu – mitten im Spiel erst auf Knopfdruck oder danach, und es geht genau dort weiter.
+const UP = { ver: null, pending: false, el: null, last: 0, reg: null };
+async function checkUpdate(force = false) {
+  if (!force && Date.now() - UP.last < 20000) return;
+  UP.last = Date.now();
+  try { UP.reg?.update(); } catch { /* */ }
+  let v;
+  try { const r = await fetch('api/version', { cache: 'no-store' }); if (!r.ok) return; v = (await r.json()).v; } catch { return; }
+  if (!v) return;
+  if (!UP.ver) { UP.ver = v; return; }
+  if (v !== UP.ver) updateReady();
+}
+function updateReady() {
+  if (UP.pending && !A.inGame) return reloadNow();
+  UP.pending = true;
+  const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if (!A.inGame && !typing && !document.querySelector('#modals .modal:not(.closing)')) return reloadNow();
+  if (UP.el) return;
+  UP.el = h('div', { class: 'upd' }, h('span', {}, '🆕 Neue Version von Mogul ist da'), h('button', { class: 'btn sm good', onclick: () => reloadNow() }, 'Jetzt aktualisieren'));
+  document.body.append(UP.el);
+}
+async function reloadNow() {
+  if (A.inGame && A.local) ls.set('mogul.resume', 'local');
+  else if (A.remote) ls.set('mogul.resume', 'online');
+  try { await Promise.race([PF.flush(), new Promise((ok) => setTimeout(ok, 1500))]); } catch { /* */ }
+  location.reload();
+}
+setInterval(() => checkUpdate(true), 90000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+addEventListener('focus', () => checkUpdate());
+addEventListener('pageshow', () => checkUpdate());
+presence.on('up', (on) => { if (on) checkUpdate(); });
+
 async function boot() {
   applyLook();
   const qs = new URLSearchParams(location.search);
@@ -920,7 +960,11 @@ async function boot() {
   if (code || fcode) history.replaceState({}, '', location.pathname);
   if (me()) renderHome(); else { $('#home').innerHTML = ''; show('home'); }
   A.server = await serverAvailable();
+  if (A.server) checkUpdate(true);
+  const resume = ls.get('mogul.resume'); ls.del('mogul.resume');
   const next = () => {
+    if (resume === 'online' && ls.get('mogul.online') && A.server) return resumeOnline();
+    if (resume === 'local' && ls.get('mogul.local')?.state?.phase !== 'gameover' && ls.get('mogul.local')) return launchLocal(ls.get('mogul.local').state);
     if (A.server && code && /^[A-Za-z]{4}$/.test(code)) renderJoin(code.toUpperCase());
     else if (fcode && /^[A-Za-z2-9]{6}$/.test(fcode)) { addFriendFlow(fcode.toUpperCase()).then(() => renderFriends()); }
     else renderHome();
@@ -932,10 +976,10 @@ async function boot() {
     next();
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { UP.reg = r; }).catch(() => {});
   }
 }
 boot();
 
 // Für Tests
-export const _app = { A, presence };
+export const _app = { A, presence, checkUpdate, UP };

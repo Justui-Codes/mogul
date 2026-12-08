@@ -94,8 +94,8 @@ Online-Details:
 
 ## Optionen (Warteraum / Einrichtung)
 
-* Gespielt wird mit **Mogul-Dollar (M$)**.
-* **Startkapital**: 1.000 / 1.500 / 2.500 M$
+* Gespielt wird mit **Mogul-Dollar** – Zeichen: ein M mit zwei Querstrichen (eigene Schrift `public/fonts/mogul-money.woff`, Zeichen U+E000).
+* **Startkapital**: 1.000 / 1.500 / 2.500 M
 * **Spieldauer**: bis zur Pleite oder nach 20 / 40 Runden (dann gewinnt das größte Vermögen)
 * **Frei Parken**: **Topf** (Standard) – Einkommensteuer, Zusatzsteuer, Kautionen und Strafen landen in der Mitte,
   wer auf Frei Parken kommt, bekommt alles. Oder „Nichts“ (Originalregel).
@@ -105,11 +105,11 @@ Online-Details:
 
 ## Regeln im Überblick (wie im Original)
 
-* 40 Felder mit den klassischen deutschen Straßen, Preisen und Mieten, 1.500 M$ Startkapital.
+* 40 Felder mit den klassischen deutschen Straßen, Preisen und Mieten, 1.500 M Startkapital.
 * **Wer beginnt?** Jeder würfelt, die höchste Augenzahl beginnt (bei Gleichstand wird neu gewürfelt).
-* 2 Würfel, **Pasch = nochmal würfeln**, dreimal Pasch → Gefängnis. Über Los: 200 M$.
-* Gefängnis: 50 M$ zahlen, Freikarte nutzen oder Pasch würfeln (nach 3 Versuchen werden 50 M$ fällig).
-* Freie Straßen kaufen – wer ablehnt, löst eine **Versteigerung** aus (alle bieten mit, Gebote ab 10 M$ und immer mindestens 10 M$ mehr).
+* 2 Würfel, **Pasch = nochmal würfeln**, dreimal Pasch → Gefängnis. Über Los: 200 M.
+* Gefängnis: 50 M zahlen, Freikarte nutzen oder Pasch würfeln (nach 3 Versuchen werden 50 M fällig).
+* Freie Straßen kaufen – wer ablehnt, löst eine **Versteigerung** aus (alle bieten mit, Gebote ab 10 M und immer mindestens 10 M mehr).
 * Komplette Farbgruppe → **doppelte Miete** auf unbebauten Straßen. Bauen: siehe Option „Häuser bauen“.
 * **Hypotheken**: halber Kaufpreis, Rückzahlung +10 %. Wer verpfändete Straßen durch Handel oder Pleite übernimmt,
   zahlt sofort **10 % Zinsen** an die Bank.

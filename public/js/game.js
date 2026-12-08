@@ -331,7 +331,7 @@ function renderBar() {
         bar.append(msg('🔒 Du sitzt im Gefängnis', `Versuch ${me.jail} von 3 – würfle einen Pasch oder zahle die Kaution.`),
           h('button', { class: 'btn xl pulse', onclick: () => act({ type: 'roll' }) }, h('span', { class: 'ic' }, '🎲'), 'Pasch versuchen'),
           h('div', { class: 'row' },
-            h('button', { class: 'btn sm good' + (me.cash < 50 ? ' dim' : ''), onclick: () => act({ type: 'jailPay' }) }, '💶 50 M$ zahlen'),
+            h('button', { class: 'btn sm good' + (me.cash < 50 ? ' dim' : ''), onclick: () => act({ type: 'jailPay' }) }, '💶 50 \uE000 zahlen'),
             me.jc.length ? h('button', { class: 'btn sm blue', onclick: () => act({ type: 'jailCard' }) }, '🃏 Freikarte') : null),
           manageBtns(v));
       } else {
@@ -452,7 +452,7 @@ function renderOverlay() {
     const side = h('div', { class: 'side' },
       h('h3', {}, '🔨 Versteigerung'),
       num,
-      h('div', { class: 'bidder' }, bidder ? `Höchstgebot: ${bidder.name}` : 'Noch kein Gebot (ab 10 M$)'),
+      h('div', { class: 'bidder' }, bidder ? `Höchstgebot: ${bidder.name}` : 'Noch kein Gebot (ab 10 \uE000)'),
       h('div', { class: 'chips' }, chips));
     if (v !== null && turn === v) {
       const me = st.players[v], min = a.bid + 10;
@@ -720,8 +720,8 @@ function openDeed(id) {
       if (pr && pr.o !== null && pr.m === false) card.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, `Aktuelle Miete: ${fmt(rentFor(st, id, 7))}${t.type === 'util' ? ' (bei 7 gewürfelt)' : ''}`));
     } else {
       const info = {
-        go: 'Jedes Mal, wenn du über Los kommst oder darauf landest, bekommst du 200 M$.',
-        jail: 'Hier bist du nur zu Besuch – oder du sitzt ein. Raus kommst du mit einem Pasch, 50 M$ Kaution oder einer Freikarte.',
+        go: 'Jedes Mal, wenn du über Los kommst oder darauf landest, bekommst du 200 \uE000.',
+        jail: 'Hier bist du nur zu Besuch – oder du sitzt ein. Raus kommst du mit einem Pasch, 50 \uE000 Kaution oder einer Freikarte.',
         parking: st.opts.jackpot ? `Wer hier landet, bekommt den Topf: Einkommensteuer, Zusatzsteuer, Kautionen und Strafen der anderen. Gerade liegen ${fmt(st.pot)} drin!` : 'Ausruhen. Hier passiert nichts.',
         gotojail: 'Direkt ins Gefängnis – ohne über Los zu gehen.',
         chest: 'Ziehe eine Gemeinschaftskarte.', chance: 'Ziehe eine Ereigniskarte.', tax: `Zahle ${fmt(t.amount)}.`,
@@ -777,11 +777,11 @@ function openRules() {
   openModal('rules', (card) => card.append(h('h3', {}, 'Spielregeln'), h('div', { class: 'rules', html: `
     <h4>Ziel</h4><p>Kaufe Straßen, kassiere Miete und treibe die anderen in die Pleite. Wer als Letzter übrig bleibt, gewinnt.</p>
     <h4>Ein Zug</h4><ul><li>Würfeln und ziehen. Bei einem <b>Pasch</b> darfst du nochmal – beim dritten Pasch in Folge geht's ins Gefängnis.</li>
-    <li>Über <b>Los</b> gibt es 200 M$.</li><li>Unbesetzte Straße: <b>kaufen</b> oder <b>versteigern</b> (alle bieten).</li><li>Fremde Straße: <b>Miete</b> zahlen.</li></ul>
+    <li>Über <b>Los</b> gibt es 200 \uE000.</li><li>Unbesetzte Straße: <b>kaufen</b> oder <b>versteigern</b> (alle bieten).</li><li>Fremde Straße: <b>Miete</b> zahlen.</li></ul>
     <h4>Bauen</h4><ul><li>Gehört dir eine ganze Farbgruppe, verdoppelt sich die Miete – und du darfst <b>Häuser</b> bauen (gleichmäßig!). Vier Häuser werden zum <b>Hotel</b>.</li>
     <li>Die Bank hat nur 32 Häuser und 12 Hotels.</li></ul>
     <h4>Geld knapp?</h4><ul><li><b>Hypothek:</b> Verpfände Straßen für die Hälfte des Preises (keine Miete mehr dafür). Auslösen kostet 10 % extra.</li><li>Gebäude kannst du für den halben Preis zurückverkaufen.</li><li>Kannst du nicht zahlen, bist du <b>pleite</b>.</li></ul>
-    <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 M$ Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
+    <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 \uE000 Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
     <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>` })), { mw: 560 });
 }
 

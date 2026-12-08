@@ -87,18 +87,18 @@ export const board = {
     const tin = (inner) => `<div class="tin">${inner}</div>`;
     switch (t.type) {
       case 'prop':
-        return tin(`<div class="band" style="--g:${g}"></div><div class="tname">${t.label}</div><div class="tprice">${t.price} M$</div>`) + common;
+        return tin(`<div class="band" style="--g:${g}"></div><div class="tname">${t.label}</div><div class="tprice">${t.price} \uE000</div>`) + common;
       case 'rail':
-        return tin(`<div class="tname">${t.label}</div><div class="ticon">${TRAIN_SVG}</div><div class="tprice">${t.price} M$</div>`) + common;
+        return tin(`<div class="tname">${t.label}</div><div class="ticon">${TRAIN_SVG}</div><div class="tprice">${t.price} \uE000</div>`) + common;
       case 'util':
-        return tin(`<div class="tname">${t.label}</div><div class="ticon">${UTIL_ICON[t.id] || t.icon}</div><div class="tprice">${t.price} M$</div>`) + common;
+        return tin(`<div class="tname">${t.label}</div><div class="ticon">${UTIL_ICON[t.id] || t.icon}</div><div class="tprice">${t.price} \uE000</div>`) + common;
       case 'tax':
-        return tin(`<div class="tname">${t.label}</div><div class="ticon">${TAX_ICON[t.id] || GEM_SVG}</div><div class="tprice">Zahlen Sie<br>${t.amount} M$</div>`);
+        return tin(`<div class="tname">${t.label}</div><div class="ticon">${TAX_ICON[t.id] || GEM_SVG}</div><div class="tprice">Zahlen Sie<br>${t.amount} \uE000</div>`);
       case 'chest':
         return tin(`<div class="tname">${t.label}</div><div class="ticon big">${CHEST_SVG}</div><div class="tprice"></div>`);
       case 'chance':
         return tin(`<div class="tname">${t.label}</div><div class="ticon big">${qmark(QM_COLOR[t.id] || '#f07c1a')}</div><div class="tprice"></div>`);
-      case 'go': return `<div class="cin"><div class="small">Sie erhalten<br>200 M$ Gehalt,<br>wenn Sie über Los gehen</div><div class="los">LOS</div></div>${ARROW_SVG}`;
+      case 'go': return `<div class="cin"><div class="small">Sie erhalten<br>200 \uE000 Gehalt,<br>wenn Sie über Los gehen</div><div class="los">LOS</div></div>${ARROW_SVG}`;
       case 'jail': return `<div class="cell">${PRISONER_SVG}<div class="bars"></div><div class="lbl">Im<br>Gefängnis</div></div><div class="nur">Nur zu</div><div class="besuch">Besuch</div>`;
       case 'parking': return `<div class="cin"><div class="lbl">Frei</div><div class="ticon">${CAR_SVG}</div><div class="lbl">Parken</div></div>`;
       case 'gotojail': return `<div class="cin"><div class="lbl">Gehen Sie in das</div><div class="ticon">${COP_SVG}</div><div class="lbl">Gefängnis</div></div>`;

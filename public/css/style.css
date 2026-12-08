@@ -1,3 +1,4 @@
+@font-face { font-family: MogulMoney; src: url(../fonts/mogul-money.woff) format("woff"); unicode-range: U+E000; font-display: block; }
 /* ═════════════ Mogul – Stylesheet ═════════════ */
 :root {
   --bg1: #080c26; --bg2: #1d1158; --gold: #ffcc33; --gold2: #ff9d1c; --good: #34d98a; --bad: #ff5468; --blue: #4d8dff;
@@ -5,7 +6,7 @@
   --bs: 700px;
   --pad: calc(var(--bs) * .022);
   --cell: calc((var(--bs) - var(--pad) * 2) / 12);
-  --font: "Avenir Next", "SF Pro Rounded", ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font: MogulMoney, "Avenir Next", "SF Pro Rounded", ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
 }
@@ -132,7 +133,7 @@ button.tok:active { transform: scale(.9) rotate(-8deg); }
 @keyframes tileDrop { from { opacity: 0; transform: translateY(-120px) scale(1.4) rotate(6deg); } }
 
 /* ---- Felder (wie auf dem echten Brett: Schrift zeigt nach außen) ---- */
-:root { --mint: #cfe6d1; --tfont: "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif; }
+:root { --mint: #cfe6d1; --tfont: MogulMoney, "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif; }
 .tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--tile, var(--mint)); color: var(--tink, #141414); font-family: var(--tfont); font-size: calc(var(--cell) * .14); line-height: 1.05; cursor: pointer; transition: filter .3s; }
 .tile .tin { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; text-align: center; }
 .side-top .tin { transform: translate(-50%, -50%) rotate(180deg); }
@@ -760,3 +761,6 @@ body[data-dice="gold"], .dice-gold { --dface: linear-gradient(145deg, #fff0a8, #
 
 /* Admin-Abzeichen (Warteraum, Spielerkarten, Chat) */
 .admintag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: .72em; font-weight: 900; vertical-align: middle; white-space: nowrap; background: linear-gradient(180deg, #ffe066, #f0a400); color: #3b2300; box-shadow: 0 1px 0 #b25f00; letter-spacing: 0; text-transform: none; }
+
+/* Hinweis: neue Version */
+.upd { position: fixed; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 99px; background: rgba(18,20,52,.95); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); font-weight: 800; font-size: 15px; animation: chatIn .3s ease-out; white-space: nowrap; }

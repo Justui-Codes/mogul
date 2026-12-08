@@ -24,6 +24,15 @@ const PORT = Number(process.env.PORT || 3000);
 const MAX_SEATS = 6;
 const ROOM_TTL = 1000 * 60 * 60 * 24; // 24 h ohne Aktivität
 
+// Version der App = Prüfsumme aller Dateien in public/ – ändert sich mit jedem Update
+function appVersion() {
+  const h = crypto.createHash('sha1');
+  const walk = (dir) => { for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) { const p = path.join(dir, f.name); if (f.isDirectory()) walk(p); else { h.update(f.name); h.update(fs.readFileSync(p)); } } };
+  try { walk(PUBLIC); } catch { /* */ }
+  return h.digest('hex').slice(0, 12);
+}
+const VERSION = appVersion();
+
 const rooms = new Map();
 const people = new Map();   // Freundescode → { code, conns:Set (offene Verbindungen), sent, rate, seen }
 const watchers = new Map(); // Freundescode → Set(Codes, die diesen Code in ihrer Freundesliste haben)
@@ -301,7 +310,8 @@ function getRoom(code) {
 async function handleApi(req, res, url) {
   const route = url.pathname;
 
-  if (route === '/api/ping') return json(res, 200, { ok: true, rooms: rooms.size, accounts: ACC.isReady() });
+  if (route === '/api/ping') return json(res, 200, { ok: true, rooms: rooms.size, accounts: ACC.isReady(), v: VERSION });
+  if (route === '/api/version') return json(res, 200, { v: VERSION });
   if (route === '/api/room' && req.method === 'GET') {
     const r = getRoom(url.searchParams.get('code'));
     return r ? json(res, 200, { ok: true, started: r.started, seats: r.seats.length }) : fail(res, 'Raum nicht gefunden.', 404);
@@ -347,7 +357,7 @@ async function handleApi(req, res, url) {
     try {
       if (route === '/api/auth/register') { const r = await ACC.register(body, ip, ua); afterFriendChange(ACC.findCode(r.doc.code), new Set()); return json(res, 200, r); }
       if (route === '/api/auth/login') return json(res, 200, await ACC.login(body, ip, ua));
-    } catch (e) { return fail(res, e.message); }
+    } catch (e) { return fail(res, e.message, e.status || 400); }
     const a = ACC.auth(body.token);
     if (!a) return fail(res, 'Du bist abgemeldet. Bitte melde dich neu an.', 401);
     try {
@@ -534,7 +544,7 @@ async function handleApi(req, res, url) {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.woff': 'font/woff',
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.webmanifest', '.svg']);
 const gzCache = new Map();
@@ -588,7 +598,7 @@ process.on('unhandledRejection', (e) => { console.error('Unbehandelte Zusage:', 
 loadRooms();
 ACC.init(DATA_DIR).then(() => { for (const a of ACC.all()) setWatch(a); }).catch((e) => console.error('Konten konnten nicht geladen werden:', e));
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n🎲 Mogul läuft auf Port ${PORT}`);
+  console.log(`\n🎲 Mogul läuft auf Port ${PORT} (Version ${VERSION})`);
   console.log(`   Lokal:   http://localhost:${PORT}`);
   for (const list of Object.values(os.networkInterfaces())) {
     for (const i of list || []) if (i.family === 'IPv4' && !i.internal) console.log(`   Im WLAN: http://${i.address}:${PORT}   ← diese Adresse am iPad öffnen`);

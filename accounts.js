@@ -192,7 +192,8 @@ export async function login(b, ip, ua) {
   const email = normEmail(b.email);
   if (limited('ip:' + ip, 30) || limited('em:' + email, 10)) throw new Error('Zu viele Versuche – warte ein paar Minuten.');
   const a = accounts.get(byEmail.get(email));
-  if (!a || !(await checkPw(a, b.password))) { note('ip:' + ip); note('em:' + email); throw new Error('E-Mail oder Passwort stimmt nicht.'); }
+  if (!a) { note('ip:' + ip); const e = new Error('Mit dieser E-Mail gibt es auf dem Server kein Konto. Lege es neu an – dein Fortschritt von diesem Gerät wird übernommen.'); e.status = 404; throw e; }
+  if (!(await checkPw(a, b.password))) { note('ip:' + ip); note('em:' + email); throw new Error('Das Passwort stimmt nicht. Passwort vergessen? Der Admin kann dir ein neues setzen.'); }
   const token = newSession(a, ua);
   a.seen = Date.now(); save(a);
   return { token, doc: pubDoc(a) };
