@@ -26,7 +26,7 @@ function row(m) {
   const mine = m.i === C.me;
   return h('div', { class: 'cmsg' + (mine ? ' me' : '') },
     h('div', { class: 'cav', style: `--c:${m.color}` }, m.avatar || tok(m.token).emoji),
-    h('div', { class: 'cbody' }, h('small', {}, mine ? 'Du' : m.name, ' · ', time(m.at)), h('div', { class: 'ctext' }, m.text)));
+    h('div', { class: 'cbody' }, h('small', {}, mine ? 'Du' : m.name, m.admin ? h('span', { class: 'admintag' }, '🛠 Admin') : null, ' · ', time(m.at)), h('div', { class: 'ctext' }, m.text)));
 }
 function draw() {
   if (!C.list) return;

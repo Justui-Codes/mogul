@@ -556,7 +556,7 @@ function startLocal() {
   const defs = L.players.map((q, i) => {
     const prof = q.pid && !q.bot ? PF.profileById(q.pid) : null;
     return { name: (prof ? prof.name : (q.name || '').trim()) || `Spieler ${i + 1}`, token: q.token, color: tokOf(q.token).color, bot: q.bot,
-      skin: prof ? prof.equip.skin : 'silver', avatar: prof ? prof.avatar : null, lvl: prof ? PF.levelOf(prof.xp) : 0, pid: prof ? prof.id : null };
+      skin: prof ? prof.equip.skin : 'silver', avatar: prof ? prof.avatar : null, lvl: prof ? PF.levelOf(prof.xp) : 0, pid: prof ? prof.id : null, admin: !!prof?.admin };
   });
   if (defs.every((d) => d.bot)) { toast('Mindestens ein Mensch muss mitspielen 😉', 'err'); return; }
   const st = createGame(defs, L.opts);
@@ -725,7 +725,7 @@ function renderLobby() {
     const mine = i === meIdx;
     const row = h('div', { class: 'seat' + (mine ? ' me' : ''), style: `--c:${s.color}` });
     row.append(h('div', { class: 'ava' }, s.bot ? '🤖' : s.avatar || '🙂'), tokBadge(s.token, s.color));
-    row.append(h('div', { class: 'who' }, s.name, s.lvl ? h('span', { class: 'lvl' }, `Lv ${s.lvl}`) : null, h('small', {}, mine ? 'Du' : s.bot ? 'Computergegner' : s.online ? 'online' : 'offline')));
+    row.append(h('div', { class: 'who' }, s.name, s.admin ? h('span', { class: 'admintag' }, '🛠 Admin') : null, s.lvl ? h('span', { class: 'lvl' }, `Lv ${s.lvl}`) : null, h('small', {}, mine ? 'Du' : s.bot ? 'Computergegner' : s.online ? 'online' : 'offline')));
     if (i === r.host) row.append(h('span', { class: 'tag host' }, 'Gastgeber'));
     if (!s.bot && s.online) row.append(h('span', { class: 'tag on' }, '●'));
     if (!mine && !s.bot && s.pcode && A.server && !isFriend(s.pcode)) row.append(h('button', { class: 'btn ghost sm', onclick: async () => { await addFriendFlow(s.pcode, s); renderLobby(); } }, '➕ Freund'));

@@ -199,7 +199,7 @@ export function createGame(defs, opts = {}, seed = (Math.random() * 4294967296) 
     v: 1, seq: 0, opts: o, gid: (seed >>> 0).toString(36) + Date.now().toString(36),
     players: defs.map((d, i) => ({
       id: i, name: d.name, token: d.token, color: d.color, bot: !!d.bot,
-      skin: d.skin || 'silver', avatar: d.avatar || null, pid: d.pid || null, lvl: d.lvl || 0,
+      skin: d.skin || 'silver', avatar: d.avatar || null, pid: d.pid || null, lvl: d.lvl || 0, admin: !!d.admin,
       cash: o.cash, pos: 0, jail: 0, jc: [], out: false, tt: -99, st: newStats(),
     })),
     props: {}, cur: 0, first: 0, phase: 'roll', dbl: 0, again: false, dice: [0, 0],

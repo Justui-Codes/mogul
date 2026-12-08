@@ -29,7 +29,7 @@ function start({ session, onExit, onRematch, credits, social }) {
   stop();
   G.session = session; G.exit = onExit; G.rematch = onRematch;
   G.credits = credits || (() => []); G.social = social || null; G.rewards = null;
-  G.me = null; G.cur = null; G.lastSeq = -1; G.queue = []; G.playing = false; G.lock = false; G.winShown = false; G.room = null;
+  G.me = null; G.cur = null; G.lastSeq = -1; G.queue = []; G.playing = false; G.lock = false; G.focus = false; G.winShown = false; G.room = null;
   G.tilt = Number(ls.get('mogul.tilt') ?? 11);
   fx.speed.f = ls.get('mogul.fast') ? 1.7 : 1;
   $('#log').innerHTML = '';
@@ -40,7 +40,7 @@ function start({ session, onExit, onRematch, credits, social }) {
 function stop(keepSession = false) {
   clearTimeout(G.botT);
   if (G.session && !keepSession) G.session.close();
-  G.session = null; G.cur = null; G.queue = []; G.playing = false;
+  G.session = null; G.cur = null; G.queue = []; G.playing = false; G.focus = false; clearTimeout(G.focusT); applyFocus();
   closeAllModals();
 }
 
@@ -62,7 +62,34 @@ export function layout() {
   game.style.setProperty('--panel-w', panelW + 'px');
   document.documentElement.style.setProperty('--bs', size + 'px');
   $('#board').style.setProperty('--tilt', (portrait ? Math.min(G.tilt, 10) : G.tilt) + 'deg');
+  G.base = { W, H, size, portrait };
+  applyFocus();
   if (G.cur) requestAnimationFrame(() => board.place(G.cur.players, true));
+}
+
+// ───── Fokus beim Würfeln: Brett groß, Seitenleiste weg – nach dem Zug wieder normal ─────
+const zoomOn = () => ls.get('mogul.zoom') !== false;
+function applyFocus() {
+  const game = $('#game'), stage = $('#stage');
+  if (!game || !stage) return;
+  const on = !!G.focus && zoomOn() && !!G.base;
+  game.classList.toggle('focus', on);
+  if (!on) { stage.style.translate = ''; stage.style.scale = ''; return; }
+  const { W, H, size } = G.base;
+  const target = Math.min(W, H) - 16;
+  const k = Math.max(1, target / size);
+  const cx = stage.offsetLeft + stage.offsetWidth / 2, cy = stage.offsetTop + stage.offsetHeight / 2;
+  stage.style.translate = `${Math.round(W / 2 - cx)}px ${Math.round(H / 2 - cy)}px`;
+  stage.style.scale = String(k.toFixed(3));
+}
+function setFocus(on) {
+  clearTimeout(G.focusT);
+  if (on) { if (!G.focus) { G.focus = true; applyFocus(); } return; }
+  if (!G.focus) return;
+  // Muss ein Mensch entscheiden, kommt die Leiste schnell zurück; bei Computergegnern bleibt das Brett groß
+  const who = G.cur ? expectedActor(G.cur) : null;
+  const human = who !== null && who !== undefined && !G.cur.players[who]?.bot;
+  G.focusT = setTimeout(() => { G.focus = false; applyFocus(); }, human ? 350 : 1400);
 }
 addEventListener('resize', () => game.layout());
 addEventListener('orientationchange', () => setTimeout(() => game.layout(), 250));
@@ -98,6 +125,7 @@ async function pump() {
   } catch (e) { console.error(e); }
   G.playing = false;
   pending(false);
+  setFocus(false);
   afterIdle();
 }
 
@@ -226,6 +254,7 @@ function renderPlayers() {
     const seat = G.room?.seats?.[p.id];
     c.el.classList.toggle('offline', G.session.mode === 'remote' && seat && !seat.bot && !seat.online);
     c.pn.textContent = p.name + (p.bot ? ' 🤖' : '');
+    if (p.admin) c.pn.append(h('span', { class: 'admintag' }, '🛠 Admin'));
     c.jb.textContent = (p.jail > 0 ? '🔒' : '') + (p.jc.length ? '🃏' : '');
     const shown = Number(c.cash.dataset.v ?? p.cash);
     const want = G.disp.cash[p.id];
@@ -307,7 +336,7 @@ function renderBar() {
           manageBtns(v));
       } else {
         bar.append(
-          st.again ? msg('🎉 Pasch! Du darfst nochmal.') : (G.session.mode === 'local' ? msg(`${me.name}, du bist dran!`) : null),
+          st.again ? msg('🎉 Pasch! Du darfst nochmal.') : msg(G.session.mode === 'local' ? `${me.name}, du bist dran!` : 'Du bist dran! 🎲'),
           h('button', { class: 'btn xl pulse', onclick: () => act({ type: 'roll' }) }, h('span', { class: 'ic' }, '🎲'), 'Würfeln'),
           manageBtns(v));
       }
@@ -440,6 +469,7 @@ function renderOverlay() {
 
 async function play(events, st) {
   for (const e of events) {
+    if (e.t === 'dice') setFocus(true);
     const fn = H[e.t];
     if (fn) { try { await fn(e, st); } catch (err) { console.error('Event', e.t, err); } }
   }
@@ -713,6 +743,7 @@ function openMenu() {
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⚡'), h('span', { class: 'ml' }, 'Tempo'), h('div', { class: 'seg' },
         h('button', { class: fast ? '' : 'on', onclick: () => { ls.set('mogul.fast', false); fx.speed.f = 1; openMenu(); } }, 'Normal'),
         h('button', { class: fast ? 'on' : '', onclick: () => { ls.set('mogul.fast', true); fx.speed.f = 1.7; openMenu(); } }, 'Schnell'))),
+      tog('🔍', 'Brett beim Würfeln vergrößern', zoomOn(), (x) => { ls.set('mogul.zoom', x); applyFocus(); openMenu(); }),
       tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); })));
     const game = h('div', { class: 'msec' }, h('h5', {}, 'Spiel'),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')));
@@ -913,7 +944,7 @@ function openPlayer(pid) {
     const p = st.players[pid], v = viewer(), s = p.st || {};
     const seat = G.room?.seats?.[pid];
     card.append(h('div', { class: 'pl-head' }, tokBadge(p.token, p.color, { cls: 'big', avatar: p.avatar && !p.bot ? p.avatar : null }),
-      h('div', {}, h('h3', { style: 'margin:0' }, p.name + (p.bot ? ' 🤖' : '')),
+      h('div', {}, h('h3', { style: 'margin:0' }, p.name + (p.bot ? ' 🤖' : ''), p.admin ? h('span', { class: 'admintag' }, '🛠 Admin') : null),
         h('div', { class: 'sub', style: 'margin:0' }, p.out ? '💀 ausgeschieden' : `${p.jail ? '🔒 im Gefängnis · ' : ''}${p.lvl ? `Level ${p.lvl} · ${titleOf(p.lvl)}` : p.bot ? 'Computergegner' : 'Gast'}`))));
     const chip = (ic, label, val) => h('div', { class: 'stat' }, h('i', {}, ic), h('b', {}, val), h('small', {}, label));
     const own = ownedBy(st, pid), hs = own.reduce((a, id) => a + (st.props[id].h < 5 ? st.props[id].h : 0), 0), ht = own.filter((id) => st.props[id].h === 5).length;

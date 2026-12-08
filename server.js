@@ -52,12 +52,12 @@ const tokenColor = (id) => TOKENS.find((t) => t.id === id).color;
 // Profil-Angaben eines Spielers: mit Konto (Sitzungs-Token in `auth`) kommen sie vom Server, sonst Gast
 function profileBits(b = {}) {
   const a = ACC.auth(b.auth);
-  if (a) return { avatar: a.avatar, skin: a.equip.skin, lvl: levelOf(a.xp), pcode: a.code };
-  return { avatar: AVATARS.includes(b.avatar) ? b.avatar : null, skin: 'silver', lvl: 0, pcode: null };
+  if (a) return { avatar: a.avatar, skin: a.equip.skin, lvl: levelOf(a.xp), pcode: a.code, admin: ACC.isAdmin(a) };
+  return { avatar: AVATARS.includes(b.avatar) ? b.avatar : null, skin: 'silver', lvl: 0, pcode: null, admin: false };
 }
 function seatFromAccount(s) {
   const a = s.pcode && ACC.findCode(s.pcode); if (!a) return;
-  s.avatar = a.avatar; s.skin = a.equip.skin; s.lvl = levelOf(a.xp);
+  s.avatar = a.avatar; s.skin = a.equip.skin; s.lvl = levelOf(a.xp); s.admin = ACC.isAdmin(a);
 }
 
 function addSeat(room, { name, token, bot = false, ...extra }) {
@@ -70,7 +70,7 @@ function addSeat(room, { name, token, bot = false, ...extra }) {
 function roomView(room) {
   return {
     code: room.code, host: room.host, started: room.started, opts: room.opts,
-    seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', lvl: s.lvl || 0, pcode: s.pcode || null })),
+    seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', lvl: s.lvl || 0, pcode: s.pcode || null, admin: !!s.admin })),
   };
 }
 
@@ -165,7 +165,16 @@ function rateOk(p, max = 20) {
 }
 
 // Konto hat sich auf dem Server geändert → alle Geräte dieses Kontos informieren
-ACC.hooks.changed = (a) => { pushTo(a.code, { t: 'account', doc: ACC.pubDoc(a) }); notifyStatus(a.code); };
+ACC.hooks.changed = (a) => {
+  pushTo(a.code, { t: 'account', doc: ACC.pubDoc(a) }); notifyStatus(a.code);
+  for (const r of rooms.values()) {
+    const i = r.seats.findIndex((s) => s.pcode === a.code);
+    if (i < 0) continue;
+    seatFromAccount(r.seats[i]);
+    if (r.state?.players[i]) r.state.players[i].admin = r.seats[i].admin;
+    broadcast(r);
+  }
+};
 ACC.hooks.gift = (a, coins, note) => pushTo(a.code, { t: 'gift', coins, note });
 ACC.hooks.kicked = (a) => { pushTo(a.code, { t: 'kicked' }); const p = people.get(a.code); if (p) for (const res of p.conns) { try { res.end(); } catch { /* */ } } };
 ACC.hooks.removed = (a) => { setWatch(a, true); notifyStatus(a.code); people.delete(a.code); };
@@ -409,7 +418,7 @@ async function handleApi(req, res, url) {
     if (!text) return fail(res, 'Leere Nachricht.');
     s.chatRate.push(now);
     room.chat ||= [];
-    const m = { id: (room.chatSeq = (room.chatSeq || 0) + 1), at: now, i: me, name: s.name, color: s.color, token: s.token, avatar: s.avatar || null, text };
+    const m = { id: (room.chatSeq = (room.chatSeq || 0) + 1), at: now, i: me, name: s.name, admin: !!s.admin, color: s.color, token: s.token, avatar: s.avatar || null, text };
     room.chat.push(m); if (room.chat.length > 80) room.chat.splice(0, room.chat.length - 80);
     const line = `data: ${JSON.stringify({ t: 'chat', m })}\n\n`;
     for (const c of room.clients) { try { c.res.write(line); } catch { /* */ } }
@@ -461,7 +470,7 @@ async function handleApi(req, res, url) {
         if (!isHost || room.started) return fail(res, 'Nur der Gastgeber kann das.');
         if (room.seats.length < 2) return fail(res, 'Mindestens 2 Spieler nötig (Computergegner zählen mit).');
         for (const s of room.seats) seatFromAccount(s);
-        room.state = createGame(room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, skin: s.skin, avatar: s.avatar, lvl: s.lvl })), room.opts);
+        room.state = createGame(room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, skin: s.skin, avatar: s.avatar, lvl: s.lvl, admin: !!s.admin })), room.opts);
         room.started = true;
         broadcast(room, [{ t: 'start' }, { t: 'turn', pid: room.state.cur, round: 1 }]);
         scheduleBot(room, [{ t: 'start' }]);

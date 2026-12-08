@@ -746,3 +746,17 @@ body[data-dice="gold"], .dice-gold { --dface: linear-gradient(145deg, #fff0a8, #
 .chat-send { display: flex; gap: 8px; padding: 10px; }
 .chat-in { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 14px; border: 2px solid var(--line); background: rgba(0,0,0,.3); font-size: 16px; outline: none; }
 .chat-in:focus { border-color: var(--gold); }
+
+/* ───────── Fokus beim Würfeln: großes Brett, Seitenleiste ausgeblendet ───────── */
+.stage { transition: translate .55s cubic-bezier(.2,.8,.2,1), scale .55s cubic-bezier(.2,.8,.2,1); will-change: translate, scale; z-index: 2; }
+.panel { transition: opacity .4s ease, transform .5s cubic-bezier(.2,.8,.2,1); }
+#game.focus .panel { opacity: 0; transform: translateX(60px); pointer-events: none; }
+#game.portrait.focus .panel { transform: translateY(60px); }
+
+/* Größere Spielfiguren */
+.token .shadow { width: calc(var(--cell) * .72); height: calc(var(--cell) * .26); left: calc(var(--cell) * -.36); top: calc(var(--cell) * .14); }
+.token .base { width: calc(var(--cell) * .62); height: calc(var(--cell) * .22); left: calc(var(--cell) * -.31); top: calc(var(--cell) * .05); }
+.token .pawn { width: calc(var(--cell) * .95); height: calc(var(--cell) * .95); left: calc(var(--cell) * -.475); top: calc(var(--cell) * -.78); font-size: calc(var(--cell) * .74); }
+
+/* Admin-Abzeichen (Warteraum, Spielerkarten, Chat) */
+.admintag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: .72em; font-weight: 900; vertical-align: middle; white-space: nowrap; background: linear-gradient(180deg, #ffe066, #f0a400); color: #3b2300; box-shadow: 0 1px 0 #b25f00; letter-spacing: 0; text-transform: none; }
