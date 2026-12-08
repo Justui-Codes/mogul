@@ -73,6 +73,19 @@ export async function logout(id) {
   if (d.active === id) d.active = d.list[0]?.id || null;
   save();
 }
+// Konto von diesem Gerät entfernen (bleibt auf dem Server) – ohne Abmelden beim Server, klappt auch offline/abgelaufen
+export function forget(id) {
+  const d = load();
+  d.list = d.list.filter((x) => x.id !== id);
+  if (d.active === id) d.active = d.list[0]?.id || null;
+  save();
+}
+// Konto endgültig löschen (Server + Gerät). Ist die Anmeldung abgelaufen, braucht es das Passwort.
+export async function deleteAccount(id, password) {
+  const e = entry(id); if (!e) return;
+  await api('api/auth/delete', password ? { email: e.doc.email, password } : { token: e.token });
+  forget(id);
+}
 export const changePassword = (id, old, password) => api('api/auth/password', { token: tokenOf(id), old, password });
 export const admin = (body) => api('api/admin', { token: tokenOf(activeProfile()?.id), ...body });
 

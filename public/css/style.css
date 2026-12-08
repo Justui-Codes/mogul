@@ -846,3 +846,12 @@ body[data-dice="gold"], .dice-gold { --dface: linear-gradient(145deg, #fff0a8, #
 .auction .bids .btn b { font-size: calc(var(--bs) * .026); } .auction .bids .btn small { font-size: calc(var(--bs) * .016); opacity: .85; font-weight: 800; }
 #game.portrait .auction { flex-direction: column; } #game.portrait .auction .aleft { width: 100%; flex-direction: row; } #game.portrait .auction .aleft .deedwrap { width: 40%; }
 .auction .bids .btn.bad b { font-size: calc(var(--bs) * .021); }
+
+/* Konto löschen */
+.prof .del { margin-left: 6px; opacity: .75; } .prof .del:hover { opacity: 1; }
+.delhead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .delhead h3 { margin: 0; } .delhead small { opacity: .7; font-weight: 700; }
+.delopt { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.07); margin-bottom: 10px; }
+.delopt > div { flex: 1; display: flex; flex-direction: column; gap: 4px; } .delopt small { opacity: .75; font-weight: 600; line-height: 1.3; }
+.delopt.danger { background: rgba(239,83,80,.14); border: 2px solid rgba(239,83,80,.5); }
+.delopt input { margin-top: 6px; }
+.delopt .btn { flex: none; }

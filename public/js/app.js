@@ -322,7 +322,8 @@ function renderProfile(tab) {
       list.append(h('div', { class: 'prof' + (active ? ' on' : '') }, avatar(q.avatar), h('div', { class: 'pm' }, h('b', {}, q.name), h('small', {}, `${q.email} · Level ${PF.levelOf(q.xp)} · ${num(q.coins)} Taler`)),
         exp ? h('button', { class: 'btn sm bad', onclick: () => { PF.setActive(q.id); renderAuth({ mode: 'login', email: q.email, canBack: true }); } }, 'Neu anmelden')
           : active ? h('span', { class: 'tag on' }, 'aktiv')
-            : h('button', { class: 'btn sm blue', onclick: () => { PF.setActive(q.id); A.invites = []; syncPresence(true); sfx.pop(); toast(`Hallo ${q.name}!`); renderProfile(); } }, 'Wechseln')));
+            : h('button', { class: 'btn sm blue', onclick: () => { PF.setActive(q.id); A.invites = []; syncPresence(true); sfx.pop(); toast(`Hallo ${q.name}!`); renderProfile(); } }, 'Wechseln'),
+        h('button', { class: 'icon-btn sm del', title: 'Konto löschen', 'aria-label': `${q.name} löschen`, onclick: () => confirmDelete(q) }, '🗑')));
     }
     sheet.append(list, h('div', { class: 'row-actions' },
       h('button', { class: 'btn good', onclick: () => renderAuth({ mode: 'register', email: '', canBack: true, after: () => renderProfile('profiles') }) }, '＋ Neues Konto'),
@@ -330,6 +331,38 @@ function renderProfile(tab) {
   }
   el.append(sheet);
   show('setup');
+}
+
+// Konto löschen – auch wenn es nicht das aktive ist oder die Anmeldung abgelaufen ist
+function confirmDelete(q) {
+  const exp = PF.isExpired(q.id);
+  const f = { pw: '', sure: false };
+  const err = h('div', { class: 'err', hidden: true });
+  const after = () => { A.invites = []; syncPresence(true); applyLook(); if (me()) renderProfile('profiles'); else renderAuth({ mode: 'login' }); };
+  openModal('delacc', (card) => {
+    card.append(h('div', { class: 'delhead' }, avatar(q.avatar, 'big'), h('div', {}, h('h3', {}, `${q.name} löschen?`), h('small', {}, `${q.email} · Level ${PF.levelOf(q.xp)} · ${num(q.coins)} Taler`))));
+    // 1) Nur vom Gerät entfernen
+    card.append(h('div', { class: 'delopt' },
+      h('div', {}, h('b', {}, '📱 Nur von diesem iPad entfernen'), h('small', {}, 'Das Konto bleibt erhalten. Man kann sich jederzeit wieder mit E-Mail und Passwort anmelden.')),
+      h('button', { class: 'btn blue', onclick: () => { PF.forget(q.id); closeModal('delacc'); sfx.pop(); toast(`${q.name} wurde von diesem iPad entfernt.`); after(); } }, 'Entfernen')));
+    // 2) Endgültig löschen
+    const pw = exp ? h('input', { class: 'nm', type: 'password', placeholder: 'Passwort dieses Kontos', autocomplete: 'current-password', value: f.pw, oninput: (e) => { f.pw = e.target.value; } }) : null;
+    const del = h('button', { class: 'btn bad', onclick: async () => {
+      if (!f.sure) { f.sure = true; del.textContent = 'Wirklich löschen!'; del.classList.add('pulse'); sfx.error(); return; }
+      if (exp && !f.pw) { err.hidden = false; err.textContent = 'Bitte gib das Passwort ein.'; return; }
+      del.disabled = true;
+      try { await PF.deleteAccount(q.id, exp ? f.pw : null); closeModal('delacc'); sfx.pop(); toast(`🗑 Konto ${q.name} wurde endgültig gelöscht.`); after(); }
+      catch (x) {
+        del.disabled = false;
+        if (x.status === 401 && !exp) { PF.forget(q.id); closeModal('delacc'); toast('Anmeldung war abgelaufen – das Konto wurde von diesem iPad entfernt. Zum endgültigen Löschen bitte neu anmelden.', 'err'); after(); return; }
+        err.hidden = false; err.textContent = x.message; sfx.error();
+      }
+    } }, 'Endgültig löschen');
+    card.append(h('div', { class: 'delopt danger' },
+      h('div', {}, h('b', {}, '🗑 Konto endgültig löschen'), h('small', {}, 'Taler, Level, Käufe, Freunde und Statistiken sind dann für immer weg. Das kann man nicht rückgängig machen.'), pw ? h('div', { class: 'field', style: 'margin:6px 0 0' }, pw) : null),
+      del), err,
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('delacc') }, 'Abbrechen')));
+  }, { mw: 540 });
 }
 
 function confirmLogout(p) {

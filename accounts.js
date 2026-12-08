@@ -240,6 +240,22 @@ export async function login(b, ip, ua) {
   return { token, doc: pubDoc(a), seal: sealOf(a) };
 }
 
+// Eigenes Konto endgültig löschen: mit gültigem Sitzungs-Token oder mit E-Mail + Passwort
+export async function deleteSelf(b, ip) {
+  let a = auth(b.token);
+  if (!a && b.email) {
+    const email = normEmail(b.email);
+    if (limited('ip:' + ip, 30) || limited('em:' + email, 10)) throw new Error('Zu viele Versuche – warte ein paar Minuten.');
+    a = accounts.get(byEmail.get(email));
+    if (!a) return { ok: true, gone: true }; // gibt es auf dem Server ohnehin nicht (mehr)
+    if (!(await checkPw(a, b.password))) { note('ip:' + ip); note('em:' + email); throw new Error('Das Passwort stimmt nicht.'); }
+  }
+  if (!a) { const e = new Error('Bitte gib das Passwort dieses Kontos ein.'); e.status = 401; throw e; }
+  hooks.kicked(a); unindex(a); dirty.add(a.id); if (!flushT) flushT = setTimeout(flush, 100); hooks.removed(a);
+  console.log(`🗑  Konto gelöscht: ${a.name}`);
+  return { ok: true };
+}
+
 // Sitzungs-Token → Konto
 export function auth(token) {
   if (typeof token !== 'string' || token.length < 20 || token.length > 80) return null;

@@ -362,6 +362,7 @@ async function handleApi(req, res, url) {
     try {
       if (route === '/api/auth/register') { const r = await ACC.register(body, ip, ua); afterFriendChange(ACC.findCode(r.doc.code), new Set()); return json(res, 200, r); }
       if (route === '/api/auth/login') return json(res, 200, await ACC.login(body, ip, ua));
+      if (route === '/api/auth/delete') return json(res, 200, await ACC.deleteSelf(body, ip));
       if (route === '/api/auth/restore') { const r = ACC.restore(body, ua); const a2 = ACC.findCode(r.doc.code); if (a2) afterFriendChange(a2, new Set()); return json(res, 200, r); }
     } catch (e) { return fail(res, e.message, e.status || 400); }
     const a = ACC.auth(body.token);
