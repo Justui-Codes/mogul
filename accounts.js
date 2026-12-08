@@ -130,6 +130,47 @@ function newSession(a, ua) {
 }
 
 // Was der Browser vom eigenen Konto sieht (ohne Passwort und Sitzungen)
+// ───────── Versiegelte Sicherung ─────────
+// Der Server gibt jedem Gerät eine verschlüsselte Kopie seines Kontos (bzw. des Raums) mit.
+// Geht auf dem Server etwas verloren (Neustart ohne Datenbank), schickt das Gerät die Kopie zurück
+// und alles ist wieder da. Nur der Server kann sie lesen oder erzeugen (AES-256-GCM mit RESTORE_SECRET).
+const SEAL_KEY = crypto.createHash('sha256').update(process.env.RESTORE_SECRET || process.env.DATABASE_URL || 'mogul-dev-only-secret').digest();
+if (!process.env.RESTORE_SECRET) console.warn('⚠️  RESTORE_SECRET fehlt – Sicherungen gelten nur mit festem Schlüssel über Neustarts hinweg.');
+export function seal(obj) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', SEAL_KEY, iv);
+  const enc = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64url');
+}
+export function unseal(s) {
+  try {
+    const b = Buffer.from(String(s || ''), 'base64url'); if (b.length < 29) return null;
+    const d = crypto.createDecipheriv('aes-256-gcm', SEAL_KEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28));
+    return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
+  } catch { return null; }
+}
+export const sealOf = (a) => { const { sessions, ...rest } = a; return seal({ k: 'acc', a: rest, at: Date.now() }); };
+
+// Konto aus einer Sicherung wiederherstellen (das Sitzungs-Token des Geräts bleibt gültig)
+export function restore(b, ua) {
+  const s = unseal(b.seal);
+  if (!s || s.k !== 'acc' || !s.a?.id || !s.a.email) { const e = new Error('Sicherung ungültig.'); e.status = 400; throw e; }
+  const tok = typeof b.token === 'string' && b.token.length >= 20 && b.token.length <= 80 ? b.token : null;
+  let a = accounts.get(byEmail.get(s.a.email));
+  if (a && a.id !== s.a.id) { const e = new Error('Mit dieser E-Mail wurde inzwischen ein neues Konto angelegt.'); e.status = 409; throw e; }
+  if (!a) {
+    a = { ...s.a, sessions: [] };
+    if (a.code && byCode.has(a.code)) a.code = newCode();
+    index(a);
+    console.log(`♻️  Konto wiederhergestellt: ${a.name}`);
+  }
+  let token = tok;
+  if (tok && !a.sessions.some((x) => x.h === sha(tok))) { a.sessions.push({ h: sha(tok), t: Date.now(), last: Date.now(), ua: String(ua || '').slice(0, 80) }); byToken.set(sha(tok), a.id); }
+  if (!token) token = newSession(a, ua);
+  while (a.sessions.length > MAX_SESSIONS) byToken.delete(a.sessions.shift().h);
+  a.seen = Date.now(); save(a);
+  return { token, doc: pubDoc(a), seal: sealOf(a) };
+}
+
 export function pubDoc(a) {
   const { pw, sessions, note, ...rest } = a;
   const friends = a.friends.map((f) => { const o = findCode(f.code); return o ? { ...f, name: o.name, avatar: o.avatar } : f; });
@@ -169,7 +210,7 @@ export async function register(b, ip, ua) {
   const token = newSession(a, ua);
   save(a);
   console.log(`👤 Neues Konto: ${a.name}${firstAdmin ? ' (Admin)' : ''}`);
-  return { token, doc: pubDoc(a) };
+  return { token, doc: pubDoc(a), seal: sealOf(a) };
 }
 
 // Fortschritt eines alten Geräte-Profils übernehmen (mit Obergrenzen)
@@ -196,7 +237,7 @@ export async function login(b, ip, ua) {
   if (!(await checkPw(a, b.password))) { note('ip:' + ip); note('em:' + email); throw new Error('Das Passwort stimmt nicht. Passwort vergessen? Der Admin kann dir ein neues setzen.'); }
   const token = newSession(a, ua);
   a.seen = Date.now(); save(a);
-  return { token, doc: pubDoc(a) };
+  return { token, doc: pubDoc(a), seal: sealOf(a) };
 }
 
 // Sitzungs-Token → Konto

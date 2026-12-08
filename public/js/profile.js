@@ -30,11 +30,11 @@ export const isExpired = (id) => !!entry(id)?.expired;
 export const pending = () => load().list.reduce((n, e) => n + e.queue.length, 0);
 export function setActive(id) { const d = load(); if (d.list.some((e) => e.id === id)) { d.active = id; save(); } }
 
-function addEntry({ token, doc }) {
+function addEntry({ token, doc, seal }) {
   const d = load();
   const old = d.list.find((e) => e.id === doc.id);
-  if (old) { old.token = token; old.expired = false; rebase(old, doc, false); }
-  else d.list.push({ id: doc.id, token, doc: P.repair(doc), queue: [] });
+  if (old) { old.token = token; old.expired = false; if (seal) old.seal = seal; rebase(old, doc, false); }
+  else d.list.push({ id: doc.id, token, seal: seal || null, doc: P.repair(doc), queue: [] });
   d.active = doc.id; save();
   return profileById(doc.id);
 }
@@ -53,6 +53,7 @@ export async function login(email, password) {
     const mail = String(email || '').trim().toLowerCase();
     const old = x.status === 404 && load().list.find((e) => String(e.doc.email || '').toLowerCase() === mail);
     if (!old) throw x;
+    if (old.seal && await restoreEntry(old)) { const p = profileById(old.id); p.restored = true; return p; }
     const d = old.doc;
     const imp = { coins: d.coins, xp: d.xp, stats: d.stats, owned: d.owned, equip: d.equip, friends: d.friends, history: d.history, done: d.done, code: d.code, token: d.token };
     const r = await api('api/auth/register', { email, password, name: d.name, avatar: d.avatar, token: d.token, import: imp });
@@ -82,9 +83,21 @@ function rebase(e, doc, store = true) {
   if (store) save();
 }
 // Neuer Stand vom Server (Live-Verbindung)
-export function onPush(doc) { const e = entry(doc?.id); if (e) rebase(e, doc); }
+export function onPush(doc, seal) { const e = entry(doc?.id); if (e) { if (seal) e.seal = seal; rebase(e, doc); } }
 
 function expired(e) { if (!e.expired) { e.expired = true; save(); emit('expired', e.doc); } }
+
+// Server kennt das Konto nicht mehr (Neustart ohne Datenbank)? → mit der versiegelten Sicherung zurückholen
+async function restoreEntry(e) {
+  if (!e.seal) return false;
+  try {
+    const r = await api('api/auth/restore', { seal: e.seal, token: e.token });
+    e.token = r.token; e.seal = r.seal; e.expired = false; rebase(e, r.doc);
+    emit('restored', e.doc);
+    return true;
+  } catch { return false; }
+}
+async function lost(e) { if (!(await restoreEntry(e))) expired(e); }
 
 let flushing = null, flushT = null;
 function scheduleFlush(ms = 250) { clearTimeout(flushT); flushT = setTimeout(() => flush().catch(() => {}), ms); }
@@ -97,10 +110,11 @@ export async function flush() {
         let r;
         try { r = await api('api/me/ops', { token: e.token, ops }); }
         catch (x) {
-          if (x.status === 401) { expired(e); break; }
+          if (x.status === 401) { await lost(e); if (e.expired) break; continue; }
           scheduleFlush(x.status === 429 ? 8000 : 6000); return; // offline oder Server schläft – später nochmal
         }
         e.queue.splice(0, ops.length);
+        if (r.seal) e.seal = r.seal;
         rebase(e, r.doc);
         const bad = r.results.filter(Boolean);
         if (bad.length) emit('rejected', bad[0]);
@@ -114,8 +128,8 @@ export async function refreshAll() {
   await flush().catch(() => {});
   for (const e of load().list) {
     if (e.expired) continue;
-    try { const r = await api('api/me', { token: e.token }); rebase(e, r.doc); }
-    catch (x) { if (x.status === 401) expired(e); }
+    try { const r = await api('api/me', { token: e.token }); if (r.seal) e.seal = r.seal; rebase(e, r.doc); }
+    catch (x) { if (x.status === 401) await lost(e); }
   }
 }
 addEventListener('online', () => scheduleFlush(500));

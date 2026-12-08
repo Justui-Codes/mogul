@@ -63,6 +63,7 @@ export class RemoteSession {
         const m = JSON.parse(e.data);
         if (m.t === 'chat') { this.chatCb([m.m], false); return; }
         if (m.chat) this.chatCb(m.chat, true);
+        if (m.seal) { this.seal = m.seal; if (Date.now() - (this.sealSaved || 0) > 2000 || !m.state) this.saveSeal(); else { clearTimeout(this.sealT); this.sealT = setTimeout(() => this.saveSeal(), 2100); } }
         this.cb(m);
       } catch (err) { console.error(err); }
     };
@@ -71,9 +72,25 @@ export class RemoteSession {
       this.fails++;
       try {
         const r = await fetch(`api/room?code=${encodeURIComponent(this.code)}`, { cache: 'no-store' });
-        if (r.status === 404) { es.close(); this.statusCb('gone'); }
+        if (r.status === 404) {
+          es.close();
+          // Server wurde neu gestartet und kennt den Raum nicht mehr → aus unserer Sicherung wiederherstellen
+          if (await this.restore()) { this.statusCb('restored'); this.connect(); return; }
+          this.statusCb('gone');
+        }
       } catch { /* offline – EventSource versucht es erneut */ }
     };
+  }
+  saveSeal() { this.sealSaved = Date.now(); if (this.seal) ls.set('mogul.roomseal', { code: this.code, seal: this.seal, at: Date.now() }); }
+  async restore() {
+    const saved = ls.get('mogul.roomseal');
+    const seal = this.seal || (saved?.code === this.code ? saved.seal : null);
+    if (!seal) return false;
+    for (let i = 0; i < 3; i++) {
+      try { await api('api/room/restore', { seal }); return true; }
+      catch (e) { if (e.status && e.status < 500) return false; await new Promise((r) => setTimeout(r, 1500)); }
+    }
+    return false;
   }
   async send(action) {
     try { await api('api/act', { code: this.code, secret: this.secret, action }); return { ok: true }; }
@@ -101,11 +118,11 @@ export class Presence {
       if (m.t === 'kicked') { this.close(); this.emit('kicked', m); return; }
       if (m.t === 'hello' || m.t === 'friends') {
         this.status.clear(); for (const s of m.friends || m.list) this.status.set(s.code, s);
-        if (m.doc) this.emit('account', m.doc);
+        if (m.doc) this.emit('account', m);
         this.emit('status', null); return;
       }
       if (m.t === 'status') { this.status.set(m.s.code, m.s); this.emit('status', m.s); return; }
-      if (m.t === 'account') { this.emit('account', m.doc); return; }
+      if (m.t === 'account') { this.emit('account', m); return; }
       this.emit(m.t, m);
     };
   }

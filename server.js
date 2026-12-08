@@ -90,8 +90,13 @@ function seatIndex(room, sec) {
 
 // ───────────────────────── Senden ─────────────────────────
 
+// Raum als Datensatz (ohne Verbindungen) – für Datei und versiegelte Sicherung
+const roomData = (r) => ({ code: r.code, created: r.created, touched: r.touched, host: r.host, seats: r.seats.map(({ chatRate, ...s }) => ({ ...s, online: 0 })), opts: r.opts, started: r.started, state: r.state, chat: (r.chat || []).slice(-40), chatSeq: r.chatSeq || 0 });
+const roomSeal = (r) => (r._seal ||= ACC.seal({ k: 'room', r: roomData(r), at: Date.now() }));
+
 function sendTo(client, room, events = [], first = false) {
   const msg = {
+    seal: roomSeal(room),
     ...(first ? { chat: (room.chat || []).slice(-40) } : {}),
     t: 'sync',
     room: roomView(room),
@@ -103,7 +108,7 @@ function sendTo(client, room, events = [], first = false) {
 }
 
 function broadcast(room, events = []) {
-  room.touched = Date.now();
+  room.touched = Date.now(); room._seal = null;
   for (const c of room.clients) sendTo(c, room, events);
   for (const s of room.seats) if (s.pcode) notifyStatus(s.pcode);
   saveSoon();
@@ -175,7 +180,7 @@ function rateOk(p, max = 20) {
 
 // Konto hat sich auf dem Server geändert → alle Geräte dieses Kontos informieren
 ACC.hooks.changed = (a) => {
-  pushTo(a.code, { t: 'account', doc: ACC.pubDoc(a) }); notifyStatus(a.code);
+  pushTo(a.code, { t: 'account', doc: ACC.pubDoc(a), seal: ACC.sealOf(a) }); notifyStatus(a.code);
   for (const r of rooms.values()) {
     const i = r.seats.findIndex((s) => s.pcode === a.code);
     if (i < 0) continue;
@@ -199,7 +204,7 @@ function afterFriendChange(a, before) {
     const msg = { t: 'friendreq', from: ACC.pubPerson(a), at: Date.now() };
     b.inbox = b.inbox.concat(msg).slice(-30);
     ACC.save(b);
-    pushTo(b.code, msg); pushTo(b.code, { t: 'account', doc: ACC.pubDoc(b) });
+    pushTo(b.code, msg); pushTo(b.code, { t: 'account', doc: ACC.pubDoc(b), seal: ACC.sealOf(b) });
   }
   setWatch(a);
   pushTo(a.code, { t: 'friends', list: friendList(a) });
@@ -214,7 +219,7 @@ function presenceStream(req, res, url) {
   const p = person(a.code);
   res.write('retry: 3000\n\n');
   p.conns.add(res); p.seen = Date.now();
-  res.write(`data: ${JSON.stringify({ t: 'hello', doc: ACC.pubDoc(a), friends: friendList(a) })}\n\n`);
+  res.write(`data: ${JSON.stringify({ t: 'hello', doc: ACC.pubDoc(a), seal: ACC.sealOf(a), friends: friendList(a) })}\n\n`);
   notifyStatus(a.code);
   const hb = setInterval(() => { try { res.write(': ♥\n\n'); } catch { /* */ } }, 20000);
   req.on('close', () => {
@@ -258,7 +263,7 @@ function saveSoon() {
       fs.mkdirSync(DATA_DIR, { recursive: true });
       const out = [];
       for (const r of rooms.values()) {
-        out.push({ code: r.code, created: r.created, touched: r.touched, host: r.host, seats: r.seats.map(({ chatRate, ...s }) => ({ ...s, online: 0 })), opts: r.opts, started: r.started, state: r.state, chat: r.chat || [], chatSeq: r.chatSeq || 0 });
+        out.push(roomData(r));
       }
       const tmp = path.join(DATA_DIR, 'rooms.json.tmp');
       fs.writeFileSync(tmp, JSON.stringify(out));
@@ -291,7 +296,7 @@ setInterval(() => {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > 120000) { reject(new Error('zu groß')); req.destroy(); } else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > 600000) { reject(new Error('zu groß')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch { reject(new Error('Ungültiges JSON')); } });
     req.on('error', reject);
   });
@@ -357,13 +362,14 @@ async function handleApi(req, res, url) {
     try {
       if (route === '/api/auth/register') { const r = await ACC.register(body, ip, ua); afterFriendChange(ACC.findCode(r.doc.code), new Set()); return json(res, 200, r); }
       if (route === '/api/auth/login') return json(res, 200, await ACC.login(body, ip, ua));
+      if (route === '/api/auth/restore') { const r = ACC.restore(body, ua); const a2 = ACC.findCode(r.doc.code); if (a2) afterFriendChange(a2, new Set()); return json(res, 200, r); }
     } catch (e) { return fail(res, e.message, e.status || 400); }
     const a = ACC.auth(body.token);
     if (!a) return fail(res, 'Du bist abgemeldet. Bitte melde dich neu an.', 401);
     try {
       if (route === '/api/auth/logout') { ACC.logout(a, body.token); return json(res, 200, { ok: true }); }
       if (route === '/api/auth/password') { await ACC.changePassword(a, body.old, body.password); return json(res, 200, { ok: true }); }
-      if (route === '/api/me') return json(res, 200, { doc: ACC.pubDoc(a) });
+      if (route === '/api/me') return json(res, 200, { doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
       if (route === '/api/me/ops') {
         const p = person(a.code);
         if (!rateOk(p, 60)) return fail(res, 'Nicht so schnell – warte kurz.', 429);
@@ -373,8 +379,8 @@ async function handleApi(req, res, url) {
         if (after.length !== before.size || after.some((c) => !before.has(c))) afterFriendChange(a, before);
         else if (JSON.stringify([a.name, a.avatar, a.xp, a.equip.skin]) !== meta) notifyStatus(a.code);
         const doc = ACC.pubDoc(a);
-        for (const res2 of p.conns) { try { res2.write(`data: ${JSON.stringify({ t: 'account', doc })}\n\n`); } catch { /* */ } }
-        return json(res, 200, { doc, results, friends: a.friends.map((f) => statusFor(f.code, a.code)) });
+        for (const res2 of p.conns) { try { res2.write(`data: ${JSON.stringify({ t: 'account', doc, seal: ACC.sealOf(a) })}\n\n`); } catch { /* */ } }
+        return json(res, 200, { doc, seal: ACC.sealOf(a), results, friends: a.friends.map((f) => statusFor(f.code, a.code)) });
       }
       if (route === '/api/admin') {
         if (!ACC.isAdmin(a)) return fail(res, 'Nur für Admins.', 403);
@@ -400,6 +406,20 @@ async function handleApi(req, res, url) {
     rooms.set(room.code, room);
     saveSoon();
     return json(res, 200, { code: room.code, secret: seat.secret, you: 0 });
+  }
+
+  // Raum nach einem Server-Neustart aus der Sicherung eines Mitspielers wiederherstellen
+  if (route === '/api/room/restore') {
+    const s = ACC.unseal(body.seal);
+    if (!s || s.k !== 'room' || !s.r?.code) return fail(res, 'Sicherung ungültig.');
+    const ex = rooms.get(s.r.code);
+    if (ex && (ex.touched || 0) >= (s.r.touched || 0)) return json(res, 200, { ok: true, code: ex.code });
+    if (ex) { clearTimeout(ex.botTimer); for (const c of [...ex.clients]) { try { c.res.end(); } catch { /* */ } } }
+    const r = { ...s.r, clients: new Set(), botTimer: null, touched: Math.max(s.r.touched || 0, Date.now() - 1000) };
+    rooms.set(r.code, r);
+    scheduleBot(r); saveSoon();
+    console.log(`♻️  Raum ${r.code} wiederhergestellt.`);
+    return json(res, 200, { ok: true, code: r.code });
   }
 
   const room = getRoom(body.code);

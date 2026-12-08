@@ -58,8 +58,9 @@ function socialChanged() {
 }
 presence.on('status', socialChanged);
 presence.on('up', socialChanged);
-presence.on('account', (doc) => PF.onPush(doc));
+presence.on('account', (m) => PF.onPush(m.doc, m.seal));
 presence.on('kicked', () => { PF.refreshAll(); });
+PF.on('restored', () => syncPresence(true)); // Konto nach Server-Neustart aus der Sicherung zurückgeholt
 presence.on('friendreq', (m) => { sfx.pop(); toast(`👋 ${m.from.name || 'Jemand'} möchte dein Freund sein`); socialChanged(); });
 presence.on('gift', (m) => {
   sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 3, 70);
@@ -667,6 +668,7 @@ function enterRoom({ code, secret }) {
     if (s === 'reconnecting') { if (!A.conn) { A.conn = h('div', { class: 'conn' }, 'Verbindung wird wiederhergestellt…'); document.body.append(A.conn); } }
     else { A.conn?.remove(); A.conn = null; }
     if (s === 'gone') { toast('Dieser Raum existiert nicht mehr.', 'err'); leaveRoom(); }
+    if (s === 'restored') toast('♻️ Raum nach Server-Update wiederhergestellt – es geht weiter!');
   });
   r.connect();
   renderLobby();
