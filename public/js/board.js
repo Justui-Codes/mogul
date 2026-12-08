@@ -3,8 +3,7 @@ import { TILES, GROUPS, TOKENS, fmt } from './data.js';
 import { speed, sleep, rand } from './fx.js';
 import { sfx } from './sfx.js';
 
-const HOUSE = '<svg class="house" viewBox="0 0 20 20"><path d="M2 10 L10 2 L18 10 V18 H2 Z" fill="#2fb344" stroke="#0b5c1c" stroke-width="1.6" stroke-linejoin="round"/><rect x="8" y="12" width="4" height="6" fill="#0b5c1c"/></svg>';
-const HOTEL = '<svg class="house hotel" viewBox="0 0 30 24"><rect x="2" y="3" width="26" height="19" rx="2.5" fill="#e5383b" stroke="#7a0f18" stroke-width="1.6"/><rect x="6" y="7" width="4" height="4" fill="#ffe9a8"/><rect x="13" y="7" width="4" height="4" fill="#ffe9a8"/><rect x="20" y="7" width="4" height="4" fill="#ffe9a8"/><rect x="12" y="14" width="6" height="8" fill="#7a0f18"/></svg>';
+import { HOUSE3D, HOTEL3D, CAR_SVG, COP_SVG, PRISONER_SVG, CHEST_SVG, TRAIN_SVG, BULB_SVG, TAP_SVG, GEM_SVG, RING_SVG, qmark } from './art.js';
 
 const sideOf = (id) => (id % 10 === 0 ? 'corner' : id < 10 ? 'bottom' : id < 20 ? 'left' : id < 30 ? 'top' : 'right');
 function gridPos(id) {
@@ -14,12 +13,29 @@ function gridPos(id) {
   return [11, 1 + (id - 30)];
 }
 
-// Klassische Feld-Symbole (eigene Zeichnungen)
-export const CHEST_SVG = '<svg class="chest-ic" viewBox="0 0 40 32"><path d="M4 14 Q4 3 20 3 Q36 3 36 14 Z" fill="#2f6fd6" stroke="#0d2c66" stroke-width="2"/><rect x="4" y="14" width="32" height="15" rx="2" fill="#3b82f6" stroke="#0d2c66" stroke-width="2"/><rect x="4" y="12.5" width="32" height="3.5" fill="#f4c430" stroke="#0d2c66" stroke-width="1"/><rect x="17" y="11" width="6" height="9" rx="1" fill="#f4c430" stroke="#0d2c66" stroke-width="1.5"/><circle cx="20" cy="16" r="1.2" fill="#0d2c66"/><circle cx="11" cy="8" r="2.2" fill="#ffd84d" stroke="#a07800"/><circle cx="28" cy="7" r="2.2" fill="#ffd84d" stroke="#a07800"/></svg>';
-const TRAIN_SVG = '<svg class="train-ic" viewBox="0 0 48 30"><rect x="16" y="6" width="22" height="14" rx="1.5" fill="#222"/><rect x="38" y="2" width="8" height="18" rx="1" fill="#222"/><rect x="40" y="5" width="4" height="5" fill="#cfe5d0"/><rect x="20" y="1" width="4" height="6" fill="#222"/><path d="M6 12 h10 v8 h-10 l-4 4 v-12 z" fill="#222"/><circle cx="12" cy="24" r="4" fill="#222" stroke="#cfe5d0" stroke-width="1.5"/><circle cx="24" cy="24" r="4.5" fill="#222" stroke="#cfe5d0" stroke-width="1.5"/><circle cx="36" cy="24" r="4.5" fill="#222" stroke="#cfe5d0" stroke-width="1.5"/></svg>';
+// Feld-Symbole (eigene Zeichnungen, siehe art.js)
+export { CHEST_SVG };
 const ARROW_SVG = '<svg class="go-arrow" viewBox="0 0 100 30"><path d="M2 15 L28 2 V9 H98 V21 H28 V28 Z" fill="#e2231a" stroke="#8a0e08" stroke-width="2" stroke-linejoin="round"/></svg>';
-const ICONS = { chest: CHEST_SVG, chance: '<span class="qm">?</span>', rail: TRAIN_SVG };
-const TAX_ICON = { 4: '<span class="dia">◆</span>', 38: '<span class="ring">💍</span>' };
+const QM_COLOR = { 7: '#d6246e', 22: '#1e74d8', 36: '#f07c1a' };
+const UTIL_ICON = { 12: BULB_SVG, 28: TAP_SVG };
+const TAX_ICON = { 4: GEM_SVG, 38: RING_SVG };
+
+// Lage eines Feldes im Raster in Prozent (11×11 mit breiten Ecken: 1,5 + 9 + 1,5 = 12 Einheiten)
+const U = 100 / 12;
+const span = (c) => ({ a: c === 1 ? 0 : (1.5 + (c - 2)) * U, w: c === 1 || c === 11 ? 1.5 * U : U });
+function tilePct(id) {
+  const [c, r] = gridPos(id), X = span(c), Y = span(r);
+  return { x: X.a, y: Y.a, w: X.w, h: Y.w };
+}
+// Mitte des Farbstreifens (dort stehen Häuser und Hotels) + Richtung, in der sie aufgereiht werden
+function bandSpot(id) {
+  const r = tilePct(id), side = sideOf(id), k = 0.22 / 2;
+  if (side === 'bottom') return { x: r.x + r.w / 2, y: r.y + r.h * k, dir: 'h' };
+  if (side === 'top') return { x: r.x + r.w / 2, y: r.y + r.h * (1 - k), dir: 'h' };
+  if (side === 'left') return { x: r.x + r.w * (1 - k), y: r.y + r.h / 2, dir: 'v' };
+  return { x: r.x + r.w * k, y: r.y + r.h / 2, dir: 'v' };
+}
+
 const tokenOf = (id) => TOKENS.find((t) => t.id === id) || TOKENS[0];
 
 export const board = {
@@ -52,6 +68,10 @@ export const board = {
       <div class="pot" id="pot"></div>`;
     grid.appendChild(center);
     this.centerEl = center;
+    const bld = this.bld = document.createElement('div');
+    bld.className = 'buildings';
+    grid.appendChild(bld);
+    this.sets = {};
     const layer = this.layer = document.createElement('div');
     layer.className = 'tokens';
     grid.appendChild(layer);
@@ -67,19 +87,21 @@ export const board = {
     const tin = (inner) => `<div class="tin">${inner}</div>`;
     switch (t.type) {
       case 'prop':
-        return tin(`<div class="band" style="--g:${g}"><div class="hs"></div></div><div class="tname">${t.label}</div><div class="tprice">${t.price} €</div>`) + common;
+        return tin(`<div class="band" style="--g:${g}"></div><div class="tname">${t.label}</div><div class="tprice">${t.price} €</div>`) + common;
       case 'rail':
-        return tin(`<div class="tname">${t.label}</div><div class="ticon">${ICONS.rail}</div><div class="tprice">${t.price} €</div>`) + common;
+        return tin(`<div class="tname">${t.label}</div><div class="ticon">${TRAIN_SVG}</div><div class="tprice">${t.price} €</div>`) + common;
       case 'util':
-        return tin(`<div class="tname">${t.label}</div><div class="ticon">${t.icon}</div><div class="tprice">${t.price} €</div>`) + common;
+        return tin(`<div class="tname">${t.label}</div><div class="ticon">${UTIL_ICON[t.id] || t.icon}</div><div class="tprice">${t.price} €</div>`) + common;
       case 'tax':
-        return tin(`<div class="tname">${t.label}</div><div class="ticon">${TAX_ICON[t.id] || '◆'}</div><div class="tprice">Zahlen Sie<br>${t.amount} €</div>`);
-      case 'chest': case 'chance':
-        return tin(`<div class="tname">${t.label}</div><div class="ticon big">${ICONS[t.type]}</div><div class="tprice"></div>`);
+        return tin(`<div class="tname">${t.label}</div><div class="ticon">${TAX_ICON[t.id] || GEM_SVG}</div><div class="tprice">Zahlen Sie<br>${t.amount} €</div>`);
+      case 'chest':
+        return tin(`<div class="tname">${t.label}</div><div class="ticon big">${CHEST_SVG}</div><div class="tprice"></div>`);
+      case 'chance':
+        return tin(`<div class="tname">${t.label}</div><div class="ticon big">${qmark(QM_COLOR[t.id] || '#f07c1a')}</div><div class="tprice"></div>`);
       case 'go': return `<div class="cin"><div class="small">Sie erhalten<br>200 € Gehalt,<br>wenn Sie über Los gehen</div><div class="los">LOS</div></div>${ARROW_SVG}`;
-      case 'jail': return '<div class="cell"><div class="bars"></div><div class="lbl">Im<br>Gefängnis</div></div><div class="nur">Nur zu</div><div class="besuch">Besuch</div>';
-      case 'parking': return '<div class="cin"><div class="lbl">Frei</div><div class="ticon">🚗</div><div class="lbl">Parken</div></div>';
-      case 'gotojail': return '<div class="cin"><div class="lbl">Gehen Sie in das</div><div class="ticon">👮</div><div class="lbl">Gefängnis</div></div>';
+      case 'jail': return `<div class="cell">${PRISONER_SVG}<div class="bars"></div><div class="lbl">Im<br>Gefängnis</div></div><div class="nur">Nur zu</div><div class="besuch">Besuch</div>`;
+      case 'parking': return `<div class="cin"><div class="lbl">Frei</div><div class="ticon">${CAR_SVG}</div><div class="lbl">Parken</div></div>`;
+      case 'gotojail': return `<div class="cin"><div class="lbl">Gehen Sie in das</div><div class="ticon">${COP_SVG}</div><div class="lbl">Gefängnis</div></div>`;
       default: return '';
     }
   },
@@ -94,15 +116,37 @@ export const board = {
     if (animate) { el.classList.remove('owned'); void el.offsetWidth; }
     el.classList.add('owned');
   },
+  // Häuser & Hotels stehen aufrecht (3D) auf dem Farbstreifen der Straße
   setHouses(tile, h, animate = true) {
-    const hs = this.els[tile]?.querySelector('.hs'); if (!hs) return;
-    const old = Number(hs.dataset.h || 0);
+    if (!this.bld || TILES[tile].type !== 'prop') return;
+    let set = this.sets[tile];
+    const old = set ? Number(set.dataset.h) : 0;
     if (old === h) return;
-    hs.dataset.h = h;
-    if (h === 5) { hs.innerHTML = HOTEL; return; }
-    if (old === 5 || h < old) { hs.innerHTML = HOUSE.repeat(h); return; }
-    if (!animate) { hs.innerHTML = HOUSE.repeat(h); return; }
-    hs.insertAdjacentHTML('beforeend', HOUSE.repeat(h - old));
+    if (!set) {
+      const b = bandSpot(tile);
+      set = this.sets[tile] = document.createElement('div');
+      set.className = 'bset dir-' + b.dir;
+      set.style.left = b.x + '%'; set.style.top = b.y + '%';
+      this.bld.appendChild(set);
+    }
+    set.dataset.h = h;
+    const dir = set.classList.contains('dir-v') ? 'v' : 'h';
+    const grow = animate && h > old && old !== 5 && h !== 5;
+    const kids = [...set.children];
+    if (!grow) set.innerHTML = '';
+    if (h === 5) { set.innerHTML = `<i class="b hotel" style="--i:0;--dx:0;--dy:0">${HOTEL3D}</i>`; if (animate) set.firstChild.classList.add('drop'); return; }
+    for (let i = grow ? kids.length : 0; i < h; i++) {
+      const el = document.createElement('i');
+      el.className = 'b' + (animate ? ' drop' : '');
+      el.innerHTML = HOUSE3D;
+      set.appendChild(el);
+    }
+    [...set.children].forEach((el, i) => {
+      const k = (i - (h - 1) / 2) * 0.235;
+      el.style.setProperty('--dx', dir === 'h' ? k : 0);
+      el.style.setProperty('--dy', dir === 'v' ? k : 0);
+      el.style.zIndex = dir === 'v' ? 10 + i : 10;
+    });
   },
   setMortgaged(tile, m) { this.els[tile]?.classList.toggle('mortgaged', !!m); },
   pulse(tile) { const el = this.els[tile]; if (!el) return; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); },
@@ -140,7 +184,7 @@ export const board = {
   // ───── Figuren ─────
   addToken(p) {
     const el = document.createElement('div');
-    el.className = 'token';
+    el.className = 'token skin-' + (p.skin || 'silver');
     el.style.setProperty('--c', p.color);
     el.innerHTML = `<div class="shadow"></div><div class="base"></div><div class="pawn"><span>${tokenOf(p.token).emoji}</span></div>`;
     this.layer.appendChild(el);

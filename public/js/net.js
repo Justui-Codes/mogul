@@ -73,3 +73,39 @@ export class RemoteSession {
   lobby(op, data = {}) { return api('api/lobby', { code: this.code, secret: this.secret, op, ...data }); }
   close() { if (this.es) { this.es.close(); this.es = null; } }
 }
+
+// ───────── Freunde: Anwesenheit, Freundschaftsanfragen, Einladungen ─────────
+export class Presence {
+  constructor() { this.es = null; this.fns = {}; this.status = new Map(); this.me = null; this.up = false; }
+  on(t, fn) { (this.fns[t] ||= new Set()).add(fn); return () => this.fns[t].delete(fn); }
+  emit(t, d) { for (const fn of this.fns[t] || []) { try { fn(d); } catch (e) { console.error(e); } } }
+  connect(p) {
+    this.close();
+    if (!p) return;
+    this.me = p;
+    const q = new URLSearchParams({ code: p.code, secret: p.secret, name: p.name, avatar: p.avatar || '', lvl: String(p.lvl || 0), friends: p.friends.map((f) => f.code).join(',') });
+    const es = this.es = new EventSource('api/presence?' + q);
+    es.onopen = () => { this.up = true; this.emit('up', true); };
+    es.onerror = () => { this.up = false; this.emit('up', false); };
+    es.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'conflict') { this.close(); this.emit('conflict', m); return; }
+      if (m.t === 'hello') { this.status.clear(); for (const s of m.friends) this.status.set(s.code, s); this.emit('status', null); for (const x of m.inbox || []) this.emit(x.t, x); return; }
+      if (m.t === 'status') { this.status.set(m.s.code, m.s); this.emit('status', m.s); return; }
+      this.emit(m.t, m);
+    };
+  }
+  close() { if (this.es) { this.es.close(); this.es = null; } this.up = false; }
+  async watch(friends) {
+    if (!this.me) return;
+    const r = await api('api/watch', { code: this.me.code, secret: this.me.secret, friends });
+    this.status.clear(); for (const s of r.friends) this.status.set(s.code, s);
+    this.emit('status', null);
+  }
+  async friend(to, notify = true) {
+    const r = await api('api/friend', { code: this.me.code, secret: this.me.secret, to, notify });
+    if (r.status) { this.status.set(to, r.status); this.emit('status', r.status); }
+    return r;
+  }
+  invite(to, room) { return api('api/invite', { code: this.me.code, secret: this.me.secret, to, room }); }
+}

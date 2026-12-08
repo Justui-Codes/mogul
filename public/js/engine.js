@@ -120,6 +120,17 @@ export function tradable(st, pid, id) {
   return true;
 }
 
+// Endplatzierung: Sieger, dann Vermögen der Übrigen, dann wer später pleiteging
+export function ranking(st) {
+  return st.players.map((p) => p.id).sort((a, b) => {
+    const A = st.players[a], B = st.players[b];
+    if (a === st.winner) return -1; if (b === st.winner) return 1;
+    if (A.out !== B.out) return A.out ? 1 : -1;
+    if (A.out) return (B.outAt || 0) - (A.outAt || 0);
+    return netWorth(st, b) - netWorth(st, a);
+  });
+}
+
 export const publicState = (st) => { const c = clone(st); delete c._s; return c; };
 
 // Grobe Dauer der Animation eines Events (ms) – für Tempo der Computergegner
@@ -167,13 +178,18 @@ function shuffled(n) {
   return a;
 }
 
+export const newStats = () => ({ bought: 0, houses: 0, hotels: 0, rentIn: 0, rentMax: 0, passGo: 0, jail: 0, cards: 0, trades: 0, auctions: 0, doubles: 0 });
+// Statistik eines Spielers erhöhen (alte Spielstände ohne Statistik werden still ergänzt)
+function stat(p, key, n = 1) { if (!p) return; p.st ||= newStats(); p.st[key] = (p.st[key] || 0) + n; }
+
 export function createGame(defs, opts = {}, seed = (Math.random() * 4294967296) >>> 0) {
   const o = { ...DEFAULT_OPTS, ...opts };
   const st = {
-    v: 1, seq: 0, opts: o,
+    v: 1, seq: 0, opts: o, gid: (seed >>> 0).toString(36) + Date.now().toString(36),
     players: defs.map((d, i) => ({
       id: i, name: d.name, token: d.token, color: d.color, bot: !!d.bot,
-      cash: o.cash, pos: 0, jail: 0, jc: [], out: false, tt: -99,
+      skin: d.skin || 'silver', avatar: d.avatar || null, pid: d.pid || null, lvl: d.lvl || 0,
+      cash: o.cash, pos: 0, jail: 0, jc: [], out: false, tt: -99, st: newStats(),
     })),
     props: {}, cur: 0, first: 0, phase: 'roll', dbl: 0, again: false, dice: [0, 0],
     pot: 0, tile: null, auction: null, trade: null, debt: null,
@@ -286,7 +302,7 @@ function setOwner(tile, owner) {
 }
 
 function sendToJail(p, why) {
-  p.pos = JAIL_TILE; p.jail = 1; S.again = false; S.dbl = 0;
+  p.pos = JAIL_TILE; p.jail = 1; S.again = false; S.dbl = 0; stat(p, 'jail');
   E.push({ t: 'warp', pid: p.id, to: JAIL_TILE });
   E.push({ t: 'jail', pid: p.id, in: true });
   log(`${p.name} geht ins Gefängnis (${why}).`);
@@ -306,7 +322,7 @@ function stepForward(p, steps) {
     if (pos === 0) {
       E.push({ t: 'move', pid: p.id, from, to: 0, path: seg });
       seg = []; from = 0;
-      transfer('bank', p.id, GO_SALARY, 'Los');
+      transfer('bank', p.id, GO_SALARY, 'Los'); stat(p, 'passGo');
       log(`${p.name} kommt über Los und zieht ${fmt(GO_SALARY)} ein.`);
     }
   }
@@ -356,6 +372,8 @@ function land(p, ctx = {}) {
   const dbl = t.type === 'prop' && pr.h === 0 && ownsAll(S, pr.o, t.group);
   if (dbl) E.push({ t: 'double', tile: p.pos, pid: pr.o });
   log(`${p.name} zahlt ${fmt(rent)} Miete an ${nm(pr.o)} (${t.name})${dbl ? ' – doppelte Miete, ganze Farbgruppe!' : ''}.`);
+  const owner = S.players[pr.o];
+  stat(owner, 'rentIn', rent); if (rent > (owner.st?.rentMax || 0)) owner.st.rentMax = rent;
   if (!charge(p, rent, pr.o, 'Miete')) return;
   endAction();
 }
@@ -370,7 +388,7 @@ function drawCard(p, deck) {
   const idx = arr.shift();
   const c = CARDS[deck][idx];
   if (c.a !== 'jailcard') arr.push(idx);
-  E.push({ t: 'card', deck, idx, text: c.text, pid: p.id });
+  E.push({ t: 'card', deck, idx, text: c.text, pid: p.id }); stat(p, 'cards');
   log(`${p.name} zieht eine Karte: „${c.text}“`);
   switch (c.a) {
     case 'cash':
@@ -444,7 +462,7 @@ function doRoll(p) {
     log(`${p.name} würfelt ${sum} – kein Pasch, bleibt im Gefängnis.`);
     return endAction();
   }
-  S.dbl = dbl ? S.dbl + 1 : 0;
+  S.dbl = dbl ? S.dbl + 1 : 0; if (dbl) stat(p, 'doubles');
   log(`${p.name} würfelt ${d1} + ${d2} = ${sum}${dbl ? ' (Pasch!)' : ''}.`);
   if (S.dbl >= 3) { sendToJail(p, 'drei Pasch in Folge'); return endAction(); }
   S.again = dbl;
@@ -488,7 +506,7 @@ function finishAuction(sold) {
   const t = TILES[a.tile];
   if (sold) {
     transfer(a.bidder, 'bank', a.bid, 'Versteigerung');
-    setOwner(a.tile, a.bidder);
+    setOwner(a.tile, a.bidder); stat(S.players[a.bidder], 'auctions'); stat(S.players[a.bidder], 'bought');
     log(`${nm(a.bidder)} ersteigert ${t.name} für ${fmt(a.bid)}.`);
   } else log(`Niemand bietet auf ${t.name}. Die Straße bleibt bei der Bank.`);
   E.push({ t: 'auction', kind: 'end', tile: a.tile, winner: sold ? a.bidder : null, bid: a.bid });
@@ -527,7 +545,7 @@ function bankrupt(p) {
     for (const jc of p.jc) S._s[jc.deck].push(jc.idx);
     log(`${p.name} ist pleite! Die Bank versteigert ${props.length ? 'den gesamten Besitz' : 'nichts – es ist nichts mehr da'}.`);
   }
-  p.cash = 0; p.jc = []; p.out = true; p.jail = 0;
+  p.cash = 0; p.jc = []; p.out = true; p.jail = 0; p.outAt = S.turnNo;
   S.debt = null;
   E.push({ t: 'bankrupt', pid: p.id, to: creditor });
   const left = active();
@@ -568,6 +586,7 @@ function payMortgageFees(pid, ids) {
 function execTrade() {
   const tr = S.trade;
   const A = S.players[tr.from], B = S.players[tr.to];
+  stat(A, 'trades'); stat(B, 'trades');
   if (tr.give.cash > 0) transfer(A.id, B.id, tr.give.cash, 'Handel');
   if (tr.get.cash > 0) transfer(B.id, A.id, tr.get.cash, 'Handel');
   for (const id of tr.give.props) setOwner(id, B.id);
@@ -623,7 +642,7 @@ function dispatch(a) {
       const t = TILES[S.tile];
       if (p.cash < t.price) return 'Zu wenig Geld.';
       transfer(p.id, 'bank', t.price, 'Kauf');
-      setOwner(S.tile, p.id);
+      setOwner(S.tile, p.id); stat(p, 'bought');
       log(`${p.name} kauft ${t.name} für ${fmt(t.price)}.`);
       S.tile = null; S.phase = 'roll'; endAction();
       return null;
@@ -654,7 +673,7 @@ function dispatch(a) {
       if (e) return e;
       const t = TILES[a.tile], pr = S.props[a.tile];
       transfer(by, 'bank', t.house, 'Bau');
-      pr.h++;
+      pr.h++; stat(p, pr.h === 5 ? 'hotels' : 'houses');
       E.push({ t: 'build', tile: a.tile, h: pr.h, pid: by });
       log(`${p.name} baut ${pr.h === 5 ? 'ein Hotel' : 'ein Haus'} auf ${t.name}.`);
       return null;

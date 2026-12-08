@@ -2,10 +2,13 @@
 import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES } from './data.js';
 import {
   expectedActor, rentFor, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, ownedBy, ownsAll,
-  houseSupply, netWorth, liquidValue, tradable,
+  houseSupply, netWorth, liquidValue, tradable, ranking,
 } from './engine.js';
 import { botAction } from './bot.js';
 import { board, tokenOf, CHEST_SVG } from './board.js';
+import { qmark } from './art.js';
+import { settle, levelInfo, titleOf } from './profile.js';
+import { tokBadge, avatar, coinsEl, xpBar, miniHouse, miniHotel, buildSlots, num } from './ui.js';
 import { sfx, setSfx, setMusic, isSfx, isMusic, unlock } from './sfx.js';
 import * as fx from './fx.js';
 import { $, h, toast, openModal, closeModal, isOpen, refreshModals, closeAllModals } from './dom.js';
@@ -22,9 +25,10 @@ const DECK = { chest: { c1: '#ffe27a', c2: '#f2b705', title: 'Gemeinschaftsfeld'
 
 // ═════════════════════════ Start / Stop ═════════════════════════
 
-function start({ session, onExit, onRematch }) {
+function start({ session, onExit, onRematch, credits, social }) {
   stop();
   G.session = session; G.exit = onExit; G.rematch = onRematch;
+  G.credits = credits || (() => []); G.social = social || null; G.rewards = null;
   G.me = null; G.cur = null; G.lastSeq = -1; G.queue = []; G.playing = false; G.lock = false; G.winShown = false; G.room = null;
   G.tilt = Number(ls.get('mogul.tilt') ?? 11);
   fx.speed.f = ls.get('mogul.fast') ? 1.7 : 1;
@@ -199,7 +203,7 @@ function renderHud() {
 function buildPlayers(st) {
   const box = $('#players'); box.innerHTML = ''; G.cards = {};
   for (const p of st.players) {
-    const tok = h('div', { class: 'tok', style: `--c:${p.color}` }, tokenOf(p.token).emoji);
+    const tok = tokBadge(p.token, p.color, { avatar: p.avatar && !p.bot ? p.avatar : null });
     const pn = h('div', { class: 'pn' });
     const pips = h('div', { class: 'pips' });
     const cash = h('div', { class: 'cash' }, fmt(p.cash));
@@ -258,7 +262,7 @@ function appendLog(msg, anim = true) {
 // ═════════════════════════ Aktionsleiste ═════════════════════════
 
 const manageBtns = (v) => h('div', { class: 'row' },
-  h('button', { class: 'btn ghost sm', onclick: () => openManage(v) }, h('span', { class: 'ic' }, '🏠'), 'Straßen'),
+  h('button', { class: 'btn ghost sm', onclick: () => openManage(v) }, h('span', { class: 'ic' }, '🏗️'), 'Bauen'),
   h('button', { class: 'btn ghost sm', onclick: () => openTrade(v) }, h('span', { class: 'ic' }, '🤝'), 'Handeln'));
 
 function msg(text, sub, extra) {
@@ -653,10 +657,11 @@ async function showCard(e) {
   const ov = $('#overlay'), D = DECK[e.deck];
   const deckEl = $(`.deck.${e.deck}`), dr = deckEl.getBoundingClientRect(), or = ov.getBoundingClientRect();
   const dx = dr.left + dr.width / 2 - (or.left + or.width / 2), dy = dr.top + dr.height / 2 - (or.top + or.height / 2);
-  const card = h('div', { class: 'cardfly', style: `--c1:${D.c1};--c2:${D.c2}` },
+  const art = D.icon === 'chest' ? CHEST_SVG : qmark('#f07c1a');
+  const card = h('div', { class: 'cardfly ' + e.deck, style: `--c1:${D.c1};--c2:${D.c2}` },
     h('div', { class: 'in' },
-      h('div', { class: 'side back', html: D.icon === 'chest' ? CHEST_SVG + '<span>Gemeinschafts&shy;feld</span>' : '<b class="qm">?</b><span>Ereignisfeld</span>' }),
-      h('div', { class: 'side front' }, h('h4', {}, D.title), h('p', {}, e.text))));
+      h('div', { class: 'side back', html: `<div class="cb-frame"><div class="cb-art">${art}</div><span>${D.icon === 'chest' ? 'Gemeinschafts&shy;karte' : 'Ereignis&shy;karte'}</span></div>` }),
+      h('div', { class: 'side front' }, h('div', { class: 'cf-head' }, h('i', { html: art }), h('h4', {}, D.icon === 'chest' ? 'Gemeinschaftskarte' : 'Ereigniskarte')), h('p', {}, e.text), h('div', { class: 'cf-foot' }, 'MOGUL'))));
   ov.append(card);
   const inner = card.firstChild;
   sfx.card();
@@ -699,25 +704,33 @@ function openDeed(id) {
 function openMenu() {
   unlock(); sfx.tap();
   openModal('menu', (card) => {
-    const tog = (label, on, fn) => h('div', { class: 'mrow' }, label, h('div', { class: 'seg', style: 'min-width:150px' }, h('button', { class: on ? 'on' : '', onclick: () => fn(true) }, 'An'), h('button', { class: on ? '' : 'on', onclick: () => fn(false) }, 'Aus')));
-    card.append(h('h3', {}, 'Menü'),
-      tog('🔊 Soundeffekte', isSfx(), (v) => { setSfx(v); renderHud(); openMenu(); }),
-      tog('🎵 Musik', isMusic(), (v) => { setMusic(v); renderHud(); openMenu(); }),
-      h('div', { class: 'mrow' }, '⚡ Tempo', h('div', { class: 'seg', style: 'min-width:150px' }, h('button', { class: ls.get('mogul.fast') ? '' : 'on', onclick: () => { ls.set('mogul.fast', false); fx.speed.f = 1; openMenu(); } }, 'Normal'), h('button', { class: ls.get('mogul.fast') ? 'on' : '', onclick: () => { ls.set('mogul.fast', true); fx.speed.f = 1.7; openMenu(); } }, 'Schnell'))),
-      tog('🎲 3D-Brett', G.tilt > 0, (v) => { G.tilt = v ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); }),
-      h('div', { class: 'mrow' }, '📖 Spielregeln', h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')));
+    const tog = (icon, label, on, fn) => h('div', { class: 'mrow' }, h('span', { class: 'mi' }, icon), h('span', { class: 'ml' }, label), h('div', { class: 'seg' }, h('button', { class: on ? 'on' : '', onclick: () => fn(true) }, 'An'), h('button', { class: on ? '' : 'on', onclick: () => fn(false) }, 'Aus')));
+    const fast = !!ls.get('mogul.fast');
+    card.append(h('h3', {}, '☰ Menü'));
+    card.append(h('div', { class: 'msec' }, h('h5', {}, 'Einstellungen'),
+      tog('🔊', 'Soundeffekte', isSfx(), (x) => { setSfx(x); renderHud(); openMenu(); }),
+      tog('🎵', 'Musik', isMusic(), (x) => { setMusic(x); renderHud(); openMenu(); }),
+      h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⚡'), h('span', { class: 'ml' }, 'Tempo'), h('div', { class: 'seg' },
+        h('button', { class: fast ? '' : 'on', onclick: () => { ls.set('mogul.fast', false); fx.speed.f = 1; openMenu(); } }, 'Normal'),
+        h('button', { class: fast ? 'on' : '', onclick: () => { ls.set('mogul.fast', true); fx.speed.f = 1.7; openMenu(); } }, 'Schnell'))),
+      tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); })));
+    const game = h('div', { class: 'msec' }, h('h5', {}, 'Spiel'),
+      h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')));
+    const v = viewer();
+    if (v !== null) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🏗️'), h('span', { class: 'ml' }, 'Bauen & Hypotheken'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openManage(v); } }, 'Öffnen')));
     if (G.session.mode === 'remote' && G.room) {
-      card.append(h('div', { class: 'mrow' }, `Raumcode`, h('b', { style: 'font-size:26px;letter-spacing:.2em' }, G.room.code)));
-      const st = G.cur, isHost = G.room.host === G.me;
-      if (isHost) {
-        for (const s of G.room.seats.map((s, i) => ({ ...s, i })).filter((s) => !s.bot && s.i !== G.me && !s.online && !G.cur.players[s.i].out)) {
-          card.append(h('div', { class: 'mrow' }, `${s.name} ist offline`, h('button', { class: 'btn sm blue', onclick: async () => { try { await G.session.lobby('botify', { index: s.i }); closeModal('menu'); } catch (e) { toast(e.message, 'err'); } } }, '🤖 Computer übernimmt')));
+      game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🔑'), h('span', { class: 'ml' }, 'Raumcode'), h('b', { class: 'rcode' }, G.room.code)));
+      if (G.room.host === G.me) {
+        for (const s of G.room.seats.map((x, i) => ({ ...x, i })).filter((x) => !x.bot && x.i !== G.me && !x.online && !G.cur.players[x.i].out)) {
+          game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⚠️'), h('span', { class: 'ml' }, `${s.name} ist offline`), h('button', { class: 'btn sm blue', onclick: async () => { try { await G.session.lobby('botify', { index: s.i }); closeModal('menu'); } catch (e) { toast(e.message, 'err'); } } }, '🤖 übernimmt')));
         }
       }
     }
+    card.append(game);
     card.append(h('div', { class: 'row-actions' },
-      h('button', { class: 'btn bad', onclick: () => { closeModal('menu'); confirmLeave(); } }, G.session.mode === 'remote' ? 'Spiel verlassen' : 'Zum Startbildschirm')));
-  }, { mw: 480 });
+      h('button', { class: 'btn ghost', onclick: () => closeModal('menu') }, 'Weiterspielen'),
+      h('button', { class: 'btn bad', onclick: () => { closeModal('menu'); confirmLeave(); } }, G.session.mode === 'remote' ? 'Spiel verlassen' : 'Pausieren & Beenden')));
+  }, { mw: 500 });
 }
 
 function confirmLeave() {
@@ -726,7 +739,7 @@ function confirmLeave() {
     h('p', { class: 'sub' }, G.session.mode === 'remote' ? 'Ein Computerspieler übernimmt deinen Platz. Du kannst später nicht zurückkehren.' : 'Dein Spielstand bleibt gespeichert – du kannst ihn später fortsetzen.'),
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn ghost', onclick: () => closeModal('leave') }, 'Weiterspielen'),
-      h('button', { class: 'btn bad', onclick: async () => { closeModal('leave'); if (G.session.mode === 'remote') { try { await G.session.lobby('leave'); } catch { /* */ } } const ex = G.exit; ex && ex(); } }, 'Verlassen'))), { mw: 460 });
+      h('button', { class: 'btn bad', onclick: async () => { closeModal('leave'); if (G.session.mode === 'remote') { G.session.close(); try { await G.session.lobby('leave'); } catch { /* */ } } const ex = G.exit; ex && ex(); } }, 'Verlassen'))), { mw: 460 });
 }
 
 function openRules() {
@@ -741,7 +754,19 @@ function openRules() {
     <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>` })), { mw: 560 });
 }
 
-// ───── Eigene Straßen verwalten ─────
+// ───── Bauen & Verwalten ─────
+async function actMany(list, by) {
+  if (G.lock) return;
+  unlock(); sfx.tap();
+  G.lock = true;
+  try {
+    for (const a of list) {
+      const r = await G.session.send({ ...a, by: G.session.mode === 'local' ? by : undefined });
+      if (r.error) { toast(r.error, 'err'); sfx.error(); break; }
+    }
+  } finally { G.lock = false; }
+}
+
 function openManage(v) {
   if (v === null || v === undefined) return;
   unlock(); sfx.tap();
@@ -749,31 +774,63 @@ function openManage(v) {
     const st = G.cur;
     if (!st) return;
     const me = st.players[v], sup = houseSupply(st);
-    card.append(h('h3', {}, 'Meine Straßen'), h('p', { class: 'sub' }, `Bargeld ${fmt(me.cash)} · Bank hat noch ${sup.houses} Häuser und ${sup.hotels} Hotels`));
-    if (st.phase === 'debt' && st.debt.pid === v) card.append(h('div', { class: 'msg alert', style: 'margin-bottom:10px;padding:8px 10px;border-radius:12px;background:rgba(255,84,104,.22);font-weight:800' }, `Du schuldest ${fmt(st.debt.amount)} – dir fehlen ${fmt(Math.max(0, st.debt.amount - me.cash))}.`));
-    let any = false;
-    for (const g of GROUP_ORDER) {
-      const ids = GROUP_TILES[g].filter((id) => st.props[id].o === v);
-      if (!ids.length) continue;
-      any = true;
-      const grp = h('div', { class: 'grp', style: `--g:${GROUPS[g].color}` }, h('h4', {}, `${gName(g)} ${ids.length}/${GROUP_TILES[g].length}${ownsAll(st, v, g) && g !== 'rail' && g !== 'util' ? ' · Monopol ⭐' : ''}`));
-      for (const id of ids) {
-        const t = TILES[id], pr = st.props[id];
-        const lv = h('div', { class: 'lv' }, pr.h === 5 ? h('i', { class: 'h' }) : Array.from({ length: pr.h }, () => h('i')));
-        const btn = (label, why, action, cls = '') => h('button', { class: `btn sm ${cls}${why ? ' dim' : ''}`, onclick: () => { if (why) { toast(why, 'err'); sfx.error(); } else act(action); } }, label);
-        const row = h('div', { class: 'prow' + (pr.m ? ' m' : ''), style: `--g:${GROUPS[g].color}` },
-          h('div', { class: 'pi' }, h('b', {}, t.name), h('small', {}, pr.m ? `verpfändet · Auslösen ${fmt(unmortgageCost(t))}` : `Miete jetzt ${fmt(rentFor(st, id, 7))}${t.type === 'util' ? ' (bei 7)' : ''}`)),
-          t.type === 'prop' ? lv : null);
-        if (t.type === 'prop' && ownsAll(st, v, g)) {
-          row.append(btn('−🏠', canSell(st, v, id), { type: 'sell', tile: id }, 'bad'), btn(`+${pr.h === 4 ? '🏨' : '🏠'}`, st.phase === 'debt' ? 'Erst die Schulden begleichen.' : canBuild(st, v, id), { type: 'build', tile: id }, 'good'));
-        }
-        row.append(pr.m ? btn('Auslösen', st.phase === 'debt' ? 'Erst die Schulden begleichen.' : canUnmortgage(st, v, id), { type: 'unmortgage', tile: id }, 'blue') : btn(`🔒 +${t.price / 2}`, canMortgage(st, v, id), { type: 'mortgage', tile: id }, 'ghost'));
-        grp.append(row);
+    const debt = st.phase === 'debt' && st.debt.pid === v;
+    card.append(h('div', { class: 'mg-head' },
+      h('div', { class: 'mg-title' }, h('h3', {}, '🏗️ Bauen & Verwalten'), h('p', { class: 'sub' }, 'Gehört dir eine ganze Farbgruppe, kannst du gleichmäßig Häuser bauen.')),
+      h('div', { class: 'mg-stats' },
+        h('div', { class: 'mg-box cash' }, h('small', {}, 'Bargeld'), h('b', {}, fmt(me.cash))),
+        h('div', { class: 'mg-box' }, h('small', {}, 'Bank hat noch'), h('span', { class: 'sup' }, miniHouse('on'), h('b', {}, sup.houses), miniHotel('on'), h('b', {}, sup.hotels))))));
+    if (debt) card.append(h('div', { class: 'mg-alert' }, h('b', {}, `💸 Du schuldest ${fmt(st.debt.amount)}`), ` – es fehlen noch ${fmt(Math.max(0, st.debt.amount - me.cash))}. Verkaufe Häuser oder nimm Hypotheken auf.`));
+    const groups = GROUP_ORDER.filter((g) => GROUP_TILES[g].some((id) => st.props[id].o === v));
+    if (!groups.length) { card.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '🏚️'), 'Dir gehört noch keine Straße.', h('br'), h('small', {}, 'Kaufe Straßen, wenn du darauf landest – oder ersteigere sie.'))); return; }
+    // Bebaubare Gruppen zuerst
+    const mono = (g) => g !== 'rail' && g !== 'util' && ownsAll(st, v, g);
+    groups.sort((a, b) => (mono(b) - mono(a)) || GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b));
+    const why = (reason) => reason ? () => { toast(reason, 'err'); sfx.error(); } : null;
+    for (const g of groups) {
+      const G2 = GROUPS[g], ids = GROUP_TILES[g], mine = ids.filter((id) => st.props[id].o === v), isMono = mono(g);
+      const box = h('div', { class: 'mg-grp' + (isMono ? ' mono' : ''), style: `--g:${G2.color}` });
+      const missing = ids.filter((id) => st.props[id].o !== v);
+      const headInfo = g === 'rail' ? `${mine.length} von 4 Bahnhöfen` : g === 'util' ? `${mine.length} von 2 Werken` : isMono ? '⭐ Ganze Farbgruppe – doppelte Miete' : `${mine.length} von ${ids.length} – es fehlt: ${missing.map((id) => TILES[id].name).join(', ')}`;
+      const head = h('div', { class: 'mg-gh' }, h('b', {}, gName(g)), h('span', {}, headInfo), TILES[ids[0]].house ? h('em', {}, `Haus ${fmt(TILES[ids[0]].house)}`) : null);
+      box.append(head);
+      if (isMono) {
+        const lv = mine.map((id) => st.props[id].h), anyM = mine.some((id) => st.props[id].m);
+        const up = [...mine].sort((a, b) => st.props[a].h - st.props[b].h).filter((id) => st.props[id].h < 5);
+        const down = [...mine].sort((a, b) => st.props[b].h - st.props[a].h).filter((id) => st.props[id].h > 0);
+        const costUp = up.length * TILES[ids[0]].house;
+        const evenUp = up.length && Math.max(...lv) === Math.min(...lv);
+        const evenDown = down.length && Math.max(...lv) === Math.min(...lv);
+        const short = lv[0] === 4 ? (sup.hotels < up.length ? 'Die Bank hat nicht genug Hotels.' : null) : (sup.houses < up.length ? 'Die Bank hat nicht genug Häuser.' : null);
+        const upWhy = debt ? 'Erst die Schulden begleichen.' : anyM ? 'Erst alle Hypotheken der Gruppe auslösen.' : !up.length ? 'Alles ist mit Hotels bebaut.' : short || (me.cash < costUp ? `Dafür brauchst du ${fmt(costUp)}.` : null);
+        box.append(h('div', { class: 'mg-quick' },
+          h('button', { class: 'btn sm good' + (upWhy || !evenUp ? ' dim' : ''), onclick: () => { if (upWhy) return why(upWhy)(); if (!evenUp) return why('Baue einzeln – die Straßen sind ungleich bebaut.')(); actMany(up.map((id) => ({ type: 'build', tile: id })), v); } },
+            lv[0] === 4 ? miniHotel('on') : miniHouse('on'), `Überall +1 · ${fmt(costUp)}`),
+          h('button', { class: 'btn sm ghost' + (!down.length || !evenDown ? ' dim' : ''), onclick: () => { if (!down.length) return why('Hier steht noch nichts.')(); if (!evenDown) return why('Verkaufe einzeln – die Straßen sind ungleich bebaut.')(); actMany(down.map((id) => ({ type: 'sell', tile: id })), v); } },
+            `Überall −1 · +${fmt(down.length * TILES[ids[0]].house / 2)}`)));
       }
-      card.append(grp);
+      for (const id of mine) {
+        const t = TILES[id], pr = st.props[id];
+        const rentNow = pr.m ? 0 : rentFor(st, id, 7);
+        const info = h('div', { class: 'mg-pi' }, h('b', {}, t.name),
+          h('small', {}, pr.m ? `verpfändet · keine Miete` : `Miete ${fmt(rentNow)}${t.type === 'util' ? ' (bei 7)' : ''}`,
+            isMono && pr.h < 5 && !pr.m ? h('span', { class: 'next' }, ` → ${fmt(t.rent[pr.h + 1])}`) : null));
+        const row = h('div', { class: 'mg-row' + (pr.m ? ' m' : '') }, h('i', { class: 'sw' }), info);
+        if (t.type === 'prop') row.append(buildSlots(pr.h));
+        if (isMono) {
+          const sellWhy = canSell(st, v, id), buildWhy = debt ? 'Erst die Schulden begleichen.' : canBuild(st, v, id);
+          row.append(h('div', { class: 'stepper2' },
+            h('button', { class: 'minus' + (sellWhy ? ' dim' : ''), onclick: () => sellWhy ? why(sellWhy)() : actMany([{ type: 'sell', tile: id }], v) }, '−', h('small', {}, `+${t.house / 2}`)),
+            h('button', { class: 'plus' + (buildWhy ? ' dim' : ''), onclick: () => buildWhy ? why(buildWhy)() : actMany([{ type: 'build', tile: id }], v) }, pr.h === 4 ? '🏨' : '+', h('small', {}, `−${t.house}`))));
+        }
+        const mWhy = pr.m ? (debt ? 'Erst die Schulden begleichen.' : canUnmortgage(st, v, id)) : canMortgage(st, v, id);
+        row.append(h('button', { class: 'mg-mort' + (pr.m ? ' on' : '') + (mWhy ? ' dim' : ''), onclick: () => mWhy ? why(mWhy)() : actMany([{ type: pr.m ? 'unmortgage' : 'mortgage', tile: id }], v) },
+          h('span', {}, pr.m ? '🔓 Auslösen' : '🔒 Hypothek'), h('small', {}, pr.m ? `−${fmt(unmortgageCost(t))}` : `+${fmt(t.price / 2)}`)));
+        box.append(row);
+      }
+      card.append(box);
     }
-    if (!any) card.append(h('div', { class: 'empty' }, 'Dir gehört noch keine Straße.'));
-  }, { mw: 640 });
+  }, { mw: 760 });
 }
 
 // ───── Handeln ─────
@@ -845,9 +902,16 @@ function openPlayer(pid) {
   const st = G.cur; if (!st) return;
   sfx.tap();
   openModal('player', (card) => {
-    const p = st.players[pid], v = viewer();
-    card.append(h('div', { style: 'display:flex;gap:14px;align-items:center;margin-bottom:12px' }, h('div', { class: 'tok', style: `--c:${p.color};width:64px;height:64px;font-size:36px` }, tokenOf(p.token).emoji),
-      h('div', {}, h('h3', { style: 'margin:0' }, p.name + (p.bot ? ' 🤖' : '')), h('div', { class: 'sub', style: 'margin:0' }, p.out ? 'ausgeschieden' : `Bargeld ${fmt(p.cash)} · Vermögen ${fmt(netWorth(st, pid))}${p.jc.length ? ' · 🃏 ' + p.jc.length : ''}${p.jail ? ' · 🔒 im Gefängnis' : ''}`))));
+    const p = st.players[pid], v = viewer(), s = p.st || {};
+    const seat = G.room?.seats?.[pid];
+    card.append(h('div', { class: 'pl-head' }, tokBadge(p.token, p.color, { cls: 'big', avatar: p.avatar && !p.bot ? p.avatar : null }),
+      h('div', {}, h('h3', { style: 'margin:0' }, p.name + (p.bot ? ' 🤖' : '')),
+        h('div', { class: 'sub', style: 'margin:0' }, p.out ? '💀 ausgeschieden' : `${p.jail ? '🔒 im Gefängnis · ' : ''}${p.lvl ? `Level ${p.lvl} · ${titleOf(p.lvl)}` : p.bot ? 'Computergegner' : 'Gast'}`))));
+    const chip = (ic, label, val) => h('div', { class: 'stat' }, h('i', {}, ic), h('b', {}, val), h('small', {}, label));
+    const own = ownedBy(st, pid), hs = own.reduce((a, id) => a + (st.props[id].h < 5 ? st.props[id].h : 0), 0), ht = own.filter((id) => st.props[id].h === 5).length;
+    card.append(h('div', { class: 'stats' },
+      chip('💶', 'Bargeld', fmt(p.cash)), chip('🏦', 'Vermögen', fmt(p.out ? 0 : netWorth(st, pid))), chip('🏘️', 'Straßen', own.length),
+      chip('🏠', 'Häuser / Hotels', `${hs} / ${ht}`), chip('💰', 'Miete kassiert', fmt(s.rentIn || 0)), chip('🃏', 'Freikarten', p.jc.length)));
     let any = false;
     for (const g of GROUP_ORDER) {
       const ids = GROUP_TILES[g].filter((id) => st.props[id].o === pid);
@@ -855,8 +919,11 @@ function openPlayer(pid) {
       card.append(h('div', { class: 'grp', style: `--g:${GROUPS[g].color}` }, h('h4', {}, gName(g)), h('div', { class: 'pchips' }, ids.map((id) => h('button', { class: 'pchip', style: `--g:${GROUPS[g].color}`, onclick: () => { closeModal('player'); openDeed(id); } }, TILES[id].name + (st.props[id].m ? ' 🔒' : '') + (st.props[id].h ? (st.props[id].h === 5 ? ' 🏨' : ' ' + '🏠'.repeat(st.props[id].h)) : ''))))));
     }
     if (!any) card.append(h('div', { class: 'empty' }, 'Noch keine Straßen.'));
-    if (v !== null && v !== pid && !p.out && !st.trade && ['roll', 'end', 'debt'].includes(st.phase)) card.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn blue', onclick: () => { closeModal('player'); openTrade(v, pid); } }, '🤝 Handel anbieten')));
-  }, { mw: 560 });
+    const actions = h('div', { class: 'row-actions' });
+    if (v !== null && v !== pid && !p.out && !st.trade && ['roll', 'end', 'debt'].includes(st.phase)) actions.append(h('button', { class: 'btn blue', onclick: () => { closeModal('player'); openTrade(v, pid); } }, '🤝 Handel anbieten'));
+    if (G.social && seat?.pcode && !seat.bot && pid !== G.me && !G.social.isFriend(seat.pcode)) actions.append(h('button', { class: 'btn ghost', onclick: async () => { await G.social.addFriend(seat); refreshModals(); } }, '➕ Als Freund hinzufügen'));
+    if (actions.children.length) card.append(actions);
+  }, { mw: 600 });
 }
 
 // ───── Siegerehrung ─────
@@ -865,14 +932,41 @@ function showWin(force = false) {
   if (!st || st.phase !== 'gameover') return;
   if (G.winShown && !force) return;
   G.winShown = true;
+  // Belohnungen gutschreiben (jedes Spiel nur einmal pro Profil)
+  if (!G.rewards || G.rewards.gid !== st.gid) {
+    G.rewards = { gid: st.gid, list: [] };
+    for (const c of G.credits(st)) { const r = settle(c.profileId, st, c.pid); if (r) G.rewards.list.push(r); }
+  }
+  let animate = true;
   openModal('win', (card) => {
-    const w = st.players[st.winner];
-    const rank = st.players.map((p) => ({ p, w: p.out ? -1 : netWorth(st, p.id) })).sort((a, b) => b.w - a.w);
-    card.append(h('div', { class: 'winbox' },
-      h('div', { class: 'big' }, '🏆'),
-      h('h3', { style: 'font-size:32px;padding:0' }, `${w.name} gewinnt!`),
-      h('p', { class: 'sub' }, 'Was für ein Immobilien-Imperium!'),
-      h('table', {}, rank.map((r, i) => h('tr', {}, h('td', {}, `${i + 1}. ${tokenOf(r.p.token).emoji} ${r.p.name}`), h('td', {}, r.p.out ? '💀 pleite' : fmt(r.w)))))));
+    const order = ranking(st), w = st.players[st.winner];
+    const podium = h('div', { class: 'podium' });
+    for (const place of [2, 1, 3]) {
+      const pid = order[place - 1]; if (pid === undefined) { podium.append(h('div', { class: 'pod empty' })); continue; }
+      const p = st.players[pid];
+      podium.append(h('div', { class: `pod p${place}` }, tokBadge(p.token, p.color, { avatar: p.avatar && !p.bot ? p.avatar : null }), h('b', {}, p.name), h('small', {}, p.out ? 'pleite' : fmt(netWorth(st, pid))), h('div', { class: 'step' }, place === 1 ? '🏆' : place)));
+    }
+    card.append(h('div', { class: 'winbox' }, h('h3', { class: 'wt' }, `${w.name} gewinnt!`), h('p', { class: 'sub' }, `nach ${st.opts.rounds ? Math.min(st.round, st.opts.rounds) : st.round} Runden · ${st.players.length} Spieler`), podium));
+    const tbl = h('table', { class: 'wtable' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Spieler'), h('th', {}, 'Straßen'), h('th', {}, 'Gebaut'), h('th', {}, 'Miete'), h('th', {}, 'Vermögen')));
+    order.forEach((pid, i) => {
+      const p = st.players[pid], s = p.st || {};
+      tbl.append(h('tr', {}, h('td', {}, i + 1), h('td', {}, `${tokenOf(p.token).emoji} ${p.name}`), h('td', {}, s.bought || 0), h('td', {}, `${s.houses || 0}🏠 ${s.hotels || 0}🏨`), h('td', {}, fmt(s.rentIn || 0)), h('td', {}, p.out ? '💀' : fmt(netWorth(st, pid)))));
+    });
+    card.append(h('div', { class: 'wtable-wrap' }, tbl));
+    for (const r of G.rewards.list) {
+      const pr = r.profile;
+      const coinsBig = h('b', { class: 'rw-coins' }, '+0');
+      const box = h('div', { class: 'reward' + (r.levelUp ? ' lvup' : '') },
+        h('div', { class: 'rw-head' }, avatar(pr.avatar), h('div', {}, h('b', {}, pr.name), h('small', {}, `${r.place}. Platz · +${r.xp} XP`)), h('div', { class: 'rw-sum' }, h('i', { class: 'cn' }), coinsBig)),
+        h('div', { class: 'rw-lines' }, r.lines.map((l) => h('div', {}, h('span', {}, l.label), h('b', {}, `+${l.coins}`)))),
+        xpBar(pr.xp),
+        r.levelUp ? h('div', { class: 'rw-lv' }, `⭐ Level ${r.levelUp} erreicht – ${titleOf(r.levelUp)}!`) : null,
+        h('div', { class: 'rw-total' }, 'Kontostand: ', coinsEl(pr.coins)));
+      card.append(box);
+      if (animate && !r.already) { setTimeout(() => { fx.tweenNumber(coinsBig, 0, r.coins, 1400, (n) => '+' + num(n)); sfx.coins(5); }, 500); }
+      else coinsBig.textContent = '+' + num(r.coins);
+    }
+    animate = false;
     const remote = G.session.mode === 'remote';
     const isHost = remote && G.room && G.room.host === G.me;
     card.append(h('div', { class: 'row-actions' },
@@ -880,7 +974,8 @@ function showWin(force = false) {
       remote
         ? (isHost ? h('button', { class: 'btn good', onclick: async () => { try { await G.session.lobby('rematch'); closeModal('win'); } catch (e) { toast(e.message, 'err'); } } }, 'Nochmal spielen') : h('div', { class: 'msg', style: 'flex:1;align-self:center;text-align:center;opacity:.8' }, 'Der Gastgeber startet die nächste Runde.'))
         : h('button', { class: 'btn good', onclick: () => { closeModal('win'); const r = G.rematch; r && r(); } }, 'Neues Spiel')));
-  }, { dismiss: false, mw: 520 });
+    if (G.rewards.list.length) card.append(h('button', { class: 'btn ghost sm block', style: 'margin-top:10px', onclick: () => { closeModal('win'); const ex = G.exit; ex && ex('shop'); } }, '🛒 Zum Shop – Taler ausgeben'));
+  }, { dismiss: false, mw: 620 });
 }
 
 // ═════════════════════════ Hilfen für Tests ═════════════════════════

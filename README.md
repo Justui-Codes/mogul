@@ -53,6 +53,27 @@ Online-Details:
 * Wer offline geht, blockiert niemanden dauerhaft: der Gastgeber kann den Platz durch einen Computergegner ersetzen.
 * Räume werden in `data/rooms.json` gespeichert und überleben einen Server-Neustart.
 
+## Profile, Taler & Shop
+
+* Beim ersten Start legst du ein **Profil** an (Name, Bild, Lieblingsfigur). Auf einem Gerät können **mehrere Profile**
+  angelegt werden – beim Spiel am gleichen iPad wählt jeder Platz sein eigenes Profil (Tipp auf das Bild).
+* Jedes Profil hat eine **Statistik** (Spiele, Siege, Siegquote, gekaufte Straßen, gebaute Häuser/Hotels, kassierte Miete,
+  höchste Miete, größtes Vermögen, Pasch, Gefängnis, …), ein **Level** mit Titel und einen Verlauf der letzten Spiele.
+* Nach jeder Partie gibt es **Taler** und **XP** – fürs Mitspielen, die Platzierung, gekaufte Straßen, Gebäude und Miete.
+  Level-Aufstiege bringen Bonus-Taler.
+* Im **Shop** gibt es neue **Spielfiguren**, **Oberflächen** für die Figur (Gold, Bronze, Saphir, Regenbogen …),
+  **Spielbretter**, **Tische** und **Würfel**. Figur und Oberfläche sehen auch die Mitspieler, Brett/Tisch/Würfel nur du.
+* Profile liegen **auf dem Gerät** (im Browser-Speicher). Wer die Website-Daten löscht, löscht auch die Profile.
+
+## Freunde & Einladungen (Online)
+
+* Jedes Profil hat einen **6-stelligen Freundescode**. Unter „Freunde“ gibst du den Code eines Freundes ein –
+  er bekommt eine Freundschaftsanfrage.
+* In der Freundesliste siehst du, wer **online** ist, im **Warteraum** wartet oder gerade **spielt**.
+  Ist ein Freund in einem offenen Warteraum, kannst du direkt **beitreten**.
+* Im Warteraum erscheinen deine Online-Freunde – ein Tipp schickt eine **Einladung**, die beim Freund als Fenster aufgeht.
+* Mitspieler im Warteraum oder im Spiel kannst du mit „➕ Freund“ direkt hinzufügen.
+
 ## Optionen (Warteraum / Einrichtung)
 
 * **Startkapital**: 1.000 / 1.500 / 2.500 €
@@ -87,7 +108,7 @@ Umgebungsvariablen:
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PORT` | `3000` | Port des Servers |
-| `DATA_DIR` | `./data` | Ordner für `rooms.json` (Räume überleben Neustarts) |
+| `DATA_DIR` | `./data` | Ordner für `rooms.json` und `people.json` (Räume & Freundescodes überleben Neustarts) |
 
 ### Mit Docker
 
@@ -123,7 +144,9 @@ public/
   js/engine.js       Spielregeln (läuft im Browser UND auf dem Server)
   js/data.js         Felder, Karten, Figuren
   js/bot.js          Computergegner
-  js/board.js, fx.js, sfx.js, game.js, app.js, net.js, dom.js   Darstellung, Effekte, Sound, Ablauf
+  js/profile.js      Profile, Statistik, Taler/XP, Shop-Inventar, Freundesliste (im Browser gespeichert)
+  js/art.js          Zeichnungen: 3D-Häuser & Hotels, Feld-Symbole
+  js/board.js, fx.js, sfx.js, game.js, app.js, net.js, dom.js, ui.js   Darstellung, Effekte, Sound, Ablauf
 test/sim.js          Simulation ganzer Bot-Partien mit Regel-Prüfungen
 tools/make-icons.cjs Erzeugt die App-Icons (benötigt Playwright)
 ```

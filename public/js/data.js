@@ -120,16 +120,70 @@ export const CHANCE = [
 
 export const CARDS = { chest: CHEST, chance: CHANCE };
 
+// Spielfiguren – die ersten acht hat jeder, die übrigen gibt es im Shop (price in Talern)
 export const TOKENS = [
-  { id: 'car',    emoji: '🏎️', name: 'Rennwagen', color: '#ff4d5a' },
-  { id: 'hat',    emoji: '🎩', name: 'Zylinder',  color: '#3b82f6' },
-  { id: 'dog',    emoji: '🐕', name: 'Hund',      color: '#22c55e' },
-  { id: 'ship',   emoji: '🚢', name: 'Schiff',    color: '#facc15' },
-  { id: 'rocket', emoji: '🐧', name: 'Pinguin',   color: '#a855f7' },
-  { id: 'cat',    emoji: '🐈', name: 'Katze',     color: '#fb923c' },
-  { id: 'duck',   emoji: '🦆', name: 'Ente',      color: '#14b8a6' },
-  { id: 'boot',   emoji: '👢', name: 'Stiefel',   color: '#f472b6' },
+  { id: 'car',    emoji: '🏎️', name: 'Rennwagen', color: '#ff4d5a', price: 0 },
+  { id: 'hat',    emoji: '🎩', name: 'Zylinder',  color: '#3b82f6', price: 0 },
+  { id: 'dog',    emoji: '🐕', name: 'Hund',      color: '#22c55e', price: 0 },
+  { id: 'ship',   emoji: '🚢', name: 'Schiff',    color: '#facc15', price: 0 },
+  { id: 'rocket', emoji: '🐧', name: 'Pinguin',   color: '#a855f7', price: 0 },
+  { id: 'cat',    emoji: '🐈', name: 'Katze',     color: '#fb923c', price: 0 },
+  { id: 'duck',   emoji: '🦆', name: 'Ente',      color: '#14b8a6', price: 0 },
+  { id: 'boot',   emoji: '👢', name: 'Stiefel',   color: '#f472b6', price: 0 },
+  { id: 'guitar', emoji: '🎸', name: 'Gitarre',   color: '#c2410c', price: 200 },
+  { id: 'dino',   emoji: '🦖', name: 'Dino',      color: '#65a30d', price: 250 },
+  { id: 'moto',   emoji: '🏍️', name: 'Motorrad',  color: '#dc2626', price: 250 },
+  { id: 'panda',  emoji: '🐼', name: 'Panda',     color: '#64748b', price: 250 },
+  { id: 'rakete', emoji: '🚀', name: 'Rakete',    color: '#6366f1', price: 300 },
+  { id: 'heli',   emoji: '🚁', name: 'Hubschrauber', color: '#0ea5e9', price: 300 },
+  { id: 'lion',   emoji: '🦁', name: 'Löwe',      color: '#d97706', price: 300 },
+  { id: 'octo',   emoji: '🐙', name: 'Krake',     color: '#db2777', price: 300 },
+  { id: 'unicorn', emoji: '🦄', name: 'Einhorn',  color: '#e879f9', price: 350 },
+  { id: 'ufo',    emoji: '🛸', name: 'Ufo',       color: '#06b6d4', price: 350 },
+  { id: 'dragon', emoji: '🐉', name: 'Drache',    color: '#059669', price: 450 },
+  { id: 'crown',  emoji: '👑', name: 'Krone',     color: '#eab308', price: 600 },
 ];
+
+// Oberflächen der Spielfiguren (CSS-Klasse skin-<id>)
+export const SKINS = [
+  { id: 'silver',   name: 'Silber',     price: 0,   desc: 'Die klassische Zinnfigur' },
+  { id: 'bronze',   name: 'Bronze',     price: 150, desc: 'Warmer Kupferglanz' },
+  { id: 'obsidian', name: 'Obsidian',   price: 200, desc: 'Tiefschwarz poliert' },
+  { id: 'color',    name: 'Bunt',       price: 200, desc: 'In Originalfarben' },
+  { id: 'rose',     name: 'Roségold',   price: 250, desc: 'Edel und zart' },
+  { id: 'gold',     name: 'Gold',       price: 400, desc: 'Für echte Magnaten' },
+  { id: 'sapphire', name: 'Saphir',     price: 350, desc: 'Funkelndes Blau' },
+  { id: 'emerald',  name: 'Smaragd',    price: 350, desc: 'Sattes Grün' },
+  { id: 'ruby',     name: 'Rubin',      price: 350, desc: 'Leuchtendes Rot' },
+  { id: 'rainbow',  name: 'Regenbogen', price: 900, desc: 'Schimmert in allen Farben' },
+];
+
+// Nur für die eigene Ansicht: Brett, Tisch, Würfel
+export const BOARDS = [
+  { id: 'classic', name: 'Klassisch',    price: 0,   colors: ['#cfe6d1', '#fbf9f2', '#1c3f94'] },
+  { id: 'retro',   name: 'Retro',        price: 300, colors: ['#ead9b5', '#f5ead0', '#7a3b12'] },
+  { id: 'ocean',   name: 'Ozean',        price: 300, colors: ['#bfe3f2', '#e8f6fb', '#0b5f86'] },
+  { id: 'candy',   name: 'Zuckerwatte',  price: 300, colors: ['#ffd6ea', '#fff0f7', '#c2187a'] },
+  { id: 'night',   name: 'Nachtstadt',   price: 500, colors: ['#1d2140', '#11142b', '#ff4fd8'] },
+  { id: 'gold',    name: 'Gold-Edition', price: 900, colors: ['#1a1a1a', '#0d0d0d', '#e8c25a'] },
+];
+export const TABLES = [
+  { id: 'wood',   name: 'Eichenholz',  price: 0 },
+  { id: 'felt',   name: 'Casino-Filz', price: 200 },
+  { id: 'marble', name: 'Marmor',      price: 300 },
+  { id: 'beach',  name: 'Strand',      price: 300 },
+  { id: 'space',  name: 'Weltall',     price: 500 },
+];
+export const DICE = [
+  { id: 'white', name: 'Klassisch',   price: 0 },
+  { id: 'red',   name: 'Casino-Rot',  price: 150 },
+  { id: 'black', name: 'Schwarz',     price: 150 },
+  { id: 'wood',  name: 'Holz',        price: 200 },
+  { id: 'neon',  name: 'Neon',        price: 300 },
+  { id: 'ice',   name: 'Kristall',    price: 350 },
+  { id: 'gold',  name: 'Gold',        price: 450 },
+];
+export const AVATARS = ['😀', '😎', '🤠', '🥳', '🤓', '😺', '🦊', '🐻', '🐼', '🐯', '🦁', '🐸', '🐵', '🐶', '🐰', '🐨', '🐷', '🦉', '🐙', '🦄', '👸', '🤴', '🧙', '🦸', '🧑‍🚀', '🕵️', '👩‍🍳', '🤖'];
 
 export const BOT_NAMES = ['Robo-Rudi', 'Computer-Carla', 'Bot-Bruno', 'Pixel-Paula', 'Zahlen-Zoe', 'Mogul-Max'];
 
