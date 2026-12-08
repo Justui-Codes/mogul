@@ -873,68 +873,114 @@ function openManage(v) {
 }
 
 // ───── Handeln ─────
+// Wert einer Seite (Kaufpreis der Straßen, belastete halb) – für die Waage
+const sideValue = (st, side) => (side.cash || 0) + [...side.props].reduce((a, id) => a + (st.props[id]?.m ? Math.floor(TILES[id].price / 2) : TILES[id].price), 0) + (side.jc || 0) * 50;
+const newDraft = (from, to) => ({ from, to, give: { cash: 0, props: new Set(), jc: 0 }, get: { cash: 0, props: new Set(), jc: 0 } });
+
+// Kleine Besitzkarte (wie eine Urkunde): Farbband, Name, Preis
+function deedChip(st, id, { sel = false, na = false, onclick = null } = {}) {
+  const t = TILES[id], g = GROUPS[t.group], m = st.props[id]?.m;
+  const icon = t.group === 'rail' ? '🚂' : t.group === 'util' ? (t.icon || '💡') : '';
+  return h(onclick ? 'button' : 'div', { class: 'tdeed' + (sel ? ' sel' : '') + (na ? ' na' : '') + (m ? ' mort' : ''), style: `--g:${g.color}`, onclick },
+    h('i', { class: 'band' }, icon),
+    h('b', {}, t.name),
+    h('small', {}, m ? '🔒 belastet' : fmt(t.price)),
+    sel ? h('em', { class: 'check' }, '✓') : null,
+    na ? h('em', { class: 'lock' }, '🏠') : null);
+}
+
+function tradeSummary(st, give, get) {
+  const a = sideValue(st, give), b = sideValue(st, get), tot = a + b || 1;
+  const pct = Math.round((b / tot) * 100);
+  const verdict = !a && !b ? 'Noch leer' : Math.abs(a - b) <= Math.max(30, tot * 0.08) ? '⚖️ Ausgeglichen' : b > a ? '👍 Gut für dich' : '👎 Gut für den anderen';
+  return h('div', { class: 'tscale' },
+    h('div', { class: 'tsl' }, h('small', {}, 'Du gibst'), h('b', {}, fmt(a))),
+    h('div', { class: 'tsbar' + (!a && !b ? ' empty' : '') }, h('i', { style: `width:${100 - pct}%` }), h('span', {}, verdict)),
+    h('div', { class: 'tsr' }, h('small', {}, 'Du bekommst'), h('b', {}, fmt(b))));
+}
+
 function openTrade(v, preselect = null) {
   if (v === null || v === undefined) return;
   unlock(); sfx.tap();
   const st0 = G.cur;
   const others = st0.players.filter((p) => !p.out && p.id !== v);
   if (!others.length) return;
-  if (!G.tradeDraft || G.tradeDraft.from !== v || (preselect !== null && G.tradeDraft.to !== preselect)) {
-    G.tradeDraft = { from: v, to: preselect ?? others[0].id, give: { cash: 0, props: new Set(), jc: 0 }, get: { cash: 0, props: new Set(), jc: 0 } };
-  }
+  if (!G.tradeDraft || G.tradeDraft.from !== v || (preselect !== null && G.tradeDraft.to !== preselect)) G.tradeDraft = newDraft(v, preselect ?? others[0].id);
   openModal('trade', (card) => {
     const st = G.cur, T = G.tradeDraft, me = st.players[v], other = st.players[T.to];
-    card.append(h('h3', {}, '🤝 Handel anbieten'), h('p', { class: 'sub' }, 'Wähle einen Partner und stelle euer Tauschgeschäft zusammen.'));
-    card.append(h('div', { class: 'partner' }, others.map((p) => h('button', { class: 'tok' + (p.id === T.to ? ' sel' : ''), style: `--c:${p.color}`, title: p.name, onclick: () => { G.tradeDraft = { from: v, to: p.id, give: { cash: 0, props: new Set(), jc: 0 }, get: { cash: 0, props: new Set(), jc: 0 } }; openTrade(v, p.id); } }, tokenOf(p.token).emoji))));
-    const col = (who, side, title, maxCash) => {
-      const c = h('div', { class: 'tcol' }, h('h4', {}, h('span', { class: 'tok', style: `--c:${who.color}` }, tokenOf(who.token).emoji), title));
-      const step = (d) => h('button', { onclick: () => { side.cash = Math.max(0, Math.min(maxCash, side.cash + d)); sfx.tap(); refreshModals(); } }, (d > 0 ? '+' : '−') + Math.abs(d));
-      c.append(h('div', { class: 'stepper' }, step(-100), step(-10), h('b', {}, fmt(side.cash)), step(10), step(100)));
-      if (who.jc.length) c.append(h('div', { class: 'stepper' }, h('button', { onclick: () => { side.jc = Math.max(0, side.jc - 1); refreshModals(); } }, '−'), h('b', {}, `🃏 ${side.jc} / ${who.jc.length}`), h('button', { onclick: () => { side.jc = Math.min(who.jc.length, side.jc + 1); refreshModals(); } }, '+')));
-      const chips = h('div', { class: 'pchips' });
-      for (const id of ownedBy(st, who.id)) {
+    card.classList.add('trade-card');
+    card.append(h('h3', {}, '🤝 Handeln'));
+    // Partner wählen
+    card.append(h('div', { class: 'tpartners' }, h('small', {}, 'Mit wem?'), others.map((p) => h('button', { class: 'tpartner' + (p.id === T.to ? ' sel' : ''), style: `--c:${p.color}`, onclick: () => { if (p.id === T.to) return; G.tradeDraft = newDraft(v, p.id); sfx.tap(); refreshModals(); } },
+      tokBadge(p.token, p.color, { avatar: p.avatar && !p.bot ? p.avatar : null }), h('span', {}, h('b', {}, p.name), h('small', {}, fmt(p.cash)))))));
+
+    const col = (who, side, kind, maxCash) => {
+      const c = h('div', { class: 'tside ' + kind },
+        h('div', { class: 'thead' }, tokBadge(who.token, who.color), h('div', {}, h('b', {}, kind === 'give' ? 'Du gibst' : `Du bekommst`), h('small', {}, kind === 'give' ? 'von deinem Besitz' : `von ${who.name}`))));
+      // Geld
+      const set = (n) => { side.cash = Math.max(0, Math.min(maxCash, n)); sfx.tap(); refreshModals(); };
+      c.append(h('div', { class: 'tmoney' },
+        h('div', { class: 'tml' }, '💶 Geld', h('small', {}, `max. ${fmt(maxCash)}`)),
+        h('div', { class: 'tstep' },
+          h('button', { onclick: () => set(side.cash - 100) }, '−100'), h('button', { onclick: () => set(side.cash - 10) }, '−10'),
+          h('b', { class: side.cash ? 'on' : '' }, fmt(side.cash)),
+          h('button', { onclick: () => set(side.cash + 10) }, '+10'), h('button', { onclick: () => set(side.cash + 100) }, '+100'))));
+      // Freikarten
+      if (who.jc.length) c.append(h('div', { class: 'tmoney' }, h('div', { class: 'tml' }, '🃏 Gefängnis-Freikarte'),
+        h('div', { class: 'tstep' }, h('button', { onclick: () => { side.jc = Math.max(0, side.jc - 1); refreshModals(); } }, '−'), h('b', { class: side.jc ? 'on' : '' }, `${side.jc} von ${who.jc.length}`), h('button', { onclick: () => { side.jc = Math.min(who.jc.length, side.jc + 1); refreshModals(); } }, '+'))));
+      // Straßen nach Farbgruppen
+      const ids = ownedBy(st, who.id);
+      const wrap = h('div', { class: 'tdeeds' });
+      if (!ids.length) wrap.append(h('div', { class: 'tnone' }, 'Keine Straßen'));
+      for (const id of ids) {
         const ok = tradable(st, who.id, id), sel = side.props.has(id);
-        chips.append(h('button', { class: 'pchip' + (sel ? ' sel' : '') + (ok ? '' : ' na'), style: `--g:${GROUPS[TILES[id].group].color}`, onclick: () => { if (!ok) { toast('Erst alle Gebäude dieser Farbgruppe verkaufen.', 'err'); sfx.error(); return; } sel ? side.props.delete(id) : side.props.add(id); sfx.tap(); refreshModals(); } }, TILES[id].name + (st.props[id].m ? ' 🔒' : '')));
+        wrap.append(deedChip(st, id, { sel, na: !ok, onclick: () => { if (!ok) { toast('Auf dieser Farbgruppe stehen Häuser – erst verkaufen.', 'err'); sfx.error(); return; } sel ? side.props.delete(id) : side.props.add(id); sfx.tap(); refreshModals(); } }));
       }
-      if (!chips.children.length) chips.append(h('span', { style: 'opacity:.6' }, 'keine Straßen'));
-      c.append(chips);
+      c.append(h('div', { class: 'tml' }, '🏘 Straßen', h('small', {}, ids.length ? 'antippen zum Auswählen' : '')), wrap);
       return c;
     };
-    card.append(h('div', { class: 'tgrid' }, col(me, T.give, 'Du gibst', me.cash), col(other, T.get, `${other.name} gibt`, other.cash)));
+    card.append(h('div', { class: 'tboard' }, col(me, T.give, 'give', me.cash), h('div', { class: 'tswap' }, '⇄'), col(other, T.get, 'get', other.cash)));
+    card.append(tradeSummary(st, T.give, T.get));
     const empty = !T.give.cash && !T.give.props.size && !T.give.jc && !T.get.cash && !T.get.props.size && !T.get.jc;
     card.append(h('div', { class: 'row-actions' },
       h('button', { class: 'btn ghost', onclick: () => { G.tradeDraft = null; closeModal('trade'); } }, 'Abbrechen'),
       h('button', { class: 'btn good' + (empty ? ' dim' : ''), onclick: async () => {
         if (empty) { toast('Wähle mindestens etwas zum Tauschen aus.', 'err'); return; }
-        const conv = (s) => ({ cash: s.cash, props: [...s.props], jc: s.jc });
+        const conv = (x) => ({ cash: x.cash, props: [...x.props], jc: x.jc });
         const give = conv(T.give), get = conv(T.get), to = T.to;
         G.tradeDraft = null; closeModal('trade');
         await act({ type: 'tradePropose', to, give, get, by: v });
-      } }, 'Angebot senden')));
-  }, { mw: 720, onClose: () => {} });
+      } }, `📨 Angebot an ${other.name} senden`)));
+  }, { mw: 860, onClose: () => {} });
 }
 
-function sideChips(st, side) {
-  const out = [];
-  if (side.cash) out.push(h('span', { class: 'pchip', style: '--g:#ffcc33;' }, `💶 ${fmt(side.cash)}`));
-  for (const id of side.props) out.push(h('span', { class: 'pchip', style: `--g:${GROUPS[TILES[id].group].color}` }, TILES[id].name + (st.props[id].m ? ' 🔒' : '')));
-  if (side.jc) out.push(h('span', { class: 'pchip', style: '--g:#9aa3b2' }, `🃏 ${side.jc}× Freikarte`));
-  if (!out.length) out.push(h('span', { style: 'opacity:.6' }, 'nichts'));
-  return h('div', { class: 'pchips' }, out);
+// Inhalt einer Angebotsseite (nur ansehen)
+function sideView(st, side) {
+  const out = h('div', { class: 'tdeeds' });
+  if (side.cash) out.append(h('div', { class: 'tcash' }, '💶', h('b', {}, fmt(side.cash))));
+  if (side.jc) out.append(h('div', { class: 'tcash' }, '🃏', h('b', {}, `${side.jc}× Freikarte`)));
+  for (const id of side.props) out.append(deedChip(st, id));
+  if (!out.children.length) out.append(h('div', { class: 'tnone' }, 'nichts'));
+  return out;
 }
 
 function openTradeIn() {
   openModal('tradeIn', (card) => {
     const st = G.cur, t = st.trade; if (!t) return;
     const A = st.players[t.from], B = st.players[t.to];
-    card.append(h('h3', {}, `${A.name} bietet dir einen Handel an`), h('p', { class: 'sub' }, G.session.mode === 'local' ? `Gerät an ${B.name} weitergeben.` : 'Nimm das Angebot an oder lehne es ab.'),
-      h('div', { class: 'tgrid' },
-        h('div', { class: 'tcol' }, h('h4', {}, h('span', { class: 'tok', style: `--c:${A.color}` }, tokenOf(A.token).emoji), 'Du bekommst'), sideChips(st, t.give)),
-        h('div', { class: 'tcol' }, h('h4', {}, h('span', { class: 'tok', style: `--c:${B.color}` }, tokenOf(B.token).emoji), 'Du gibst'), sideChips(st, t.get))),
+    card.classList.add('trade-card');
+    const view = { cash: t.give.cash, props: new Set(t.give.props), jc: t.give.jc }, view2 = { cash: t.get.cash, props: new Set(t.get.props), jc: t.get.jc };
+    card.append(h('div', { class: 'tin-head' }, tokBadge(A.token, A.color, { cls: 'big', avatar: A.avatar && !A.bot ? A.avatar : null }),
+      h('div', {}, h('h3', {}, `${A.name} möchte handeln`), h('p', { class: 'sub' }, G.session.mode === 'local' ? `📱 Gerät an ${B.name} weitergeben.` : 'Schau dir das Angebot an.'))),
+      h('div', { class: 'tboard' },
+        h('div', { class: 'tside get' }, h('div', { class: 'thead' }, tokBadge(A.token, A.color), h('div', {}, h('b', {}, 'Du bekommst'), h('small', {}, `von ${A.name}`))), sideView(st, view)),
+        h('div', { class: 'tswap' }, '⇄'),
+        h('div', { class: 'tside give' }, h('div', { class: 'thead' }, tokBadge(B.token, B.color), h('div', {}, h('b', {}, 'Du gibst'), h('small', {}, 'von deinem Besitz'))), sideView(st, view2))),
+      tradeSummary(st, view2, view),
       h('div', { class: 'row-actions' },
-        h('button', { class: 'btn bad', onclick: () => act({ type: 'tradeDecline' }) }, 'Ablehnen'),
-        h('button', { class: 'btn good', onclick: () => act({ type: 'tradeAccept' }) }, 'Annehmen')));
-  }, { dismiss: false, mw: 720 });
+        h('button', { class: 'btn bad', onclick: () => act({ type: 'tradeDecline' }) }, '✕ Ablehnen'),
+        h('button', { class: 'btn good', onclick: () => act({ type: 'tradeAccept' }) }, '✓ Annehmen')));
+  }, { dismiss: false, mw: 860 });
 }
 
 function openPlayer(pid) {
