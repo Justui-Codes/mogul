@@ -446,22 +446,37 @@ function renderOverlay() {
     auc.innerHTML = '';
     const bidder = a.bidder !== null ? st.players[a.bidder] : null;
     const turn = a.order[a.idx];
-    const chips = a.order.map((pid) => h('span', { class: 'chip' + (a.folded.includes(pid) ? ' fold' : '') + (pid === turn ? ' turn' : '') + (pid === a.bidder ? ' top' : ''), style: `--c:${st.players[pid].color}` }, h('i', {}, tokenOf(st.players[pid].token).emoji), st.players[pid].name));
-    const num = h('div', { class: 'bidnum' }, fmt(a.bid));
+    const tb = (p, cls = '') => tokBadge(p.token, p.color, { cls, avatar: p.avatar && !p.bot ? p.avatar : null });
+    // Höchstgebot – groß, mit Figur und Farbe des Führenden
+    const num = h('b', { class: 'anum' }, fmt(a.bid));
     if (!first && prevBid !== a.bid) { void num.offsetWidth; num.classList.add('bump'); }
-    const side = h('div', { class: 'side' },
-      h('h3', {}, '🔨 Versteigerung'),
-      num,
-      h('div', { class: 'bidder' }, bidder ? `Höchstgebot: ${bidder.name}` : 'Noch kein Gebot (ab 10 \uE000)'),
-      h('div', { class: 'chips' }, chips));
+    const lead = h('div', { class: 'alead' + (bidder ? '' : ' none'), style: bidder ? `--c:${bidder.color}` : '' },
+      bidder ? tb(bidder) : h('div', { class: 'tok', style: '--c:#555' }, '🔨'),
+      h('div', { class: 'altext' }, h('small', {}, bidder ? '👑 Höchstgebot' : 'Noch kein Gebot'), bidder ? h('span', {}, bidder.id === v ? 'Du führst!' : bidder.name) : h('span', {}, 'Mindestgebot 10 ')),
+      num);
+    // Bieter mit Status
+    const rows = h('div', { class: 'arows' }, a.order.map((pid) => {
+      const p = st.players[pid], fold = a.folded.includes(pid), top = pid === a.bidder, now = pid === turn;
+      const state = fold ? '✕ ausgestiegen' : top ? '👑 führt' : now ? '⏳ ist dran' : 'bietet mit';
+      return h('div', { class: 'arow' + (fold ? ' fold' : '') + (top ? ' top' : '') + (now ? ' now' : ''), style: `--c:${p.color}` },
+        tb(p), h('span', { class: 'an' }, h('b', {}, pid === v ? `${p.name} (du)` : p.name), h('small', {}, `Bargeld ${fmt(p.cash)}`)), h('em', {}, state));
+    }));
+    // Farbgruppe: wem gehört was?
+    const grp = GROUP_TILES[t.group] || [];
+    const gview = h('div', { class: 'agroup' }, h('small', {}, `Farbgruppe ${GROUPS[t.group].name}`), h('div', { class: 'agtiles' }, grp.map((id) => {
+      const o = st.props[id].o, op = o !== null && o !== undefined ? st.players[o] : null, here = id === a.tile;
+      return h('div', { class: 'agt' + (here ? ' here' : ''), style: `--g:${GROUPS[t.group].color}` },
+        h('i', { class: 'band' }), h('b', {}, TILES[id].name),
+        here ? h('span', { class: 'own up' }, '🔨 wird versteigert') : op ? h('span', { class: 'own', style: `--c:${op.color}` }, tokenOf(op.token).emoji, ' ', op.id === v ? 'dir' : op.name) : h('span', { class: 'own free' }, 'frei'));
+    })));
+    const side = h('div', { class: 'side' }, h('div', { class: 'ahead' }, h('h3', {}, '🔨 Versteigerung'), h('span', { class: 'aname', style: `--g:${GROUPS[t.group].color}` }, TILES[t.id ?? a.tile]?.name || t.name)), lead, rows);
     if (v !== null && turn === v) {
       const me = st.players[v], min = a.bid + 10;
-      const mk = (inc) => { const amt = a.bid + inc; const ok = amt <= me.cash && amt >= min; return h('button', { class: 'btn sm' + (ok ? '' : ' dim'), onclick: () => ok ? act({ type: 'bid', amount: amt }) : (toast(amt > me.cash ? 'Zu wenig Geld.' : 'Gebot zu niedrig.', 'err'), sfx.error()) }, `+${inc}`); };
-      side.append(h('div', { class: 'bidder', style: 'color:var(--gold);font-weight:900' }, `${me.name}, du bist dran! (Bargeld ${fmt(me.cash)})`),
-        h('div', { class: 'bids' }, [mk(10), mk(50), mk(100), mk(200)],
-          h('button', { class: 'btn sm bad', onclick: () => act({ type: 'fold' }) }, 'Passen')));
-    } else side.append(h('div', { class: 'bidder' }, [h('span', { class: 'spinner' }), `${st.players[turn].name} überlegt…`]));
-    auc.append(h('div', { class: 'deedwrap', style: 'width:calc(var(--bs)*.22);font-size:calc(var(--bs)*.016)' }, deedEl(a.tile, st)), side);
+      const mk = (inc) => { const amt = a.bid + inc; const ok = amt <= me.cash && amt >= min; return h('button', { class: 'btn good' + (ok ? '' : ' dim'), onclick: () => ok ? act({ type: 'bid', amount: amt }) : (toast(amt > me.cash ? 'Zu wenig Geld.' : 'Gebot zu niedrig.', 'err'), sfx.error()) }, h('b', {}, `+${inc}`), h('small', {}, fmt(amt))); };
+      side.append(h('div', { class: 'ayou' }, G.session.mode === 'local' ? `${me.name}, du bist dran!` : 'Du bist dran – biete oder passe!'),
+        h('div', { class: 'bids' }, [mk(10), mk(50), mk(100), mk(200)], h('button', { class: 'btn bad', onclick: () => act({ type: 'fold' }) }, h('b', {}, 'Passen'), h('small', {}, 'aussteigen'))));
+    } else side.append(h('div', { class: 'await' }, h('span', { class: 'spinner' }), `${st.players[turn].name} überlegt…`));
+    auc.append(h('div', { class: 'aleft' }, h('div', { class: 'deedwrap' }, deedEl(a.tile, st)), gview), side);
   } else if (auc) { auc.remove(); }
 }
 

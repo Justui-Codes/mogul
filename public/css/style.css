@@ -810,3 +810,39 @@ body[data-dice="gold"], .dice-gold { --dface: linear-gradient(145deg, #fff0a8, #
 @media (max-width: 700px) { .tboard { grid-template-columns: 1fr; } .tswap { justify-self: center; transform: rotate(90deg); } }
 .tsbar.empty { background: rgba(255,255,255,.12); } .tsbar.empty i { display: none; }
 .tdeed b { overflow-wrap: anywhere; hyphens: auto; font-size: 11.5px; } .tdeed { padding-left: 2px; padding-right: 2px; }
+
+/* ---- Versteigerung (neu) ---- */
+.auction { width: min(calc(var(--bs) * .86), 92vw); padding: 16px; gap: 16px; }
+.auction .aleft { flex: none; width: calc(var(--bs) * .25); display: flex; flex-direction: column; gap: 10px; }
+.auction .aleft .deedwrap { width: 100%; font-size: calc(var(--bs) * .017); }
+.auction .aleft .deed { width: 100%; font-size: inherit; }
+.ahead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ahead .aname { padding: 3px 12px; border-radius: 99px; background: var(--g); color: #fff; font-weight: 900; font-size: calc(var(--bs) * .022); text-shadow: 0 1px 2px rgba(0,0,0,.5); box-shadow: inset 0 -2px 0 rgba(0,0,0,.2); }
+.alead { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 18px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 45%, transparent), rgba(255,255,255,.06)); border: 3px solid var(--c); box-shadow: 0 0 24px color-mix(in srgb, var(--c) 45%, transparent); }
+.alead.none { --c: rgba(255,255,255,.25); background: rgba(255,255,255,.06); box-shadow: none; border-style: dashed; }
+.alead .tok { width: calc(var(--bs) * .06); height: calc(var(--bs) * .06); font-size: calc(var(--bs) * .034); flex: none; }
+.altext { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.altext small { font-weight: 800; opacity: .8; font-size: calc(var(--bs) * .018); } .altext span { font-weight: 900; font-size: calc(var(--bs) * .028); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alead .anum { font-size: calc(var(--bs) * .06); font-weight: 900; color: var(--gold); font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.alead .anum.bump { animation: bump .45s cubic-bezier(.2, 1.8, .4, 1); }
+.arows { display: flex; flex-direction: column; gap: 5px; }
+.arow { display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 5px; border-radius: 14px; background: rgba(255,255,255,.06); border-left: 6px solid var(--c); transition: all .2s; }
+.arow .tok { width: 34px; height: 34px; font-size: 19px; flex: none; }
+.arow .an { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.1; } .arow .an small { opacity: .65; font-weight: 700; font-size: 12px; }
+.arow em { font-style: normal; font-weight: 900; font-size: 13px; white-space: nowrap; opacity: .75; }
+.arow.top { background: color-mix(in srgb, var(--c) 30%, transparent); } .arow.top em { color: var(--gold); opacity: 1; }
+.arow.now { outline: 2px solid rgba(255,255,255,.7); } .arow.now em { opacity: 1; }
+.arow.fold { opacity: .4; filter: grayscale(.8); } .arow.fold b { text-decoration: line-through; }
+.agroup { background: rgba(0,0,0,.25); border-radius: 14px; padding: 8px; } .agroup > small { font-weight: 800; opacity: .75; font-size: 12px; }
+.agtiles { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
+.agt { display: grid; grid-template-columns: 8px 1fr; grid-template-rows: auto auto; column-gap: 7px; padding: 4px 6px 4px 0; border-radius: 8px; background: rgba(255,255,255,.07); overflow: hidden; }
+.agt .band { grid-row: 1 / 3; background: var(--g); border-radius: 0 4px 4px 0; }
+.agt b { font-size: 12.5px; line-height: 1.15; } .agt .own { font-size: 12px; font-weight: 800; color: color-mix(in srgb, var(--c, #fff) 60%, #fff); }
+.agt .own.free { opacity: .55; } .agt .own.up { color: var(--gold); } .agt.here { background: rgba(255,204,51,.16); outline: 1px solid rgba(255,204,51,.6); }
+.ayou { text-align: center; font-weight: 900; color: var(--gold); font-size: calc(var(--bs) * .024); }
+.await { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; opacity: .85; padding: 8px; }
+.auction .bids { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+.auction .bids .btn { min-width: 0; min-height: 56px; padding: 4px; display: flex; flex-direction: column; gap: 0; line-height: 1.05; }
+.auction .bids .btn b { font-size: calc(var(--bs) * .026); } .auction .bids .btn small { font-size: calc(var(--bs) * .016); opacity: .85; font-weight: 800; }
+#game.portrait .auction { flex-direction: column; } #game.portrait .auction .aleft { width: 100%; flex-direction: row; } #game.portrait .auction .aleft .deedwrap { width: 40%; }
+.auction .bids .btn.bad b { font-size: calc(var(--bs) * .021); }
