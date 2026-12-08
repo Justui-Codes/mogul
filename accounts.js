@@ -1,0 +1,284 @@
+// Konten: Anmeldung mit E-Mail und Passwort, Fortschritt (Taler, Level, Statistik, Shop, Freunde), Admin-Werkzeuge.
+// Gespeichert wird in Postgres (Umgebungsvariable DATABASE_URL) – ohne Datenbank in DATA_DIR/accounts.json.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { repair, applyOp, sanitizeOp, levelOf, xpForLevel, START_COINS, cleanName, isFriendCode, allPaidItems, emptyStats, itemOf, STAT_KEYS } from './public/js/progress.js';
+import { AVATARS, TOKENS } from './public/js/data.js';
+
+const accounts = new Map();   // id → Konto
+const byEmail = new Map();    // E-Mail → id
+const byCode = new Map();     // Freundescode → id
+const byToken = new Map();    // sha256(Sitzungs-Token) → id
+const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_SESSIONS = 12;
+
+export const hooks = { changed: () => {}, gift: () => {}, kicked: () => {}, removed: () => {} };
+export const all = () => accounts.values();
+export const byId = (id) => accounts.get(id) || null;
+export const findCode = (code) => accounts.get(byCode.get(code)) || null;
+export const isAdmin = (a) => !!a && (a.admin === true || ADMIN_EMAILS.includes(a.email));
+export const count = () => accounts.size;
+
+// ───────── Speicher ─────────
+let db = null, file = null, loaded = false, loadErr = null;
+const dirty = new Set();
+let flushT = null, flushing = null;
+
+export async function init(dataDir) {
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    const { default: pg } = await import('pg');
+    const external = /render\.com|sslmode=require/.test(url);
+    db = new pg.Pool({ connectionString: url, max: 4, ssl: external ? { rejectUnauthorized: false } : undefined });
+    db.on('error', (e) => console.warn('Datenbank:', e.message));
+    for (let i = 0; ; i++) {
+      try {
+        await db.query('CREATE TABLE IF NOT EXISTS accounts (id text PRIMARY KEY, email text UNIQUE NOT NULL, data jsonb NOT NULL, updated timestamptz NOT NULL DEFAULT now())');
+        const r = await db.query('SELECT data FROM accounts');
+        for (const row of r.rows) index(row.data);
+        break;
+      } catch (e) {
+        loadErr = e.message; console.warn(`Datenbank nicht erreichbar (${e.message}) – neuer Versuch in 5 s`);
+        await new Promise((ok) => setTimeout(ok, Math.min(30000, 5000 * (i + 1))));
+      }
+    }
+    console.log(`👤 ${accounts.size} Konten aus der Datenbank geladen.`);
+  } else {
+    file = path.join(dataDir, 'accounts.json');
+    try { for (const a of JSON.parse(fs.readFileSync(file, 'utf8'))) index(a); } catch { /* noch keine */ }
+    console.log(`👤 ${accounts.size} Konten aus ${file} geladen.` + (process.env.RENDER ? ' ⚠️  Ohne DATABASE_URL gehen Konten beim Neustart verloren!' : ''));
+  }
+  loaded = true; loadErr = null;
+}
+export const isReady = () => loaded;
+export const isPersistent = () => !!db;
+export const readyError = () => loadErr;
+
+function index(a) {
+  if (!a?.id || !a.email) return;
+  repair(a);
+  a.sessions ||= [];
+  accounts.set(a.id, a); byEmail.set(a.email, a.id); if (a.code) byCode.set(a.code, a.id);
+  for (const s of a.sessions) byToken.set(s.h, a.id);
+}
+function unindex(a) {
+  accounts.delete(a.id); byEmail.delete(a.email); if (byCode.get(a.code) === a.id) byCode.delete(a.code);
+  for (const s of a.sessions) byToken.delete(s.h);
+}
+
+export function save(a) {
+  a.rev = (a.rev || 0) + 1; a.updated = Date.now();
+  dirty.add(a.id);
+  if (!flushT) flushT = setTimeout(flush, 400);
+}
+async function flush() {
+  flushT = null;
+  if (flushing) { await flushing; if (dirty.size && !flushT) flushT = setTimeout(flush, 50); return; }
+  const ids = [...dirty]; dirty.clear();
+  if (!ids.length) return;
+  flushing = (async () => {
+    try {
+      if (db) {
+        for (const id of ids) {
+          const a = accounts.get(id);
+          if (a) await db.query('INSERT INTO accounts (id, email, data, updated) VALUES ($1, $2, $3, now()) ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, data = EXCLUDED.data, updated = now()', [id, a.email, a]);
+          else await db.query('DELETE FROM accounts WHERE id = $1', [id]);
+        }
+      } else {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file + '.tmp', JSON.stringify([...accounts.values()]));
+        fs.renameSync(file + '.tmp', file);
+      }
+    } catch (e) {
+      console.warn('Konten speichern fehlgeschlagen:', e.message);
+      for (const id of ids) dirty.add(id);
+      if (!flushT) flushT = setTimeout(flush, 5000);
+    }
+  })();
+  await flushing; flushing = null;
+}
+export async function flushAll() { clearTimeout(flushT); flushT = null; if (flushing) await flushing; await flush(); }
+
+// ───────── Hilfen ─────────
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const rnd = (n, chars) => Array.from({ length: n }, () => chars[crypto.randomInt(chars.length)]).join('');
+export const normEmail = (e) => String(e || '').trim().toLowerCase();
+const validEmail = (e) => e.length <= 254 && /^[^\s@<>]{1,64}@[^\s@<>]+\.[^\s@<>]{2,}$/.test(e);
+function newCode() { for (;;) { const c = rnd(6, CODE_CHARS); if (!byCode.has(c)) return c; } }
+function hashPw(pw, salt = crypto.randomBytes(16).toString('hex')) {
+  return new Promise((ok, no) => crypto.scrypt(String(pw), salt, 64, (e, k) => (e ? no(e) : ok({ s: salt, h: k.toString('hex') }))));
+}
+async function checkPw(a, pw) {
+  if (!a?.pw) return false;
+  const { h } = await hashPw(pw, a.pw.s);
+  return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(a.pw.h, 'hex'));
+}
+function pwProblem(pw) {
+  if (typeof pw !== 'string' || pw.length < 6) return 'Das Passwort braucht mindestens 6 Zeichen.';
+  if (pw.length > 200) return 'Das Passwort ist zu lang.';
+  return null;
+}
+function newSession(a, ua) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  const s = { h: sha(token), t: Date.now(), last: Date.now(), ua: String(ua || '').slice(0, 80) };
+  a.sessions.push(s);
+  while (a.sessions.length > MAX_SESSIONS) byToken.delete(a.sessions.shift().h);
+  byToken.set(s.h, a.id);
+  return token;
+}
+
+// Was der Browser vom eigenen Konto sieht (ohne Passwort und Sitzungen)
+export function pubDoc(a) {
+  const { pw, sessions, note, ...rest } = a;
+  const friends = a.friends.map((f) => { const o = findCode(f.code); return o ? { ...f, name: o.name, avatar: o.avatar } : f; });
+  return { ...rest, friends, admin: isAdmin(a), lvl: levelOf(a.xp) };
+}
+export const pubPerson = (a) => ({ code: a.code, name: a.name, avatar: a.avatar, lvl: levelOf(a.xp) });
+
+// ───────── Anmeldung ─────────
+const attempts = new Map(); // ip/email → [Zeitpunkte]
+function limited(key, max) {
+  const now = Date.now(), list = (attempts.get(key) || []).filter((t) => now - t < 10 * 60000);
+  attempts.set(key, list);
+  return list.length >= max;
+}
+const note = (key) => attempts.get(key)?.push(Date.now()) ?? attempts.set(key, [Date.now()]);
+setInterval(() => { const now = Date.now(); for (const [k, v] of attempts) if (!v.some((t) => now - t < 10 * 60000)) attempts.delete(k); }, 10 * 60000).unref();
+
+export async function register(b, ip, ua) {
+  const email = normEmail(b.email);
+  if (!validEmail(email)) throw new Error('Bitte gib eine gültige E-Mail-Adresse ein.');
+  const bad = pwProblem(b.password); if (bad) throw new Error(bad);
+  const name = cleanName(b.name); if (!name) throw new Error('Wie heißt du? Gib einen Namen ein.');
+  if (limited('reg:' + ip, 8)) throw new Error('Zu viele neue Konten – versuch es später noch einmal.');
+  if (byEmail.has(email)) throw new Error('Mit dieser E-Mail gibt es schon ein Konto. Melde dich an.');
+  note('reg:' + ip);
+  const firstAdmin = ![...accounts.values()].some(isAdmin);
+  const a = repair({
+    id: 'a' + rnd(12, 'abcdefghijklmnopqrstuvwxyz0123456789'), email, pw: await hashPw(b.password), admin: firstAdmin,
+    name, avatar: AVATARS.includes(b.avatar) ? b.avatar : AVATARS[0], token: TOKENS.some((t) => t.id === b.token && t.price === 0) ? b.token : 'car',
+    code: null, coins: START_COINS, xp: 0, stats: emptyStats(), owned: [], friends: [], history: [], done: [], inbox: [],
+    created: Date.now(), seen: Date.now(), sessions: [],
+  });
+  if (b.import) importLegacy(a, b.import);
+  if (!a.code) a.code = newCode();
+  if (byEmail.has(email)) throw new Error('Mit dieser E-Mail gibt es schon ein Konto. Melde dich an.');
+  index(a);
+  const token = newSession(a, ua);
+  save(a);
+  console.log(`👤 Neues Konto: ${a.name}${firstAdmin ? ' (Admin)' : ''}`);
+  return { token, doc: pubDoc(a) };
+}
+
+// Fortschritt eines alten Geräte-Profils übernehmen (mit Obergrenzen)
+function importLegacy(a, p) {
+  const int = (v, max) => (Number.isFinite(+v) ? Math.max(0, Math.min(max, Math.floor(+v))) : 0);
+  a.coins = int(p.coins, 5000) || START_COINS;
+  a.xp = int(p.xp, 20000);
+  for (const k of STAT_KEYS) a.stats[k] = int(p.stats?.[k], 10_000_000);
+  a.owned = (Array.isArray(p.owned) ? p.owned : []).filter((k) => typeof k === 'string' && itemOf(...k.split(':'))).slice(0, 200);
+  if (p.equip) for (const c of ['skin', 'board', 'table', 'dice']) if (p.equip[c] && (itemOf(c, p.equip[c])?.price === 0 || a.owned.includes(`${c}:${p.equip[c]}`))) a.equip[c] = p.equip[c];
+  if (p.token && (itemOf('token', p.token)?.price === 0 || a.owned.includes(`token:${p.token}`))) a.token = p.token;
+  for (const f of (Array.isArray(p.friends) ? p.friends : []).slice(0, 200)) applyOp(a, sanitizeOp({ t: 'friendAdd', code: f?.code, name: f?.name, avatar: f?.avatar, at: f?.added }));
+  a.history = (Array.isArray(p.history) ? p.history : []).slice(0, 20).map((g) => ({ t: int(g.t, Date.now()), place: int(g.place, 6) || 1, n: int(g.n, 6) || 2, coins: int(g.coins, 5000), rounds: int(g.rounds, 1000), vs: (Array.isArray(g.vs) ? g.vs : []).slice(0, 5).map((n) => cleanName(n, '?')) }));
+  a.done = (Array.isArray(p.done) ? p.done : []).slice(0, 30).filter((d) => typeof d?.gid === 'string').map((d) => ({ gid: d.gid.slice(0, 40), r: { place: int(d.r?.place, 6), coins: int(d.r?.coins, 5000), xp: int(d.r?.xp, 1000), lines: [], rounds: int(d.r?.rounds, 1000) } }));
+  const code = String(p.code || '').toUpperCase();
+  if (isFriendCode(code) && !byCode.has(code)) a.code = code;
+}
+
+export async function login(b, ip, ua) {
+  const email = normEmail(b.email);
+  if (limited('ip:' + ip, 30) || limited('em:' + email, 10)) throw new Error('Zu viele Versuche – warte ein paar Minuten.');
+  const a = accounts.get(byEmail.get(email));
+  if (!a || !(await checkPw(a, b.password))) { note('ip:' + ip); note('em:' + email); throw new Error('E-Mail oder Passwort stimmt nicht.'); }
+  const token = newSession(a, ua);
+  a.seen = Date.now(); save(a);
+  return { token, doc: pubDoc(a) };
+}
+
+// Sitzungs-Token → Konto
+export function auth(token) {
+  if (typeof token !== 'string' || token.length < 20 || token.length > 80) return null;
+  const h = sha(token), a = accounts.get(byToken.get(h));
+  if (!a) return null;
+  const s = a.sessions.find((x) => x.h === h);
+  const now = Date.now();
+  if (s && now - s.last > 10 * 60000) { s.last = now; a.seen = now; save(a); }
+  return a;
+}
+export function logout(a, token) {
+  const h = sha(token);
+  a.sessions = a.sessions.filter((s) => s.h !== h); byToken.delete(h); save(a);
+}
+export async function changePassword(a, oldPw, newPw) {
+  if (!(await checkPw(a, oldPw))) throw new Error('Das alte Passwort stimmt nicht.');
+  const bad = pwProblem(newPw); if (bad) throw new Error(bad);
+  a.pw = await hashPw(newPw); save(a);
+}
+
+// Änderungen vom Browser anwenden. Liefert je Änderung einen Fehlertext oder null.
+export function applyOps(a, ops) {
+  const results = [];
+  for (const raw of (Array.isArray(ops) ? ops : []).slice(0, 40)) {
+    const op = sanitizeOp(raw);
+    results.push(op ? applyOp(a, op) : 'Ungültig.');
+  }
+  save(a);
+  return results;
+}
+
+// ───────── Admin ─────────
+const summary = (a, online) => ({
+  id: a.id, email: a.email, name: a.name, avatar: a.avatar, code: a.code, lvl: levelOf(a.xp), xp: a.xp, coins: a.coins,
+  games: a.stats.games, wins: a.stats.wins, admin: isAdmin(a), created: a.created, seen: a.seen, online: online(a), note: a.note || '', owned: a.owned.length,
+});
+
+export async function admin(me, b, online) {
+  const op = b.op;
+  if (op === 'list') return { persistent: !!db, list: [...accounts.values()].map((a) => summary(a, online)).sort((x, y) => (y.seen || 0) - (x.seen || 0)) };
+  if (op === 'export') return { at: Date.now(), accounts: [...accounts.values()].map((a) => { const { pw, sessions, ...r } = a; return r; }) };
+  if (op === 'coinsAll') {
+    const d = Math.trunc(+b.delta); if (!Number.isFinite(d) || !d || Math.abs(d) > 100000) throw new Error('Ungültiger Betrag.');
+    for (const a of accounts.values()) { a.coins = Math.max(0, a.coins + d); save(a); hooks.changed(a); if (d > 0) hooks.gift(a, d, cleanName(b.note, '')); }
+    return { ok: true, n: accounts.size };
+  }
+  const a = accounts.get(b.id);
+  if (!a) throw new Error('Konto nicht gefunden.');
+  switch (op) {
+    case 'get': { const { pw, sessions, ...r } = a; return { acc: { ...r, admin: isAdmin(a), lvl: levelOf(a.xp), sessions: sessions.length, online: online(a) } }; }
+    case 'coins': {
+      const d = Math.trunc(+b.delta); if (!Number.isFinite(d) || !d || Math.abs(d) > 1_000_000) throw new Error('Ungültiger Betrag.');
+      a.coins = Math.max(0, a.coins + d);
+      if (d > 0) hooks.gift(a, d, cleanName(b.note, ''));
+      break;
+    }
+    case 'setCoins': { const v = Math.trunc(+b.value); if (!Number.isFinite(v) || v < 0 || v > 10_000_000) throw new Error('Ungültiger Betrag.'); a.coins = v; break; }
+    case 'level': {
+      const d = Math.trunc(+b.delta); const lvl = Math.max(1, Math.min(200, levelOf(a.xp) + d));
+      a.xp = xpForLevel(lvl); break;
+    }
+    case 'unlock': a.owned = allPaidItems(); hooks.gift(a, 0, 'Alle Gegenstände freigeschaltet'); break;
+    case 'reset':
+      Object.assign(a, { coins: START_COINS, xp: 0, stats: emptyStats(), owned: [], history: [], done: [], token: 'car', equip: { skin: 'silver', board: 'classic', table: 'wood', dice: 'white' } });
+      break;
+    case 'name': { const n = cleanName(b.name); if (!n) throw new Error('Name fehlt.'); a.name = n; break; }
+    case 'note': a.note = String(b.note || '').slice(0, 200); break;
+    case 'admin': {
+      if (!b.on && a.id === me.id) throw new Error('Du kannst dir die Admin-Rechte nicht selbst nehmen.');
+      if (!b.on && ADMIN_EMAILS.includes(a.email)) throw new Error('Dieses Konto ist über ADMIN_EMAILS auf dem Server als Admin eingetragen.');
+      a.admin = !!b.on; break;
+    }
+    case 'password': { const bad = pwProblem(b.password); if (bad) throw new Error(bad); a.pw = await hashPw(b.password); break; }
+    case 'logout': for (const s of a.sessions) byToken.delete(s.h); a.sessions = []; hooks.kicked(a); break;
+    case 'delete': {
+      if (a.id === me.id) throw new Error('Dein eigenes Konto kannst du hier nicht löschen.');
+      hooks.kicked(a); unindex(a); dirty.add(a.id); if (!flushT) flushT = setTimeout(flush, 100); hooks.removed(a);
+      return { ok: true };
+    }
+    default: throw new Error('Unbekannte Aktion.');
+  }
+  save(a); hooks.changed(a);
+  return { ok: true, acc: summary(a, online) };
+}

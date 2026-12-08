@@ -1,4 +1,4 @@
-// Start, Profile, Shop, Freunde, Einrichtung, Lobby – und das Zusammenspiel mit dem Spielbildschirm
+// Start, Konten, Profile, Shop, Freunde, Admin, Einrichtung, Lobby – und das Zusammenspiel mit dem Spielbildschirm
 import { TOKENS, BOT_NAMES, DEFAULT_OPTS, AVATARS, fmt } from './data.js';
 import { createGame } from './engine.js';
 import { h, $, toast, closeAllModals, openModal, closeModal, isOpen } from './dom.js';
@@ -7,9 +7,10 @@ import { game } from './game.js';
 import { sfx, unlock } from './sfx.js';
 import * as fx from './fx.js';
 import * as PF from './profile.js';
+import * as chat from './chat.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
-const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', reqs: [], invites: [], invited: new Set(), lastKey: '' };
+const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
 const presence = new Presence();
 const me = () => PF.activeProfile();
 
@@ -28,36 +29,41 @@ function applyLook() {
   document.body.dataset.dice = e.dice || 'white';
 }
 
-const payload = () => { const p = me(); return { name: p.name, token: p.token, skin: p.equip.skin, avatar: p.avatar, lvl: PF.levelOf(p.xp), pcode: p.code }; };
+const payload = () => { const p = me(); return { name: p.name, token: p.token, avatar: p.avatar, auth: PF.tokenOf(p.id) }; };
 
-// ═════════════════════════ Freunde: Verbindung zum Server ═════════════════════════
+// ═════════════════════════ Konto live mit dem Server verbinden ═════════════════════════
 
 function syncPresence(force = false) {
   const p = me();
-  if (!A.server || !p) return;
-  const key = [p.id, p.code, p.name, p.avatar, PF.levelOf(p.xp), p.friends.map((f) => f.code).join(',')].join('|');
-  if (!force && key === A.lastKey && presence.es) return;
+  const token = A.server && p && !PF.isExpired(p.id) ? PF.tokenOf(p.id) : null;
+  const key = token || '';
+  if (!force && key === A.lastKey && (presence.es || !token)) return;
   A.lastKey = key;
-  presence.connect({ ...p, lvl: PF.levelOf(p.xp) });
+  presence.connect(token);
 }
+
+// Bildschirm neu zeichnen, wenn sich Konto oder Freunde ändern (nicht während man tippt)
 let rerenderT = null;
 function socialChanged() {
   clearTimeout(rerenderT);
   rerenderT = setTimeout(() => {
+    const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+    if (typing || A.inGame || document.querySelector('#modals .modal:not(.closing)')) return;
     if (A.screen === 'friends') renderFriends();
     else if (A.screen === 'home') renderHome();
     else if (A.screen === 'lobby') renderLobby();
-  }, 120);
+    else if (A.screen === 'profile') renderProfile();
+    else if (A.screen === 'shop') renderShop();
+  }, 150);
 }
-presence.on('status', () => { const p = me(); if (p) PF.renameFriendsFromStatus(p, [...presence.status.values()]); socialChanged(); });
+presence.on('status', socialChanged);
 presence.on('up', socialChanged);
-presence.on('conflict', () => { const p = me(); if (!p) return; PF.updateProfile(p.id, { code: PF.newFriendCode() }); setTimeout(() => syncPresence(true), 300); });
-presence.on('friendreq', (m) => {
-  const p = me(); if (!p) return;
-  if (p.friends.some((f) => f.code === m.from.code)) return;
-  if (!A.reqs.some((r) => r.from.code === m.from.code)) A.reqs.push(m);
-  sfx.pop(); toast(`👋 ${m.from.name || 'Jemand'} möchte dein Freund sein`);
-  socialChanged();
+presence.on('account', (doc) => PF.onPush(doc));
+presence.on('kicked', () => { PF.refreshAll(); });
+presence.on('friendreq', (m) => { sfx.pop(); toast(`👋 ${m.from.name || 'Jemand'} möchte dein Freund sein`); socialChanged(); });
+presence.on('gift', (m) => {
+  sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 3, 70);
+  toast(m.coins ? `🎁 Du hast ${num(m.coins)} Taler bekommen!${m.note ? ' – ' + m.note : ''}` : `🎁 ${m.note || 'Geschenk erhalten!'}`);
 });
 presence.on('invite', (m) => {
   A.invites = A.invites.filter((x) => x.room !== m.room).concat(m);
@@ -71,24 +77,29 @@ presence.on('invite', (m) => {
   socialChanged();
 });
 
+PF.onProfileChange(() => { applyLook(); syncPresence(); socialChanged(); });
+PF.on('rejected', (msg) => { toast(msg, 'err'); sfx.error(); });
+PF.on('friends', ({ id, list }) => { if (me()?.id === id) presence.setFriends(list); });
+PF.on('expired', (doc) => {
+  toast(`${doc.name}: Bitte melde dich neu an.`, 'err');
+  if (me()?.id === doc.id && !A.inGame) renderAuth({ mode: 'login', email: doc.email });
+});
+
 async function acceptInvite(m) {
   A.invites = A.invites.filter((x) => x.room !== m.room);
   if (A.remote && A.room && A.room.code === m.room) return;
-  if (A.remote) { const r = A.remote; r.close(); A.remote = null; ls.del('mogul.online'); try { await r.lobby('leave'); } catch { /* */ } }
+  if (A.remote) { const r = A.remote; r.close(); A.remote = null; ls.del('mogul.online'); chat.detach(); try { await r.lobby('leave'); } catch { /* */ } }
   if (A.inGame) { A.inGame = false; game.stop(); closeAllModals(); }
   joinRoom(m.room);
 }
 
 async function addFriendFlow(code, info = {}) {
-  const p = me();
+  const p = me(); if (!p) return false;
+  const known = p.friends.some((f) => f.code === String(code).toUpperCase());
   const err = PF.addFriend(p, { code, name: info.name, avatar: info.avatar });
   if (err) { toast(err, 'err'); sfx.error(); return false; }
   sfx.pop();
-  if (A.server) {
-    try { const r = await presence.friend(code.toUpperCase()); toast(r.known ? `Anfrage an ${r.status?.name || code} gesendet 👋` : 'Gespeichert – sobald dein Freund online ist, seht ihr euch.'); }
-    catch (e) { toast(e.message, 'err'); }
-  } else toast('Freund gespeichert.');
-  syncPresence();
+  if (!known) toast(A.server ? `Freundschaftsanfrage an ${info.name || code} gesendet 👋` : 'Freund gespeichert – die Anfrage geht raus, sobald du online bist.');
   return true;
 }
 const isFriend = (code) => !!me()?.friends.some((f) => f.code === code);
@@ -107,47 +118,53 @@ function floaters() {
 }
 
 const needServer = () => toast('Dafür braucht Mogul den Online-Server (siehe README).', 'err');
+const needAccount = () => { toast('Dafür brauchst du ein Konto.', 'err'); renderAuth({ mode: 'register' }); };
 
 function renderHome() {
   A.screen = 'home';
   const p = me();
-  if (!p) return renderWelcome();
+  if (!p && !A.guest) return renderAuth();
   applyLook(); syncPresence();
   const el = $('#home'); el.innerHTML = '';
   const saved = ls.get('mogul.local');
   const online = ls.get('mogul.online');
-  const onlineFriends = [...presence.status.values()].filter((s) => s.online && isFriend(s.code)).length;
-  const news = A.reqs.length + A.invites.length;
-  const top = h('div', { class: 'topbar' },
+  const onlineFriends = p ? [...presence.status.values()].filter((s) => s.online && isFriend(s.code)).length : 0;
+  const news = (p ? PF.requests(p).length : 0) + A.invites.length;
+  const top = p ? h('div', { class: 'topbar' },
     h('button', { class: 'pchip', onclick: () => renderProfile() }, avatar(p.avatar), h('div', { class: 'pc-txt' }, h('b', {}, p.name), xpBar(p.xp))),
     h('div', { class: 'tb-right' },
+      p.admin ? h('button', { class: 'chipbtn admin', onclick: () => renderAdmin() }, h('span', { class: 'ci' }, '🛠'), h('span', { class: 'cl' }, 'Admin')) : null,
       h('button', { class: 'chipbtn coinsbtn', onclick: () => renderShop() }, coinsEl(p.coins)),
       h('button', { class: 'chipbtn', onclick: () => renderShop() }, h('span', { class: 'ci' }, '🛒'), h('span', { class: 'cl' }, 'Shop')),
       h('button', { class: 'chipbtn', onclick: () => renderFriends() }, h('span', { class: 'ci' }, '👥'), h('span', { class: 'cl' }, 'Freunde'),
-        news ? h('em', { class: 'badge' }, news) : onlineFriends ? h('em', { class: 'badge on' }, onlineFriends) : null)));
+        news ? h('em', { class: 'badge' }, news) : onlineFriends ? h('em', { class: 'badge on' }, onlineFriends) : null)))
+    : h('div', { class: 'topbar' }, h('div', { class: 'pchip guest' }, avatar('👤'), h('div', { class: 'pc-txt' }, h('b', {}, 'Gast'), h('small', {}, 'ohne Konto'))),
+      h('div', { class: 'tb-right' }, h('button', { class: 'chipbtn', onclick: () => { A.guest = false; renderAuth(); } }, h('span', { class: 'ci' }, '🔑'), h('span', { class: 'cl' }, 'Anmelden'))));
   const hero = h('div', { class: 'hero' },
     h('h1', { class: 'logo' }, [...'MOGUL'].map((c, i) => h('span', { style: `--i:${i}` }, c))),
     h('p', { class: 'tagline' }, 'Kaufen · Bauen · Kassieren'));
   const stack = h('div', { class: 'stack' });
+  if (p && PF.isExpired(p.id)) stack.append(h('button', { class: 'btn bad', onclick: () => renderAuth({ mode: 'login', email: p.email }) }, h('span', { class: 'ic' }, '🔑'), 'Bitte neu anmelden', h('small', {}, p.email)));
   if (A.invites.length && !A.inGame) {
     const m = A.invites[A.invites.length - 1];
     stack.append(h('button', { class: 'btn blue', onclick: () => acceptInvite(m) }, h('span', { class: 'ic' }, '📨'), `${m.from.name} lädt dich ein`, h('small', {}, `Raum ${m.room}`)));
   }
-  if (online && A.server) stack.append(h('button', { class: 'btn good', onclick: () => resumeOnline() }, h('span', { class: 'ic' }, '↩️'), `Zurück in Raum ${online.code}`));
+  if (online && A.server && p) stack.append(h('button', { class: 'btn good', onclick: () => resumeOnline() }, h('span', { class: 'ic' }, '↩️'), `Zurück in Raum ${online.code}`));
   if (saved && saved.state && saved.state.phase !== 'gameover') {
     const st = saved.state;
     stack.append(h('button', { class: 'btn good', onclick: () => launchLocal(saved.state) }, h('span', { class: 'ic' }, '▶️'), 'Spiel fortsetzen', h('small', {}, `${st.players.filter((q) => !q.out).length} Spieler · Runde ${st.round}`)));
   }
+  const onl = (fn) => () => (!p ? needAccount() : A.server ? fn() : needServer());
   stack.append(
     h('button', { class: 'btn', onclick: () => renderLocalSetup() }, h('span', { class: 'ic' }, '🎲'), 'Neues Spiel an diesem iPad'),
     h('div', { class: 'duo' },
-      h('button', { class: 'btn blue' + (A.server ? '' : ' dim'), onclick: () => A.server ? renderCreate() : needServer() }, h('span', { class: 'ic' }, '🌐'), 'Raum erstellen'),
-      h('button', { class: 'btn ghost' + (A.server ? '' : ' dim'), onclick: () => A.server ? renderJoin() : needServer() }, h('span', { class: 'ic' }, '🔑'), 'Beitreten')),
-    h('div', { class: 'duo small' },
-      h('button', { class: 'btn ghost sm', onclick: () => renderProfile('stats') }, '📊 Statistik'),
-      h('button', { class: 'btn ghost sm', onclick: () => renderProfile('profiles') }, '👤 Profile')));
+      h('button', { class: 'btn blue' + (A.server && p ? '' : ' dim'), onclick: onl(renderCreate) }, h('span', { class: 'ic' }, '🌐'), 'Raum erstellen'),
+      h('button', { class: 'btn ghost' + (A.server && p ? '' : ' dim'), onclick: onl(() => renderJoin()) }, h('span', { class: 'ic' }, '🔑'), 'Beitreten')));
+  if (p) stack.append(h('div', { class: 'duo small' },
+    h('button', { class: 'btn ghost sm', onclick: () => renderProfile('stats') }, '📊 Statistik'),
+    h('button', { class: 'btn ghost sm', onclick: () => renderProfile('profiles') }, '👤 Konten')));
   hero.append(stack);
-  if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume und Freunde brauchen den Mogul-Server.'));
+  if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume, Freunde und das Speichern deiner Taler brauchen den Mogul-Server.'));
   if (isIOS && !standalone && !ls.get('mogul.hintHidden')) {
     hero.append(h('div', { class: 'hint-card' }, h('b', {}, '📲 Als App installieren: '), 'Tippe in Safari auf ', h('b', {}, 'Teilen ⬆︎'), ' und dann auf ', h('b', {}, '„Zum Home-Bildschirm“'), '.',
       h('button', { class: 'btn ghost sm', style: 'margin-top:10px;width:100%', onclick: () => { ls.set('mogul.hintHidden', true); renderHome(); } }, 'Verstanden')));
@@ -156,7 +173,7 @@ function renderHome() {
   show('home');
 }
 
-// ═════════════════════════ Profile ═════════════════════════
+// ═════════════════════════ Anmelden & Registrieren ═════════════════════════
 
 function avatarGrid(sel, onPick) {
   const grid = h('div', { class: 'avgrid' });
@@ -164,33 +181,86 @@ function avatarGrid(sel, onPick) {
   return grid;
 }
 
-function renderWelcome(after = null, canBack = false) {
-  A.screen = 'welcome';
-  const form = { name: '', avatar: AVATARS[Math.floor(Math.random() * 12)], token: TOKENS[Math.floor(Math.random() * 8)].id };
+const AU = { mode: null, email: '', after: null, canBack: false };
+function renderAuth(o = {}) {
+  A.screen = 'auth';
+  const legacy = PF.legacyProfiles();
+  AU.mode = o.mode || AU.mode || (PF.profiles().length || !legacy.length ? (PF.profiles().length ? 'login' : 'register') : 'register');
+  if (o.email !== undefined) AU.email = o.email;
+  if ('after' in o) AU.after = o.after;
+  if ('canBack' in o) AU.canBack = o.canBack;
+  const first = legacy[0];
+  const form = { email: AU.email, password: '', name: first?.name || '', avatar: first?.avatar || AVATARS[Math.floor(Math.random() * 12)], token: first?.token && tokOf(first.token).price === 0 ? first.token : TOKENS[Math.floor(Math.random() * 8)].id, legacy: first?.id || null };
   const el = $('#setup'); el.innerHTML = '';
-  const big = avatar(form.avatar, 'xl');
   const err = h('div', { class: 'err', hidden: true });
-  const toks = h('div', { class: 'tokrow' }, TOKENS.filter((t) => t.price === 0).map((t) => h('button', { class: 'tok' + (t.id === form.token ? ' sel' : ''), style: `--c:${t.color}`, onclick: (e) => { form.token = t.id; sfx.pop(); [...toks.children].forEach((b) => b.classList.toggle('sel', b === e.currentTarget)); } }, t.emoji)));
-  const create = () => {
-    const name = form.name.trim();
-    if (!name) { err.hidden = false; err.textContent = 'Wie heißt du? Gib einen Namen ein.'; sfx.error(); return; }
-    const p = PF.createProfile({ ...form, name });
-    sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 3, 60);
-    toast(`Willkommen, ${p.name}! 🎁 ${p.coins} Taler Startguthaben`);
-    syncPresence(true);
+  const showErr = (m) => { err.hidden = false; err.textContent = m; sfx.error(); };
+  const reg = AU.mode === 'register';
+  const big = avatar(form.avatar, 'xl');
+  const field = (label, input, extra) => h('div', { class: 'field' }, h('label', {}, label), input, extra || null);
+  const emailIn = h('input', { class: 'nm', type: 'email', value: form.email, autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'name@beispiel.de', oninput: (e) => { form.email = AU.email = e.target.value.trim(); } });
+  const pwIn = h('input', { class: 'nm', type: 'password', autocomplete: reg ? 'new-password' : 'current-password', placeholder: reg ? 'mindestens 6 Zeichen' : 'Passwort', oninput: (e) => { form.password = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter' && !reg) submit(); } });
+  const done = () => {
+    A.guest = false; A.invites = [];
+    syncPresence(true); applyLook();
+    const after = AU.after; AU.after = null; AU.canBack = false; AU.mode = null;
     if (after) after(); else renderHome();
   };
-  el.append(h('div', { class: 'sheet welcome', style: 'max-width:620px' },
-    canBack ? h('button', { class: 'icon-btn back', onclick: () => renderProfile('profiles') }, '✕') : null,
-    h('div', { class: 'wl-top' }, big, h('div', {}, h('h2', {}, canBack ? 'Neues Profil' : 'Willkommen bei Mogul!'), h('p', { class: 'sub' }, 'Dein Profil sammelt Statistik, Taler für den Shop und deine Freunde.'))),
-    h('div', { class: 'field' }, h('label', {}, 'Dein Name'), h('input', { class: 'nm', maxlength: 14, placeholder: 'z. B. Anna', oninput: (e) => { form.name = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') create(); } })),
-    h('div', { class: 'field' }, h('label', {}, 'Dein Bild'), avatarGrid(form.avatar, (a) => { form.avatar = a; big.textContent = a; })),
-    h('div', { class: 'field' }, h('label', {}, 'Lieblingsfigur'), toks),
-    err,
-    h('div', { class: 'row-actions' }, h('button', { class: 'btn good xl', onclick: create }, h('span', { class: 'ic' }, '✨'), 'Profil erstellen'))));
+  let busy = false;
+  const submit = async () => {
+    if (busy) return;
+    if (!A.server) { A.server = await serverAvailable(); if (!A.server) return showErr('Der Server ist gerade nicht erreichbar. Prüfe das Internet und versuch es noch einmal.'); }
+    if (!/^\S+@\S+\.\S+$/.test(form.email)) return showErr('Bitte gib deine E-Mail-Adresse ein.');
+    if (form.password.length < (reg ? 6 : 1)) return showErr(reg ? 'Das Passwort braucht mindestens 6 Zeichen.' : 'Bitte gib dein Passwort ein.');
+    if (reg && !form.name.trim()) return showErr('Wie heißt du? Gib einen Namen ein.');
+    busy = true; btn.disabled = true; btn.classList.add('dim');
+    try {
+      if (reg) {
+        const p = await PF.register({ email: form.email, password: form.password, name: form.name.trim(), avatar: form.avatar, token: form.token }, form.legacy);
+        sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 3, 60);
+        toast(form.legacy ? `Willkommen, ${p.name}! Dein Fortschritt ist jetzt in deinem Konto.` : `Willkommen, ${p.name}! 🎁 ${p.coins} Taler Startguthaben`);
+        if (p.admin) setTimeout(() => toast('🛠 Du bist Admin dieses Servers.'), 1800);
+      } else {
+        const p = await PF.login(form.email, form.password);
+        sfx.pop(); toast(`Hallo ${p.name}! 👋`);
+      }
+      done();
+    } catch (x) { busy = false; btn.disabled = false; btn.classList.remove('dim'); showErr(x.message); }
+  };
+  const btn = h('button', { class: 'btn good xl', onclick: submit }, h('span', { class: 'ic' }, reg ? '✨' : '🔑'), reg ? 'Konto erstellen' : 'Anmelden');
+  const sheet = h('div', { class: 'sheet welcome auth', style: 'max-width:620px' },
+    AU.canBack || PF.profiles().length ? h('button', { class: 'icon-btn back', onclick: () => { AU.mode = null; AU.canBack = false; PF.profiles().length ? (A.screen = 'profile', renderProfile('profiles')) : renderHome(); } }, '✕') : null,
+    h('div', { class: 'wl-top' }, big, h('div', {}, h('h2', {}, reg ? 'Konto erstellen' : 'Anmelden'), h('p', { class: 'sub' }, 'Mit deinem Konto sind Taler, Statistik, Shop-Käufe und Freunde sicher auf dem Server – auf jedem Gerät.'))),
+    tabs([['register', '✨ Neues Konto'], ['login', '🔑 Anmelden']], AU.mode, (m) => { sfx.tap(); renderAuth({ mode: m }); }));
+  if (!A.server) sheet.append(h('div', { class: 'hint-card' }, '⚠️ Der Server ist gerade nicht erreichbar. Anmelden geht nur online – der kostenlose Server braucht nach einer Pause manchmal bis zu einer Minute.'));
+  sheet.append(field('E-Mail', emailIn), field('Passwort', pwIn));
+  if (reg) {
+    if (legacy.length) {
+      const box = h('div', { class: 'legacy' });
+      const opts = [...legacy.map((q) => ({ id: q.id, el: [avatar(q.avatar), h('div', {}, h('b', {}, q.name), h('small', {}, `Level ${PF.levelOf(q.xp || 0)} · ${num(q.coins || 0)} Taler · ${q.stats?.games || 0} Spiele`))] })), { id: null, el: [avatar('✨'), h('div', {}, h('b', {}, 'Neu anfangen'), h('small', {}, '300 Taler Startguthaben'))] }];
+      for (const o2 of opts) box.append(h('button', { class: 'lg-opt' + (o2.id === form.legacy ? ' sel' : ''), onclick: (e) => {
+        form.legacy = o2.id; sfx.pop();
+        [...box.children].forEach((b) => b.classList.toggle('sel', b === e.currentTarget));
+        const q = legacy.find((x) => x.id === o2.id);
+        if (q) { form.name = q.name; nameIn.value = q.name; form.avatar = q.avatar; big.textContent = q.avatar; }
+      } }, ...o2.el));
+      sheet.append(field('Fortschritt von diesem iPad übernehmen', box));
+    }
+    const nameIn = h('input', { class: 'nm', maxlength: 14, value: form.name, placeholder: 'z. B. Anna', oninput: (e) => { form.name = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') submit(); } });
+    const toks = h('div', { class: 'tokrow' }, TOKENS.filter((t) => t.price === 0).map((t) => h('button', { class: 'tok' + (t.id === form.token ? ' sel' : ''), style: `--c:${t.color}`, onclick: (e) => { form.token = t.id; sfx.pop(); [...toks.children].forEach((b) => b.classList.toggle('sel', b === e.currentTarget)); } }, t.emoji)));
+    sheet.append(field('Dein Name (sehen die anderen)', nameIn), field('Dein Bild', avatarGrid(form.avatar, (a) => { form.avatar = a; big.textContent = a; })), field('Lieblingsfigur', toks));
+  } else {
+    sheet.append(h('button', { class: 'linkbtn', onclick: () => openModal('forgot', (card) => card.append(h('h3', {}, 'Passwort vergessen?'),
+      h('p', { class: 'sub' }, 'Sag dem Admin von Mogul Bescheid – er kann dir im Admin-Menü ein neues Passwort setzen. Danach meldest du dich damit an und kannst es im Profil ändern.'),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('forgot') }, 'Verstanden'))), { mw: 460 }) }, 'Passwort vergessen?'));
+  }
+  sheet.append(err, h('div', { class: 'row-actions' }, btn));
+  if (!PF.profiles().length) sheet.append(h('button', { class: 'linkbtn center', onclick: () => { A.guest = true; AU.mode = null; renderHome(); } }, 'Erstmal ohne Konto spielen (nur an diesem iPad, ohne Taler)'));
+  el.append(sheet);
   show('setup');
-  setTimeout(() => el.querySelector('input.nm')?.focus(), 350);
+  setTimeout(() => (form.email ? pwIn : emailIn).focus(), 350);
 }
+
+// ═════════════════════════ Profil ═════════════════════════
 
 const STATS = [
   ['games', '🎲', 'Spiele'], ['wins', '🏆', 'Siege'], ['rate', '📈', 'Siegquote'], ['podium', '🥇', 'Podestplätze'],
@@ -199,29 +269,38 @@ const STATS = [
   ['passGo', '🚩', 'Über Los'], ['doubles', '🎯', 'Pasch gewürfelt'], ['jail', '🔒', 'Im Gefängnis'], ['cards', '🃏', 'Karten gezogen'],
   ['trades', '🤝', 'Handel abgeschlossen'], ['auctions', '🔨', 'Versteigerungen gewonnen'], ['rounds', '🔁', 'Runden gespielt'], ['earned', '🪙', 'Taler verdient'],
 ];
+function statGrid(S) {
+  const grid = h('div', { class: 'stats' });
+  for (const [k, ic, label, f] of STATS) {
+    const v = k === 'rate' ? (S.games ? Math.round((S.wins / S.games) * 100) + ' %' : '–') : f ? f(S[k] || 0) : num(S[k] || 0);
+    grid.append(h('div', { class: 'stat' }, h('i', {}, ic), h('b', {}, v), h('small', {}, label)));
+  }
+  return grid;
+}
 
 const PV = { tab: 'stats', pick: false };
 function renderProfile(tab) {
   A.screen = 'profile';
   if (tab) PV.tab = tab;
-  const p = me(); if (!p) return renderWelcome();
+  const p = me(); if (!p) return renderAuth();
   const el = $('#setup'); el.innerHTML = '';
   const big = h('button', { class: 'ava xl edit', title: 'Bild ändern', onclick: () => { PV.pick = !PV.pick; renderProfile(); } }, p.avatar);
   let nameT;
-  const nameIn = h('input', { class: 'nm big', value: p.name, maxlength: 14, 'aria-label': 'Name', oninput: (e) => { clearTimeout(nameT); nameT = setTimeout(() => { const v = e.target.value.trim(); if (v) { PF.updateProfile(p.id, { name: v }); syncPresence(); } }, 400); } });
+  const nameIn = h('input', { class: 'nm big', value: p.name, maxlength: 14, 'aria-label': 'Name', oninput: (e) => { clearTimeout(nameT); nameT = setTimeout(() => { const v = e.target.value.trim(); if (v && v !== me().name) PF.updateProfile(p.id, { name: v }); }, 500); } });
   const head = h('div', { class: 'pf-head' }, big, h('div', { class: 'pf-main' }, nameIn, xpBar(p.xp, { big: true })), h('div', { class: 'pf-coins' }, h('small', {}, 'Taler'), coinsEl(p.coins, 'big'), h('button', { class: 'btn sm', onclick: () => renderShop() }, '🛒 Shop')));
   const sheet = h('div', { class: 'sheet wide' }, h('button', { class: 'icon-btn back', onclick: () => renderHome() }, '✕'), head);
-  if (PV.pick) sheet.append(avatarGrid(p.avatar, (a) => { PF.updateProfile(p.id, { avatar: a }); PV.pick = false; syncPresence(); renderProfile(); }));
+  if (PV.pick) sheet.append(avatarGrid(p.avatar, (a) => { PV.pick = false; PF.updateProfile(p.id, { avatar: a }); renderProfile(); }));
+  sheet.append(h('div', { class: 'acct' },
+    h('div', { class: 'ac-mail' }, h('small', {}, 'Angemeldet als'), h('b', {}, p.email || '–'), p.admin ? h('span', { class: 'tag host' }, 'Admin') : null),
+    h('div', { class: 'ac-btns' },
+      p.admin ? h('button', { class: 'btn ghost sm', onclick: () => renderAdmin() }, '🛠 Admin') : null,
+      h('button', { class: 'btn ghost sm', onclick: () => changePassword(p) }, '🔒 Passwort'),
+      h('button', { class: 'btn ghost sm', onclick: () => confirmLogout(p) }, '🚪 Abmelden'))));
   sheet.append(h('div', { class: 'codecard' }, h('div', {}, h('small', {}, 'Dein Freundescode'), h('b', { class: 'fcode' }, p.code)), h('button', { class: 'btn ghost sm', onclick: () => shareCode(p) }, '🔗 Teilen'), h('button', { class: 'btn ghost sm', onclick: () => renderFriends() }, '👥 Freunde')));
-  sheet.append(tabs([['stats', '📊 Statistik'], ['history', '🕑 Letzte Spiele'], ['profiles', '👤 Profile']], PV.tab, (t) => { sfx.tap(); renderProfile(t); }));
+  sheet.append(tabs([['stats', '📊 Statistik'], ['history', '🕑 Letzte Spiele'], ['profiles', '👤 Konten']], PV.tab, (t) => { sfx.tap(); renderProfile(t); }));
   if (PV.tab === 'stats') {
-    const S = p.stats, grid = h('div', { class: 'stats' });
-    for (const [k, ic, label, f] of STATS) {
-      const v = k === 'rate' ? (S.games ? Math.round((S.wins / S.games) * 100) + ' %' : '–') : f ? f(S[k] || 0) : num(S[k] || 0);
-      grid.append(h('div', { class: 'stat' }, h('i', {}, ic), h('b', {}, v), h('small', {}, label)));
-    }
-    sheet.append(grid);
-    if (!S.games) sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, 'Spiele eine Partie zu Ende – dann füllt sich deine Statistik.'));
+    sheet.append(statGrid(p.stats));
+    if (!p.stats.games) sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, 'Spiele eine Partie zu Ende – dann füllt sich deine Statistik.'));
   } else if (PV.tab === 'history') {
     if (!p.history.length) sheet.append(h('div', { class: 'empty' }, 'Noch keine beendeten Spiele.'));
     for (const g of p.history) {
@@ -230,24 +309,43 @@ function renderProfile(tab) {
         h('span', { class: 'hc' }, coinsEl(g.coins)), h('small', { class: 'hd' }, new Date(g.t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }))));
     }
   } else {
+    sheet.append(h('p', { class: 'sub' }, 'Konten, die auf diesem iPad angemeldet sind. Beim Spiel am selben iPad wählt jeder Platz sein Konto.'));
     const list = h('div', { class: 'plist' });
     for (const q of PF.profiles()) {
-      const active = q.id === p.id;
-      list.append(h('div', { class: 'prof' + (active ? ' on' : '') }, avatar(q.avatar), h('div', { class: 'pm' }, h('b', {}, q.name), h('small', {}, `Level ${PF.levelOf(q.xp)} · ${num(q.coins)} Taler · ${q.stats.games} Spiele`)),
-        active ? h('span', { class: 'tag on' }, 'aktiv') : h('button', { class: 'btn sm blue', onclick: () => { PF.setActive(q.id); applyLook(); syncPresence(true); A.reqs = []; A.invites = []; sfx.pop(); toast(`Hallo ${q.name}!`); renderProfile(); } }, 'Wechseln')));
+      const active = q.id === p.id, exp = PF.isExpired(q.id);
+      list.append(h('div', { class: 'prof' + (active ? ' on' : '') }, avatar(q.avatar), h('div', { class: 'pm' }, h('b', {}, q.name), h('small', {}, `${q.email} · Level ${PF.levelOf(q.xp)} · ${num(q.coins)} Taler`)),
+        exp ? h('button', { class: 'btn sm bad', onclick: () => { PF.setActive(q.id); renderAuth({ mode: 'login', email: q.email, canBack: true }); } }, 'Neu anmelden')
+          : active ? h('span', { class: 'tag on' }, 'aktiv')
+            : h('button', { class: 'btn sm blue', onclick: () => { PF.setActive(q.id); A.invites = []; syncPresence(true); sfx.pop(); toast(`Hallo ${q.name}!`); renderProfile(); } }, 'Wechseln')));
     }
     sheet.append(list, h('div', { class: 'row-actions' },
-      h('button', { class: 'btn good', onclick: () => renderWelcome(() => renderProfile('profiles'), true) }, '＋ Neues Profil'),
-      PF.profiles().length > 1 ? h('button', { class: 'btn bad', onclick: () => confirmDelete(p) }, '🗑 Dieses Profil löschen') : null));
+      h('button', { class: 'btn good', onclick: () => renderAuth({ mode: 'register', email: '', canBack: true, after: () => renderProfile('profiles') }) }, '＋ Neues Konto'),
+      h('button', { class: 'btn blue', onclick: () => renderAuth({ mode: 'login', email: '', canBack: true, after: () => renderProfile('profiles') }) }, '🔑 Weiteres Konto anmelden')));
   }
   el.append(sheet);
   show('setup');
 }
 
-function confirmDelete(p) {
-  openModal('del', (card) => card.append(h('h3', {}, `Profil „${p.name}“ löschen?`), h('p', { class: 'sub' }, 'Statistik, Taler, gekaufte Gegenstände und Freunde dieses Profils gehen verloren.'),
-    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('del') }, 'Abbrechen'),
-      h('button', { class: 'btn bad', onclick: () => { closeModal('del'); PF.deleteProfile(p.id); applyLook(); syncPresence(true); renderProfile('profiles'); } }, 'Löschen'))), { mw: 460 });
+function confirmLogout(p) {
+  const n = PF.pending();
+  openModal('logout', (card) => card.append(h('h3', {}, `${p.name} abmelden?`),
+    h('p', { class: 'sub' }, 'Dein Konto bleibt auf dem Server – du kannst dich jederzeit mit E-Mail und Passwort wieder anmelden.' + (n ? ' ⚠️ Einige Änderungen sind noch nicht beim Server angekommen.' : '')),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('logout') }, 'Abbrechen'),
+      h('button', { class: 'btn bad', onclick: async () => { closeModal('logout'); await PF.logout(p.id); A.invites = []; syncPresence(true); applyLook(); toast('Abgemeldet.'); if (me()) renderProfile('profiles'); else renderAuth({ mode: 'login' }); } }, 'Abmelden'))), { mw: 460 });
+}
+
+function changePassword(p) {
+  const f = { old: '', pw: '' };
+  const err = h('div', { class: 'err', hidden: true });
+  openModal('pw', (card) => card.append(h('h3', {}, '🔒 Passwort ändern'),
+    h('div', { class: 'field' }, h('label', {}, 'Altes Passwort'), h('input', { class: 'nm', type: 'password', autocomplete: 'current-password', oninput: (e) => { f.old = e.target.value; } })),
+    h('div', { class: 'field' }, h('label', {}, 'Neues Passwort'), h('input', { class: 'nm', type: 'password', autocomplete: 'new-password', placeholder: 'mindestens 6 Zeichen', oninput: (e) => { f.pw = e.target.value; } })),
+    err,
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('pw') }, 'Abbrechen'),
+      h('button', { class: 'btn good', onclick: async () => {
+        try { await PF.changePassword(p.id, f.old, f.pw); closeModal('pw'); sfx.pop(); toast('Passwort geändert ✓'); }
+        catch (x) { err.hidden = false; err.textContent = x.message; sfx.error(); }
+      } }, 'Speichern'))), { mw: 460 });
 }
 
 async function shareCode(p) {
@@ -274,7 +372,7 @@ const equipped = (p, cat, id) => (cat === 'token' ? p.token === id : p.equip[cat
 function renderShop(cat) {
   A.screen = 'shop';
   if (cat) SV.cat = cat;
-  const p = me(); if (!p) return renderWelcome();
+  const p = me(); if (!p) return renderAuth();
   applyLook();
   const el = $('#setup'); el.innerHTML = '';
   const C = PF.CATALOG[SV.cat];
@@ -324,7 +422,7 @@ function friendStatus(f) {
 
 function renderFriends() {
   A.screen = 'friends';
-  const p = me(); if (!p) return renderWelcome();
+  const p = me(); if (!p) return renderAuth();
   const el = $('#setup'); el.innerHTML = '';
   const sheet = h('div', { class: 'sheet wide friends' }, h('button', { class: 'icon-btn back', onclick: () => { if (A.remote && A.room && !A.room.started) { A.screen = 'lobby'; renderLobby(); } else renderHome(); } }, '✕'),
     h('h2', {}, '👥 Freunde'), h('p', { class: 'sub' }, 'Füge Freunde mit ihrem Code hinzu und lade sie in deinen Raum ein.'));
@@ -334,11 +432,12 @@ function renderFriends() {
   sheet.append(h('div', { class: 'fr-top' },
     h('div', { class: 'codecard' }, h('div', {}, h('small', {}, 'Dein Freundescode'), h('b', { class: 'fcode' }, p.code)), h('span', { class: 'dot ' + (presence.up ? 'on' : 'off'), title: presence.up ? 'verbunden' : 'nicht verbunden' }), h('button', { class: 'btn ghost sm', onclick: () => shareCode(p) }, '🔗 Teilen')),
     h('div', { class: 'addfr' }, codeIn, h('button', { class: 'btn good sm', onclick: add }, '＋ Hinzufügen'))));
-  if (A.reqs.length) {
+  const reqs = PF.requests(p);
+  if (reqs.length) {
     const box = h('div', { class: 'fr-sec' }, h('h5', {}, 'Freundschaftsanfragen'));
-    for (const r of A.reqs) box.append(h('div', { class: 'frow req' }, avatar(r.from.avatar), h('div', { class: 'fm' }, h('b', {}, r.from.name || r.from.code), h('small', {}, `möchte dein Freund sein · ${r.from.code}`)),
-      h('button', { class: 'btn sm ghost', onclick: () => { A.reqs = A.reqs.filter((x) => x !== r); renderFriends(); } }, 'Ablehnen'),
-      h('button', { class: 'btn sm good', onclick: async () => { A.reqs = A.reqs.filter((x) => x !== r); await addFriendFlow(r.from.code, r.from); renderFriends(); } }, 'Annehmen')));
+    for (const r of reqs) box.append(h('div', { class: 'frow req' }, avatar(r.from.avatar), h('div', { class: 'fm' }, h('b', {}, r.from.name || r.from.code), h('small', {}, `möchte dein Freund sein · ${r.from.code}`)),
+      h('button', { class: 'btn sm ghost', onclick: () => { PF.declineRequest(p, r.from.code); renderFriends(); } }, 'Ablehnen'),
+      h('button', { class: 'btn sm good', onclick: async () => { await addFriendFlow(r.from.code, r.from); renderFriends(); } }, 'Annehmen')));
     sheet.append(box);
   }
   if (A.invites.length) {
@@ -392,6 +491,7 @@ let L = null;
 function seatFromProfile(q) { return { name: q.name, token: q.token, bot: false, pid: q.id }; }
 function defaultLocal() {
   const p = me();
+  if (!p) return { players: [{ name: 'Spieler 1', token: 'car', bot: false, pid: null }, { name: 'Spieler 2', token: 'hat', bot: false, pid: null }], opts: { ...DEFAULT_OPTS } };
   const second = PF.profiles().find((q) => q.id !== p.id);
   return { players: [seatFromProfile(p), second ? seatFromProfile(second) : { name: 'Spieler 2', token: p.token === 'hat' ? 'car' : 'hat', bot: false, pid: null }], opts: { ...DEFAULT_OPTS } };
 }
@@ -400,9 +500,10 @@ const segment = (opts, value, onPick, lock = false) => h('div', { class: 'seg' +
 
 function optionsBlock(o, onChange, lock = false) {
   return h('div', { class: 'opts' },
-    h('div', { class: 'opt' }, h('label', {}, 'Startkapital'), segment([[1000, '1.000 €'], [1500, '1.500 €'], [2500, '2.500 €']], o.cash, (v) => onChange({ cash: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, 'Startkapital'), segment([[1000, '1.000 M$'], [1500, '1.500 M$'], [2500, '2.500 M$']], o.cash, (v) => onChange({ cash: v }), lock)),
     h('div', { class: 'opt' }, h('label', {}, 'Spieldauer'), segment([[0, 'Bis zur Pleite'], [20, '20 Runden'], [40, '40 Runden']], o.rounds, (v) => onChange({ rounds: v }), lock)),
-    h('div', { class: 'opt' }, h('label', {}, 'Frei Parken'), segment([[false, 'Klassisch'], [true, 'Jackpot']], o.jackpot, (v) => onChange({ jackpot: v }), lock)));
+    h('div', { class: 'opt' }, h('label', {}, 'Frei Parken'), segment([[true, 'Topf: Steuern & Strafen'], [false, 'Nichts']], o.jackpot, (v) => onChange({ jackpot: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, 'Häuser bauen'), segment([[true, 'Frei – immer & unbegrenzt'], [false, 'Klassisch']], o.freeBuild !== false, (v) => onChange({ freeBuild: v }), lock)));
 }
 
 function renderLocalSetup() {
@@ -480,6 +581,7 @@ function exitGame(to) {
   game.stop();
   A.local = null;
   if (A.remote) { A.remote.close(); A.remote = null; ls.del('mogul.online'); }
+  chat.detach();
   closeAllModals();
   if (to === 'shop') renderShop(); else renderHome();
 }
@@ -555,6 +657,7 @@ function enterRoom({ code, secret }) {
   A.room = null; A.you = -1; A.invited = new Set(); A.screen = 'lobby';
   const r = A.remote = new RemoteSession({ code, secret });
   r.onSync(onRoomSync);
+  chat.attach(r);
   r.onStatus((s) => {
     if (s === 'reconnecting') { if (!A.conn) { A.conn = h('div', { class: 'conn' }, 'Verbindung wird wiederhergestellt…'); document.body.append(A.conn); } }
     else { A.conn?.remove(); A.conn = null; }
@@ -574,7 +677,7 @@ async function leaveLobby(to) {
 function leaveRoom(to) {
   A.conn?.remove(); A.conn = null;
   A.inGame = false; game.stop(); closeAllModals();
-  A.remote?.close(); A.remote = null; A.room = null; ls.del('mogul.online');
+  A.remote?.close(); A.remote = null; A.room = null; ls.del('mogul.online'); chat.detach();
   if (to === 'shop') renderShop(); else renderHome();
 }
 
@@ -583,6 +686,7 @@ const remoteCredits = (st) => (A.you >= 0 && st.players[A.you] && !st.players[A.
 function onRoomSync(msg) {
   const wasGame = A.inGame;
   A.room = msg.room; A.you = msg.you;
+  chat.setMe(msg.you);
   if (msg.you < 0) { toast('Du bist in diesem Raum nicht mehr angemeldet.', 'err'); return leaveRoom(); }
   if (msg.room.started && msg.state) {
     if (!A.inGame) {
@@ -594,7 +698,7 @@ function onRoomSync(msg) {
     if (A.inGame) {
       A.inGame = false; game.stop(true); closeAllModals(); A.screen = 'lobby';
       // Nach dem Spiel: neues Level & Aussehen an den Raum melden
-      if (wasGame) { const p = payload(); A.remote.lobby('profile', { skin: p.skin, avatar: p.avatar, lvl: p.lvl }).catch(() => {}); }
+      if (wasGame) setTimeout(() => A.remote?.lobby('profile', {}).catch(() => {}), 1500);
     }
     if (A.screen === 'lobby') renderLobby();
   }
@@ -651,6 +755,156 @@ function renderLobby() {
   show('setup');
 }
 
+// ═════════════════════════ Admin: Konten verwalten, Taler verteilen ═════════════════════════
+
+const AV = { list: null, q: '', sort: 'seen', persistent: true };
+const ago = (t) => {
+  if (!t) return '–';
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 2) return 'gerade eben'; if (m < 60) return `vor ${m} Min.`;
+  const hh = Math.round(m / 60); if (hh < 24) return `vor ${hh} Std.`;
+  const d = Math.round(hh / 24); return d < 30 ? `vor ${d} Tag${d === 1 ? '' : 'en'}` : new Date(t).toLocaleDateString('de-DE');
+};
+async function adminLoad() {
+  try { const r = await PF.admin({ op: 'list' }); AV.list = r.list; AV.persistent = r.persistent !== false; }
+  catch (x) { toast(x.message, 'err'); if (x.status === 403) { renderHome(); return false; } }
+  return true;
+}
+async function adminDo(body, okMsg) {
+  try {
+    const r = await PF.admin(body);
+    if (r.acc && AV.list) { const i = AV.list.findIndex((a) => a.id === r.acc.id); if (i >= 0) AV.list[i] = r.acc; }
+    if (okMsg) { sfx.pop(); toast(okMsg); }
+    return r;
+  } catch (x) { sfx.error(); toast(x.message, 'err'); return null; }
+}
+
+async function renderAdmin(reload = true) {
+  A.screen = 'admin';
+  const p = me(); if (!p?.admin) return renderHome();
+  const el = $('#setup');
+  if (reload || !AV.list) {
+    if (!AV.list) { el.innerHTML = ''; el.append(h('div', { class: 'sheet', style: 'max-width:420px;text-align:center' }, h('h2', {}, '🛠 Admin'), h('p', { class: 'sub' }, h('span', { class: 'spinner' }), 'Lade Konten…'))); show('setup'); }
+    if (!(await adminLoad())) return;
+    if (A.screen !== 'admin') return;
+  }
+  const scroll = el.querySelector('.sheet')?.scrollTop || 0;
+  el.innerHTML = '';
+  const L = AV.list || [];
+  const sheet = h('div', { class: 'sheet wide admin' }, h('button', { class: 'icon-btn back', onclick: () => renderHome() }, '✕'),
+    h('h2', {}, '🛠 Admin'), h('p', { class: 'sub' }, 'Alle Konten auf diesem Server. Tippe ein Konto an, um Taler zu geben, das Level zu ändern oder ein Passwort zu setzen.'));
+  if (!AV.persistent) sheet.append(h('div', { class: 'mg-alert' }, h('b', {}, '⚠️ Keine Datenbank verbunden: '), 'Konten liegen nur in einer Datei und gehen beim Neustart des kostenlosen Servers verloren. Trage bei Render die Umgebungsvariable DATABASE_URL ein (siehe README).'));
+  sheet.append(h('div', { class: 'ad-sum' },
+    h('div', {}, h('b', {}, L.length), h('small', {}, 'Konten')),
+    h('div', {}, h('b', {}, L.filter((a) => a.online).length), h('small', {}, 'online')),
+    h('div', {}, h('b', {}, num(L.reduce((n, a) => n + a.coins, 0))), h('small', {}, 'Taler im Umlauf')),
+    h('div', {}, h('b', {}, num(L.reduce((n, a) => n + a.games, 0))), h('small', {}, 'Spiele'))));
+  sheet.append(h('div', { class: 'ad-tools' },
+    h('input', { class: 'nm', type: 'search', placeholder: '🔍 Name, E-Mail oder Code', value: AV.q, oninput: (e) => { AV.q = e.target.value; drawList(); } }),
+    h('div', { class: 'seg' }, [['seen', 'Zuletzt aktiv'], ['coins', 'Taler'], ['lvl', 'Level'], ['created', 'Neu']].map(([k, l]) => h('button', { class: AV.sort === k ? 'on' : '', onclick: () => { AV.sort = k; sfx.tap(); renderAdmin(false); } }, l)))),
+    h('div', { class: 'ad-btns' },
+      h('button', { class: 'btn ghost sm', onclick: () => giveAll() }, '🎁 Allen Taler geben'),
+      h('button', { class: 'btn ghost sm', onclick: () => exportAll() }, '💾 Sicherung'),
+      h('button', { class: 'btn ghost sm', onclick: () => { sfx.tap(); renderAdmin(true); } }, '↻ Aktualisieren')));
+  const list = h('div', { class: 'ad-list' });
+  const drawList = () => {
+    list.innerHTML = '';
+    const q = AV.q.trim().toLowerCase();
+    const rows = L.filter((a) => !q || [a.name, a.email, a.code, a.note].some((v) => String(v || '').toLowerCase().includes(q)))
+      .sort((x, y) => (AV.sort === 'coins' ? y.coins - x.coins : AV.sort === 'lvl' ? y.xp - x.xp : AV.sort === 'created' ? y.created - x.created : (y.online - x.online) || (y.seen - x.seen)));
+    if (!rows.length) list.append(h('div', { class: 'empty' }, 'Keine Konten gefunden.'));
+    for (const a of rows) {
+      list.append(h('button', { class: 'ad-row' + (a.id === p.id ? ' me' : ''), onclick: () => openAccount(a.id) },
+        h('div', { class: 'fav' }, avatar(a.avatar), h('i', { class: 'dot ' + (a.online ? 'on' : 'off') })),
+        h('div', { class: 'ad-main' }, h('b', {}, a.name, a.admin ? h('span', { class: 'tag host' }, 'Admin') : null, a.id === p.id ? h('span', { class: 'tag' }, 'Du') : null),
+          h('small', {}, a.email), a.note ? h('small', { class: 'ad-note' }, '📝 ' + a.note) : null),
+        h('div', { class: 'ad-num' }, h('span', { class: 'lvl' }, `Lv ${a.lvl}`), coinsEl(a.coins), h('small', {}, `${a.games} Spiele · ${a.online ? 'online' : ago(a.seen)}`))));
+    }
+  };
+  drawList();
+  sheet.append(list);
+  el.append(sheet);
+  sheet.scrollTop = scroll;
+  show('setup');
+}
+
+function giveAll() {
+  const f = { n: 100, note: '' };
+  openModal('giveall', (card) => card.append(h('h3', {}, '🎁 Allen Konten Taler geben'),
+    h('div', { class: 'field' }, h('label', {}, 'Betrag'), h('input', { class: 'nm', type: 'number', inputmode: 'numeric', value: f.n, oninput: (e) => { f.n = Math.trunc(+e.target.value); } })),
+    h('div', { class: 'field' }, h('label', {}, 'Nachricht (optional)'), h('input', { class: 'nm', maxlength: 14, placeholder: 'z. B. Testrunde', oninput: (e) => { f.note = e.target.value; } })),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('giveall') }, 'Abbrechen'),
+      h('button', { class: 'btn good', onclick: async () => { closeModal('giveall'); if (await adminDo({ op: 'coinsAll', delta: f.n, note: f.note }, `${num(f.n)} Taler an alle verteilt`)) renderAdmin(true); } }, 'Verteilen'))), { mw: 440 });
+}
+
+async function exportAll() {
+  const r = await adminDo({ op: 'export' });
+  if (!r) return;
+  const blob = new Blob([JSON.stringify(r, null, 1)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `mogul-konten-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a); a.click(); a.remove();
+  toast('Sicherung heruntergeladen (ohne Passwörter).');
+}
+
+async function openAccount(id) {
+  const r = await adminDo({ op: 'get', id });
+  if (!r) return;
+  const a = r.acc, self = a.id === me()?.id;
+  const refresh = async (body, msg) => { if (await adminDo({ ...body, id }, msg)) { await openAccount(id); renderAdmin(false); } };
+  const f = { coins: '', pw: '', note: a.note || '', name: a.name };
+  const L = PF.levelInfo(a.xp);
+  openModal('acc', (card) => {
+    card.innerHTML = '';
+    card.append(
+      h('div', { class: 'ac-head' }, avatar(a.avatar, 'xl'), h('div', {},
+        h('h3', {}, a.name, a.admin ? h('span', { class: 'tag host' }, 'Admin') : null),
+        h('div', { class: 'sub' }, a.email), h('small', { class: 'sub' }, `Code ${a.code} · seit ${new Date(a.created).toLocaleDateString('de-DE')} · ${a.online ? '🟢 online' : 'zuletzt ' + ago(a.seen)} · ${a.sessions} Gerät(e)`))),
+      h('div', { class: 'ac-kpi' },
+        h('div', {}, h('small', {}, 'Taler'), coinsEl(a.coins, 'big')),
+        h('div', {}, h('small', {}, 'Level'), h('b', {}, `${L.lvl} · ${PF.titleOf(L.lvl)}`), h('small', {}, `${num(a.xp)} XP`)),
+        h('div', {}, h('small', {}, 'Spiele / Siege'), h('b', {}, `${a.stats.games} / ${a.stats.wins}`)),
+        h('div', {}, h('small', {}, 'Gegenstände'), h('b', {}, a.owned.length))),
+      h('h5', {}, '🪙 Taler'),
+      h('div', { class: 'ac-quick' },
+        [50, 100, 500, 1000, 5000].map((n) => h('button', { class: 'btn sm good', onclick: () => refresh({ op: 'coins', delta: n }, `+${num(n)} Taler für ${a.name}`) }, `+${num(n)}`)),
+        h('button', { class: 'btn sm bad', onclick: () => refresh({ op: 'coins', delta: -100 }, `−100 Taler`) }, '−100')),
+      h('div', { class: 'ac-line' },
+        h('input', { class: 'nm', type: 'number', inputmode: 'numeric', placeholder: 'Betrag', oninput: (e) => { f.coins = e.target.value; } }),
+        h('button', { class: 'btn sm good', onclick: () => refresh({ op: 'coins', delta: Math.trunc(+f.coins) }, 'Taler geändert') }, '＋/− Geben'),
+        h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'setCoins', value: Math.trunc(+f.coins) }, 'Kontostand gesetzt') }, '= Setzen')),
+      h('h5', {}, '⭐ Level & Shop'),
+      h('div', { class: 'ac-quick' },
+        h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'level', delta: -1 }, 'Level −1') }, 'Level −1'),
+        h('button', { class: 'btn sm blue', onclick: () => refresh({ op: 'level', delta: 1 }, 'Level +1') }, 'Level +1'),
+        h('button', { class: 'btn sm blue', onclick: () => refresh({ op: 'level', delta: 5 }, 'Level +5') }, 'Level +5'),
+        h('button', { class: 'btn sm good', onclick: () => refresh({ op: 'unlock' }, 'Alle Gegenstände freigeschaltet') }, '🔓 Alles freischalten'),
+        h('button', { class: 'btn sm bad', onclick: () => confirmAdmin(`Fortschritt von ${a.name} zurücksetzen?`, 'Taler, Level, Statistik und Käufe werden auf den Anfang gesetzt. Freunde bleiben.', () => refresh({ op: 'reset' }, 'Zurückgesetzt')) }, '↺ Zurücksetzen')),
+      h('h5', {}, '👤 Person zuordnen'),
+      h('div', { class: 'ac-line' },
+        h('input', { class: 'nm', maxlength: 14, value: f.name, placeholder: 'Name', oninput: (e) => { f.name = e.target.value; } }),
+        h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'name', name: f.name }, 'Name geändert') }, 'Umbenennen')),
+      h('div', { class: 'ac-line' },
+        h('input', { class: 'nm', maxlength: 200, value: f.note, placeholder: 'Notiz, z. B. „Cousin Max, Tester“ (sieht nur der Admin)', oninput: (e) => { f.note = e.target.value; } }),
+        h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'note', note: f.note }, 'Notiz gespeichert') }, '📝 Speichern')),
+      h('h5', {}, '🔒 Zugang'),
+      h('div', { class: 'ac-line' },
+        h('input', { class: 'nm', type: 'text', autocomplete: 'off', placeholder: 'Neues Passwort (min. 6 Zeichen)', oninput: (e) => { f.pw = e.target.value; } }),
+        h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'password', password: f.pw }, `Neues Passwort für ${a.name} gesetzt`) }, 'Setzen')),
+      h('div', { class: 'ac-quick' },
+        self ? null : h('button', { class: 'btn sm ' + (a.admin ? 'ghost' : 'blue'), onclick: () => refresh({ op: 'admin', on: !a.admin }, a.admin ? 'Admin-Rechte entzogen' : `${a.name} ist jetzt Admin`) }, a.admin ? 'Admin-Rechte entziehen' : '🛠 Zum Admin machen'),
+        h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'logout' }, 'Auf allen Geräten abgemeldet') }, '🚪 Überall abmelden'),
+        self ? null : h('button', { class: 'btn sm bad', onclick: () => confirmAdmin(`Konto ${a.name} löschen?`, `${a.email} – das Konto mit allen Talern und der Statistik ist danach weg.`, async () => { if (await adminDo({ op: 'delete', id }, 'Konto gelöscht')) { closeModal('acc'); renderAdmin(true); } }) }, '🗑 Konto löschen')),
+      h('h5', {}, '📊 Statistik'),
+      statGrid(a.stats));
+  }, { mw: 640 });
+}
+
+function confirmAdmin(title, text, fn) {
+  openModal('adconfirm', (card) => card.append(h('h3', {}, title), h('p', { class: 'sub' }, text),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('adconfirm') }, 'Abbrechen'),
+      h('button', { class: 'btn bad', onclick: () => { closeModal('adconfirm'); fn(); } }, 'Ja, weiter'))), { mw: 440 });
+}
+
 // ═════════════════════════ Start ═════════════════════════
 
 let wake = null;
@@ -661,18 +915,21 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 async function boot() {
   applyLook();
-  renderHome();
-  A.server = await serverAvailable();
   const qs = new URLSearchParams(location.search);
   const code = qs.get('r'), fcode = qs.get('f');
   if (code || fcode) history.replaceState({}, '', location.pathname);
-  if (!me()) {
-    renderWelcome(() => { if (A.server && code && /^[A-Za-z]{4}$/.test(code)) renderJoin(code.toUpperCase()); else if (fcode) { renderFriends(); addFriendFlow(fcode); } else renderHome(); });
-  } else {
-    syncPresence(true);
+  if (me()) renderHome(); else { $('#home').innerHTML = ''; show('home'); }
+  A.server = await serverAvailable();
+  const next = () => {
     if (A.server && code && /^[A-Za-z]{4}$/.test(code)) renderJoin(code.toUpperCase());
-    else if (fcode && /^[A-Za-z2-9]{6}$/.test(fcode)) { await addFriendFlow(fcode.toUpperCase()); renderFriends(); }
+    else if (fcode && /^[A-Za-z2-9]{6}$/.test(fcode)) { addFriendFlow(fcode.toUpperCase()).then(() => renderFriends()); }
     else renderHome();
+  };
+  if (!me()) renderAuth({ after: next });
+  else {
+    syncPresence(true);
+    if (A.server) PF.refreshAll();
+    next();
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

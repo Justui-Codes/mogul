@@ -1,179 +1,149 @@
-// Profile auf diesem Gerät: Name, Avatar, Statistik, Taler, Level, gekaufte Gegenstände, Freunde.
-// Alles liegt im Browser (localStorage) – der Server kennt nur den Freundescode für Einladungen.
-import { TOKENS, SKINS, BOARDS, TABLES, DICE, AVATARS } from './data.js';
-import { ranking, netWorth } from './engine.js';
-import { ls } from './net.js';
+// Konten auf diesem Gerät. Jedes Konto gehört zu einer E-Mail-Adresse und liegt auf dem Server.
+// Das Gerät hält eine Kopie (sofort sichtbar, auch offline) und schickt Änderungen nach und nach an den Server.
+// Der Server entscheidet verbindlich – seine Antwort ersetzt die Kopie.
+import { ls, api } from './net.js';
+import * as P from './progress.js';
 
-const KEY = 'mogul.profiles';
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const rnd = (n, chars = CODE_CHARS) => { const a = new Uint32Array(n); crypto.getRandomValues(a); return [...a].map((x) => chars[x % chars.length]).join(''); };
-export const newFriendCode = () => rnd(6);
+export { CATALOG, itemOf, levelOf, levelInfo, titleOf, owns, ownedTokens, TITLES } from './progress.js';
 
-export const CATALOG = {
-  token: { title: 'Spielfiguren', icon: '♟️', items: TOKENS },
-  skin: { title: 'Oberflächen', icon: '✨', items: SKINS },
-  board: { title: 'Spielbretter', icon: '🗺️', items: BOARDS },
-  table: { title: 'Tische', icon: '🪵', items: TABLES },
-  dice: { title: 'Würfel', icon: '🎲', items: DICE },
-};
-export const itemOf = (cat, id) => CATALOG[cat]?.items.find((i) => i.id === id) || null;
-
-export const emptyStats = () => ({
-  games: 0, wins: 0, podium: 0, bankrupt: 0, bought: 0, houses: 0, hotels: 0, rentIn: 0, rentMax: 0,
-  passGo: 0, jail: 0, cards: 0, trades: 0, auctions: 0, doubles: 0, bestWorth: 0, rounds: 0, streak: 0, bestStreak: 0, earned: 0,
-});
-
-function makeProfile({ name, avatar, token } = {}) {
-  return {
-    id: 'p' + rnd(10, 'abcdefghijklmnopqrstuvwxyz0123456789'),
-    code: newFriendCode(), secret: rnd(24, 'abcdef0123456789'),
-    name: (name || 'Spieler').slice(0, 14), avatar: avatar || AVATARS[0], token: token || 'car',
-    created: Date.now(), coins: 300, xp: 0, stats: emptyStats(),
-    owned: [], equip: { skin: 'silver', board: 'classic', table: 'wood', dice: 'white' },
-    friends: [], history: [], done: [],
-  };
-}
-
-// ───────── Speicher ─────────
+const KEY = 'mogul.accounts';
 let DB = null;
+const listeners = new Map(); // Ereignis → Set(fn)
+export const on = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); return () => listeners.get(t).delete(fn); };
+const emit = (t, d) => { for (const fn of listeners.get(t) || []) { try { fn(d); } catch (e) { console.error(e); } } };
+export const onProfileChange = (fn) => on('change', fn);
+
 function load() {
   if (DB) return DB;
   DB = ls.get(KEY) || { list: [], active: null };
-  // Altes Einzelprofil (vor Version 5) übernehmen
-  if (!DB.list.length) {
-    const old = ls.get('mogul.profile');
-    if (old && old.name) { const p = makeProfile({ name: old.name, token: old.token }); DB.list.push(p); DB.active = p.id; save(); }
-  }
-  for (const p of DB.list) repair(p);
+  for (const e of DB.list) { e.queue ||= []; P.repair(e.doc); }
   return DB;
 }
-function repair(p) {
-  p.stats = { ...emptyStats(), ...(p.stats || {}) };
-  p.equip = { skin: 'silver', board: 'classic', table: 'wood', dice: 'white', ...(p.equip || {}) };
-  p.owned ||= []; p.friends ||= []; p.history ||= []; p.done ||= [];
-  if (typeof p.coins !== 'number') p.coins = 0;
-  if (typeof p.xp !== 'number') p.xp = 0;
-}
-function save() { ls.set(KEY, DB); for (const fn of listeners) { try { fn(); } catch { /* */ } } }
-const listeners = new Set();
-export const onProfileChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+function save() { ls.set(KEY, DB); emit('change'); }
 
-export const profiles = () => load().list;
-export const activeProfile = () => { const d = load(); return d.list.find((p) => p.id === d.active) || d.list[0] || null; };
-export const profileById = (id) => load().list.find((p) => p.id === id) || null;
-export function setActive(id) { const d = load(); if (d.list.some((p) => p.id === id)) { d.active = id; save(); } }
-export function createProfile(data) {
+const entry = (id) => load().list.find((e) => e.id === id) || null;
+export const profiles = () => load().list.map((e) => e.doc);
+export const activeProfile = () => { const d = load(); return (d.list.find((e) => e.id === d.active) || d.list[0])?.doc || null; };
+export const profileById = (id) => entry(id)?.doc || null;
+export const tokenOf = (id) => entry(id)?.token || null;
+export const isExpired = (id) => !!entry(id)?.expired;
+export const pending = () => load().list.reduce((n, e) => n + e.queue.length, 0);
+export function setActive(id) { const d = load(); if (d.list.some((e) => e.id === id)) { d.active = id; save(); } }
+
+function addEntry({ token, doc }) {
   const d = load();
-  const p = makeProfile(data);
-  d.list.push(p); d.active = p.id; save();
-  return p;
+  const old = d.list.find((e) => e.id === doc.id);
+  if (old) { old.token = token; old.expired = false; rebase(old, doc, false); }
+  else d.list.push({ id: doc.id, token, doc: P.repair(doc), queue: [] });
+  d.active = doc.id; save();
+  return profileById(doc.id);
 }
-export function updateProfile(id, patch) {
-  const p = profileById(id); if (!p) return null;
-  Object.assign(p, patch); save(); return p;
+
+// ───────── Anmelden / Registrieren ─────────
+export async function register(form, legacy) {
+  const r = await api('api/auth/register', { ...form, import: legacy ? legacyData(legacy) : null });
+  if (legacy) markMigrated(legacy);
+  return addEntry(r);
 }
-export function deleteProfile(id) {
+export async function login(email, password) { return addEntry(await api('api/auth/login', { email, password })); }
+export async function logout(id) {
+  const e = entry(id); if (!e) return;
+  try { await flush(); } catch { /* */ }
+  try { await api('api/auth/logout', { token: e.token }); } catch { /* */ }
   const d = load();
-  d.list = d.list.filter((p) => p.id !== id);
+  d.list = d.list.filter((x) => x.id !== id);
   if (d.active === id) d.active = d.list[0]?.id || null;
   save();
 }
-export const touch = () => save();
+export const changePassword = (id, old, password) => api('api/auth/password', { token: tokenOf(id), old, password });
+export const admin = (body) => api('api/admin', { token: tokenOf(activeProfile()?.id), ...body });
 
-// ───────── Level ─────────
-// Level n wird bei 50·n·(n−1) XP erreicht: 0, 100, 300, 600, 1000 …
-export const levelOf = (xp) => { let n = 1; while (50 * (n + 1) * n <= xp) n++; return n; };
-export function levelInfo(xp) {
-  const lvl = levelOf(xp), from = 50 * lvl * (lvl - 1), to = 50 * (lvl + 1) * lvl;
-  return { lvl, from, to, have: xp - from, need: to - from, pct: Math.max(0, Math.min(1, (xp - from) / (to - from))) };
+// ───────── Abgleich mit dem Server ─────────
+function rebase(e, doc, store = true) {
+  e.doc = P.repair(doc);
+  for (const o of e.queue) P.applyOp(e.doc, o);
+  if (store) save();
 }
-export const TITLES = ['Mieter', 'Mieter', 'Kleinvermieter', 'Hausbesitzer', 'Bauherr', 'Investor', 'Immobilienhai', 'Großgrundbesitzer', 'Baulöwe', 'Tycoon', 'Magnat', 'Mogul'];
-export const titleOf = (lvl) => TITLES[Math.min(TITLES.length - 1, lvl)] || 'Mogul';
+// Neuer Stand vom Server (Live-Verbindung)
+export function onPush(doc) { const e = entry(doc?.id); if (e) rebase(e, doc); }
 
-// ───────── Shop ─────────
-export function owns(p, cat, id) {
-  const it = itemOf(cat, id);
-  return !!it && (it.price === 0 || p.owned.includes(`${cat}:${id}`));
+function expired(e) { if (!e.expired) { e.expired = true; save(); emit('expired', e.doc); } }
+
+let flushing = null, flushT = null;
+function scheduleFlush(ms = 250) { clearTimeout(flushT); flushT = setTimeout(() => flush().catch(() => {}), ms); }
+export async function flush() {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    for (const e of load().list) {
+      while (e.queue.length && !e.expired) {
+        const ops = e.queue.slice(0, 40);
+        let r;
+        try { r = await api('api/me/ops', { token: e.token, ops }); }
+        catch (x) {
+          if (x.status === 401) { expired(e); break; }
+          scheduleFlush(x.status === 429 ? 8000 : 6000); return; // offline oder Server schläft – später nochmal
+        }
+        e.queue.splice(0, ops.length);
+        rebase(e, r.doc);
+        const bad = r.results.filter(Boolean);
+        if (bad.length) emit('rejected', bad[0]);
+        if (r.friends) emit('friends', { id: e.id, list: r.friends });
+      }
+    }
+  })();
+  try { await flushing; } finally { flushing = null; }
 }
-export function buy(p, cat, id) {
-  const it = itemOf(cat, id);
-  if (!it) return 'Gibt es nicht.';
-  if (owns(p, cat, id)) return null;
-  if (p.coins < it.price) return `Dir fehlen noch ${it.price - p.coins} Taler.`;
-  p.coins -= it.price; p.owned.push(`${cat}:${id}`); save();
+export async function refreshAll() {
+  await flush().catch(() => {});
+  for (const e of load().list) {
+    if (e.expired) continue;
+    try { const r = await api('api/me', { token: e.token }); rebase(e, r.doc); }
+    catch (x) { if (x.status === 401) expired(e); }
+  }
+}
+addEventListener('online', () => scheduleFlush(500));
+
+function op(id, o) {
+  const e = entry(id); if (!e) return 'Kein Konto.';
+  o.at = Date.now();
+  const err = P.applyOp(e.doc, o);
+  if (err) return err;
+  e.queue.push(o); save(); scheduleFlush();
   return null;
 }
-export function equip(p, cat, id) {
-  if (!owns(p, cat, id)) return 'Erst kaufen.';
-  if (cat === 'token') p.token = id; else p.equip[cat] = id;
-  save(); return null;
-}
-export const ownedTokens = (p) => TOKENS.filter((t) => !p || owns(p, 'token', t.id));
 
-// ───────── Belohnungen nach dem Spiel ─────────
-// Berechnet die Belohnung für Spieler `pid` in einem beendeten Spiel (rein, ohne Speichern)
-export function rewardFor(st, pid) {
-  const p = st.players[pid], s = p.st || {};
-  const order = ranking(st), place = order.indexOf(pid) + 1, n = st.players.length;
-  const humans = st.players.filter((q) => !q.bot).length;
-  const rounds = st.opts?.rounds ? Math.min(st.round, st.opts.rounds) : st.round;
-  const lines = [];
-  const add = (label, coins) => { if (coins > 0) lines.push({ label, coins }); };
-  add('Mitgespielt', Math.min(40, 10 + rounds * 3));
-  if (place === 1) add('🏆 Sieg', 120 + n * 15);
-  else if (place === 2) add('🥈 2. Platz', 50);
-  else if (place === 3 && n >= 4) add('🥉 3. Platz', 25);
-  add(`${s.bought || 0} Straßen gekauft`, (s.bought || 0) * 4);
-  add(`${(s.houses || 0) + (s.hotels || 0)} Gebäude gebaut`, (s.houses || 0) * 2 + (s.hotels || 0) * 8);
-  add('Miete kassiert', Math.floor((s.rentIn || 0) / 150));
-  if (humans >= 2) add('👥 Mit Freunden gespielt', 25);
-  const coins = lines.reduce((a, l) => a + l.coins, 0);
-  const xp = 40 + (place === 1 ? 80 : place === 2 ? 35 : 10) + Math.min(60, rounds * 2) + Math.floor((s.rentIn || 0) / 400);
-  return { pid, place, coins, xp, lines, rounds, worth: p.out ? 0 : netWorth(st, pid) };
-}
+// ───────── Aktionen (wirken sofort auf dem Gerät, der Server bestätigt) ─────────
+export const buy = (p, cat, id) => op(p.id, { t: 'buy', cat, id });
+export const equip = (p, cat, id) => op(p.id, { t: 'equip', cat, id });
+export const updateProfile = (id, patch) => op(id, { t: 'patch', ...patch });
+export const addFriend = (p, f) => op(p.id, { t: 'friendAdd', code: String(f.code || '').toUpperCase(), name: f.name || null, avatar: f.avatar || null });
+export const removeFriend = (p, code) => op(p.id, { t: 'friendDel', code });
+export const declineRequest = (p, code) => op(p.id, { t: 'reqDel', code });
+export const requests = (p) => (p?.inbox || []).filter((m) => m.t === 'friendreq' && !p.friends.some((f) => f.code === m.from?.code));
 
-// Belohnung einem Profil gutschreiben – jedes Spiel nur einmal (Spiel-ID). Liefert das Ergebnis (auch beim 2. Aufruf).
+// Belohnung nach dem Spiel gutschreiben – jedes Spiel nur einmal (Spiel-ID)
 export function settle(profileId, st, pid) {
-  const p = profileById(profileId); if (!p || !st.gid) return null;
-  const done = p.done.find((d) => d.gid === st.gid);
-  if (done) return { ...done.r, already: true, profile: p };
-  const r = rewardFor(st, pid);
-  const before = levelOf(p.xp);
-  p.coins += r.coins; p.xp += r.xp;
-  const after = levelOf(p.xp);
-  r.levelUp = after > before ? after : 0;
-  if (r.levelUp) { const bonus = 100 * (after - before); p.coins += bonus; r.lines.push({ label: `⭐ Level ${after} erreicht`, coins: bonus }); r.coins += bonus; }
-  const S = p.stats, s = st.players[pid].st || {};
-  S.games++; S.rounds += r.rounds; S.earned += r.coins;
-  if (r.place === 1) { S.wins++; S.streak++; S.bestStreak = Math.max(S.bestStreak, S.streak); } else S.streak = 0;
-  if (r.place <= 3) S.podium++;
-  if (st.players[pid].out) S.bankrupt++;
-  for (const k of ['bought', 'houses', 'hotels', 'rentIn', 'passGo', 'jail', 'cards', 'trades', 'auctions', 'doubles']) S[k] += s[k] || 0;
-  S.rentMax = Math.max(S.rentMax, s.rentMax || 0);
-  S.bestWorth = Math.max(S.bestWorth, r.worth);
-  p.history.unshift({ t: Date.now(), place: r.place, n: st.players.length, coins: r.coins, rounds: r.rounds, vs: st.players.filter((q) => q.id !== pid).map((q) => q.name).slice(0, 5) });
-  p.history = p.history.slice(0, 20);
-  p.done.unshift({ gid: st.gid, r }); p.done = p.done.slice(0, 15);
-  save();
-  return { ...r, profile: p };
+  const e = entry(profileId); if (!e || !st.gid) return null;
+  const done = e.doc.done.find((d) => d.gid === st.gid);
+  if (done) return { ...done.r, already: true, profile: e.doc };
+  const o = P.rewardFor(st, pid);
+  if (op(profileId, o)) return null;
+  const r = e.doc.done.find((d) => d.gid === st.gid)?.r;
+  return r ? { ...r, xp: o.xp, profile: e.doc } : null;
 }
 
-// ───────── Freunde (lokale Liste) ─────────
-export function addFriend(p, f) {
-  const code = String(f.code || '').toUpperCase();
-  if (!/^[A-Z2-9]{6}$/.test(code)) return 'Ein Freundescode hat 6 Zeichen.';
-  if (code === p.code) return 'Das ist dein eigener Code 😉';
-  const ex = p.friends.find((x) => x.code === code);
-  if (ex) { Object.assign(ex, { name: f.name || ex.name, avatar: f.avatar || ex.avatar }); save(); return null; }
-  p.friends.push({ code, name: f.name || null, avatar: f.avatar || null, added: Date.now() });
-  save(); return null;
+// ───────── Alte Geräte-Profile (vor den Konten) ─────────
+export function legacyProfiles() {
+  const old = ls.get('mogul.profiles');
+  return (old?.list || []).filter((p) => p && p.name && !p.migrated);
 }
-export function removeFriend(p, code) { p.friends = p.friends.filter((f) => f.code !== code); save(); }
-export function renameFriendsFromStatus(p, list) {
-  let ch = false;
-  for (const s of list) {
-    const f = p.friends.find((x) => x.code === s.code);
-    if (f && s.name && (f.name !== s.name || f.avatar !== s.avatar)) { f.name = s.name; f.avatar = s.avatar; ch = true; }
-  }
-  if (ch) save();
+function legacyData(id) {
+  const p = legacyProfiles().find((x) => x.id === id); if (!p) return null;
+  const { coins, xp, stats, owned, equip: eq, friends, history, done, code, token } = p;
+  return { coins, xp, stats, owned, equip: eq, friends, history, done: (done || []).map((d) => ({ gid: d.gid, r: { place: d.r?.place, coins: d.r?.coins, xp: d.r?.xp, rounds: d.r?.rounds } })), code, token };
+}
+function markMigrated(id) {
+  const old = ls.get('mogul.profiles'); if (!old) return;
+  for (const p of old.list) if (p.id === id) p.migrated = true;
+  ls.set('mogul.profiles', old);
 }

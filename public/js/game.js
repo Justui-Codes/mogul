@@ -302,7 +302,7 @@ function renderBar() {
         bar.append(msg('🔒 Du sitzt im Gefängnis', `Versuch ${me.jail} von 3 – würfle einen Pasch oder zahle die Kaution.`),
           h('button', { class: 'btn xl pulse', onclick: () => act({ type: 'roll' }) }, h('span', { class: 'ic' }, '🎲'), 'Pasch versuchen'),
           h('div', { class: 'row' },
-            h('button', { class: 'btn sm good' + (me.cash < 50 ? ' dim' : ''), onclick: () => act({ type: 'jailPay' }) }, '💶 50 € zahlen'),
+            h('button', { class: 'btn sm good' + (me.cash < 50 ? ' dim' : ''), onclick: () => act({ type: 'jailPay' }) }, '💶 50 M$ zahlen'),
             me.jc.length ? h('button', { class: 'btn sm blue', onclick: () => act({ type: 'jailCard' }) }, '🃏 Freikarte') : null),
           manageBtns(v));
       } else {
@@ -423,13 +423,13 @@ function renderOverlay() {
     const side = h('div', { class: 'side' },
       h('h3', {}, '🔨 Versteigerung'),
       num,
-      h('div', { class: 'bidder' }, bidder ? `Höchstgebot: ${bidder.name}` : 'Noch kein Gebot (ab 1 €)'),
+      h('div', { class: 'bidder' }, bidder ? `Höchstgebot: ${bidder.name}` : 'Noch kein Gebot (ab 10 M$)'),
       h('div', { class: 'chips' }, chips));
     if (v !== null && turn === v) {
-      const me = st.players[v], min = a.bid === 0 ? 1 : a.bid + 1;
+      const me = st.players[v], min = a.bid + 10;
       const mk = (inc) => { const amt = a.bid + inc; const ok = amt <= me.cash && amt >= min; return h('button', { class: 'btn sm' + (ok ? '' : ' dim'), onclick: () => ok ? act({ type: 'bid', amount: amt }) : (toast(amt > me.cash ? 'Zu wenig Geld.' : 'Gebot zu niedrig.', 'err'), sfx.error()) }, `+${inc}`); };
       side.append(h('div', { class: 'bidder', style: 'color:var(--gold);font-weight:900' }, `${me.name}, du bist dran! (Bargeld ${fmt(me.cash)})`),
-        h('div', { class: 'bids' }, [mk(1), mk(10), mk(50), mk(100)],
+        h('div', { class: 'bids' }, [mk(10), mk(50), mk(100), mk(200)],
           h('button', { class: 'btn sm bad', onclick: () => act({ type: 'fold' }) }, 'Passen')));
     } else side.append(h('div', { class: 'bidder' }, [h('span', { class: 'spinner' }), `${st.players[turn].name} überlegt…`]));
     auc.append(h('div', { class: 'deedwrap', style: 'width:calc(var(--bs)*.22);font-size:calc(var(--bs)*.016)' }, deedEl(a.tile, st)), side);
@@ -690,9 +690,9 @@ function openDeed(id) {
       if (pr && pr.o !== null && pr.m === false) card.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, `Aktuelle Miete: ${fmt(rentFor(st, id, 7))}${t.type === 'util' ? ' (bei 7 gewürfelt)' : ''}`));
     } else {
       const info = {
-        go: 'Jedes Mal, wenn du über Los kommst oder darauf landest, bekommst du 200 €.',
-        jail: 'Hier bist du nur zu Besuch – oder du sitzt ein. Raus kommst du mit einem Pasch, 50 € Kaution oder einer Freikarte.',
-        parking: st.opts.jackpot ? `Hausregel Jackpot: Alle Steuern und Gebühren landen hier – ${fmt(st.pot)} liegen aktuell im Topf!` : 'Ausruhen. Hier passiert nichts.',
+        go: 'Jedes Mal, wenn du über Los kommst oder darauf landest, bekommst du 200 M$.',
+        jail: 'Hier bist du nur zu Besuch – oder du sitzt ein. Raus kommst du mit einem Pasch, 50 M$ Kaution oder einer Freikarte.',
+        parking: st.opts.jackpot ? `Wer hier landet, bekommt den Topf: Einkommensteuer, Zusatzsteuer, Kautionen und Strafen der anderen. Gerade liegen ${fmt(st.pot)} drin!` : 'Ausruhen. Hier passiert nichts.',
         gotojail: 'Direkt ins Gefängnis – ohne über Los zu gehen.',
         chest: 'Ziehe eine Gemeinschaftskarte.', chance: 'Ziehe eine Ereigniskarte.', tax: `Zahle ${fmt(t.amount)}.`,
       }[t.type];
@@ -746,11 +746,11 @@ function openRules() {
   openModal('rules', (card) => card.append(h('h3', {}, 'Spielregeln'), h('div', { class: 'rules', html: `
     <h4>Ziel</h4><p>Kaufe Straßen, kassiere Miete und treibe die anderen in die Pleite. Wer als Letzter übrig bleibt, gewinnt.</p>
     <h4>Ein Zug</h4><ul><li>Würfeln und ziehen. Bei einem <b>Pasch</b> darfst du nochmal – beim dritten Pasch in Folge geht's ins Gefängnis.</li>
-    <li>Über <b>Los</b> gibt es 200 €.</li><li>Unbesetzte Straße: <b>kaufen</b> oder <b>versteigern</b> (alle bieten).</li><li>Fremde Straße: <b>Miete</b> zahlen.</li></ul>
+    <li>Über <b>Los</b> gibt es 200 M$.</li><li>Unbesetzte Straße: <b>kaufen</b> oder <b>versteigern</b> (alle bieten).</li><li>Fremde Straße: <b>Miete</b> zahlen.</li></ul>
     <h4>Bauen</h4><ul><li>Gehört dir eine ganze Farbgruppe, verdoppelt sich die Miete – und du darfst <b>Häuser</b> bauen (gleichmäßig!). Vier Häuser werden zum <b>Hotel</b>.</li>
     <li>Die Bank hat nur 32 Häuser und 12 Hotels.</li></ul>
     <h4>Geld knapp?</h4><ul><li><b>Hypothek:</b> Verpfände Straßen für die Hälfte des Preises (keine Miete mehr dafür). Auslösen kostet 10 % extra.</li><li>Gebäude kannst du für den halben Preis zurückverkaufen.</li><li>Kannst du nicht zahlen, bist du <b>pleite</b>.</li></ul>
-    <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 € Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
+    <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 M$ Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
     <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>` })), { mw: 560 });
 }
 
@@ -773,13 +773,14 @@ function openManage(v) {
   openModal('manage', (card) => {
     const st = G.cur;
     if (!st) return;
-    const me = st.players[v], sup = houseSupply(st);
+    const me = st.players[v], sup = houseSupply(st), free = st.opts?.freeBuild !== false;
     const debt = st.phase === 'debt' && st.debt.pid === v;
     card.append(h('div', { class: 'mg-head' },
-      h('div', { class: 'mg-title' }, h('h3', {}, '🏗️ Bauen & Verwalten'), h('p', { class: 'sub' }, 'Gehört dir eine ganze Farbgruppe, kannst du gleichmäßig Häuser bauen.')),
+      h('div', { class: 'mg-title' }, h('h3', {}, '🏗️ Bauen & Verwalten'), h('p', { class: 'sub' }, free ? 'Freies Bauen: auf jeder eigenen Straße, jederzeit und so viel du willst (bis zum Hotel).' : 'Gehört dir eine ganze Farbgruppe, kannst du gleichmäßig Häuser bauen.')),
       h('div', { class: 'mg-stats' },
         h('div', { class: 'mg-box cash' }, h('small', {}, 'Bargeld'), h('b', {}, fmt(me.cash))),
-        h('div', { class: 'mg-box' }, h('small', {}, 'Bank hat noch'), h('span', { class: 'sup' }, miniHouse('on'), h('b', {}, sup.houses), miniHotel('on'), h('b', {}, sup.hotels))))));
+        free ? h('div', { class: 'mg-box' }, h('small', {}, 'Häuser'), h('span', { class: 'sup' }, miniHouse('on'), h('b', {}, '∞'), miniHotel('on'), h('b', {}, '∞')))
+          : h('div', { class: 'mg-box' }, h('small', {}, 'Bank hat noch'), h('span', { class: 'sup' }, miniHouse('on'), h('b', {}, sup.houses), miniHotel('on'), h('b', {}, sup.hotels))))));
     if (debt) card.append(h('div', { class: 'mg-alert' }, h('b', {}, `💸 Du schuldest ${fmt(st.debt.amount)}`), ` – es fehlen noch ${fmt(Math.max(0, st.debt.amount - me.cash))}. Verkaufe Häuser oder nimm Hypotheken auf.`));
     const groups = GROUP_ORDER.filter((g) => GROUP_TILES[g].some((id) => st.props[id].o === v));
     if (!groups.length) { card.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '🏚️'), 'Dir gehört noch keine Straße.', h('br'), h('small', {}, 'Kaufe Straßen, wenn du darauf landest – oder ersteigere sie.'))); return; }
@@ -788,13 +789,20 @@ function openManage(v) {
     groups.sort((a, b) => (mono(b) - mono(a)) || GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b));
     const why = (reason) => reason ? () => { toast(reason, 'err'); sfx.error(); } : null;
     for (const g of groups) {
-      const G2 = GROUPS[g], ids = GROUP_TILES[g], mine = ids.filter((id) => st.props[id].o === v), isMono = mono(g);
+      const G2 = GROUPS[g], ids = GROUP_TILES[g], mine = ids.filter((id) => st.props[id].o === v), isMono = mono(g), canB = isMono || (free && g !== 'rail' && g !== 'util');
       const box = h('div', { class: 'mg-grp' + (isMono ? ' mono' : ''), style: `--g:${G2.color}` });
       const missing = ids.filter((id) => st.props[id].o !== v);
       const headInfo = g === 'rail' ? `${mine.length} von 4 Bahnhöfen` : g === 'util' ? `${mine.length} von 2 Werken` : isMono ? '⭐ Ganze Farbgruppe – doppelte Miete' : `${mine.length} von ${ids.length} – es fehlt: ${missing.map((id) => TILES[id].name).join(', ')}`;
       const head = h('div', { class: 'mg-gh' }, h('b', {}, gName(g)), h('span', {}, headInfo), TILES[ids[0]].house ? h('em', {}, `Haus ${fmt(TILES[ids[0]].house)}`) : null);
       box.append(head);
-      if (isMono) {
+      if (canB && free) {
+        const up = mine.filter((id) => st.props[id].h < 5 && !st.props[id].m), down = mine.filter((id) => st.props[id].h > 0);
+        const costUp = up.length * TILES[ids[0]].house;
+        const upWhy = debt ? 'Erst die Schulden begleichen.' : !up.length ? (mine.some((id) => st.props[id].m) ? 'Erst die Hypothek auslösen.' : 'Alles ist mit Hotels bebaut.') : me.cash < costUp ? `Dafür brauchst du ${fmt(costUp)}.` : null;
+        if (mine.length > 1) box.append(h('div', { class: 'mg-quick' },
+          h('button', { class: 'btn sm good' + (upWhy ? ' dim' : ''), onclick: () => { if (upWhy) return why(upWhy)(); actMany(up.map((id) => ({ type: 'build', tile: id })), v); } }, miniHouse('on'), `Überall +1 · ${fmt(costUp)}`),
+          h('button', { class: 'btn sm ghost' + (!down.length ? ' dim' : ''), onclick: () => { if (!down.length) return why('Hier steht noch nichts.')(); actMany(down.map((id) => ({ type: 'sell', tile: id })), v); } }, `Überall −1 · +${fmt(down.length * TILES[ids[0]].house / 2)}`)));
+      } else if (isMono) {
         const lv = mine.map((id) => st.props[id].h), anyM = mine.some((id) => st.props[id].m);
         const up = [...mine].sort((a, b) => st.props[a].h - st.props[b].h).filter((id) => st.props[id].h < 5);
         const down = [...mine].sort((a, b) => st.props[b].h - st.props[a].h).filter((id) => st.props[id].h > 0);
@@ -814,10 +822,10 @@ function openManage(v) {
         const rentNow = pr.m ? 0 : rentFor(st, id, 7);
         const info = h('div', { class: 'mg-pi' }, h('b', {}, t.name),
           h('small', {}, pr.m ? `verpfändet · keine Miete` : `Miete ${fmt(rentNow)}${t.type === 'util' ? ' (bei 7)' : ''}`,
-            isMono && pr.h < 5 && !pr.m ? h('span', { class: 'next' }, ` → ${fmt(t.rent[pr.h + 1])}`) : null));
+            canB && pr.h < 5 && !pr.m ? h('span', { class: 'next' }, ` → ${fmt(t.rent[pr.h + 1])}`) : null));
         const row = h('div', { class: 'mg-row' + (pr.m ? ' m' : '') }, h('i', { class: 'sw' }), info);
         if (t.type === 'prop') row.append(buildSlots(pr.h));
-        if (isMono) {
+        if (canB) {
           const sellWhy = canSell(st, v, id), buildWhy = debt ? 'Erst die Schulden begleichen.' : canBuild(st, v, id);
           row.append(h('div', { class: 'stepper2' },
             h('button', { class: 'minus' + (sellWhy ? ' dim' : ''), onclick: () => sellWhy ? why(sellWhy)() : actMany([{ type: 'sell', tile: id }], v) }, '−', h('small', {}, `+${t.house / 2}`)),

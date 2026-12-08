@@ -25,6 +25,10 @@ function bestBuild(st, p, reserve) {
     const cands = GROUP_TILES[g].filter((id) => canBuild(st, p.id, id) === null && p.cash - TILES[id].house >= reserve);
     if (cands.length) return cands.sort((a, b) => st.props[a].h - st.props[b].h)[0];
   }
+  if (st.opts?.freeBuild !== false) { // freies Bauen: auch einzelne Straßen, aber vorsichtiger
+    const c = ownedBy(st, p.id).filter((id) => TILES[id].type === 'prop' && canBuild(st, p.id, id) === null && p.cash - TILES[id].house >= reserve * 2 + 150);
+    if (c.length) return c.sort((a, b) => TILES[b].rent[st.props[b].h + 1] - TILES[a].rent[st.props[a].h + 1])[0];
+  }
   return null;
 }
 
@@ -76,13 +80,16 @@ function proposeTrade(st, p) {
     for (const id of spare) { if (rest <= 0) break; props.push(id); rest -= st.props[id].m ? TILES[id].price / 2 : TILES[id].price; }
   }
   if (rest > 0) return null;
+  // Der Partner muss die 10 % Zinsen für verpfändete Straßen bezahlen können
+  const fee = props.reduce((s, id) => s + (st.props[id].m ? Math.ceil(TILES[id].price / 2 * 0.1) : 0), 0);
+  if (st.players[best.q].cash + cash < fee) return null;
   return { type: 'tradePropose', to: best.q, give: { cash, props, jc: 0 }, get: { cash: 0, props: [best.id], jc: 0 } };
 }
 
 function auctionAction(st, p) {
   const a = st.auction, t = TILES[a.tile];
   const maxBid = Math.min(p.cash - 20, Math.floor(worth(st, p.id, a.tile) * 0.95));
-  const min = a.bid === 0 ? 1 : a.bid + 1;
+  const min = a.bid + 10;
   if (min > maxBid) return { type: 'fold' };
   const step = Math.max(10, Math.round(t.price / 100) * 10);
   const amount = Math.min(maxBid, Math.max(min, a.bid + step));

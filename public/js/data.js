@@ -81,41 +81,41 @@ export const MAX_HOTELS = 12;
 
 // a = Aktion: cash | goto | nearestRail | nearestUtil | back | jail | jailcard | collect | payEach | repairs
 export const CHEST = [
-  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie 200 € ein.', a: 'goto', tile: 0 },
-  { text: 'Bankirrtum zu Ihren Gunsten. Ziehen Sie 200 € ein.', a: 'cash', n: 200 },
-  { text: 'Arztkosten. Zahlen Sie 50 €.', a: 'cash', n: -50 },
-  { text: 'Aus Lagerverkäufen erhalten Sie 50 €.', a: 'cash', n: 50 },
+  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie 200 M$ ein.', a: 'goto', tile: 0 },
+  { text: 'Bankirrtum zu Ihren Gunsten. Ziehen Sie 200 M$ ein.', a: 'cash', n: 200 },
+  { text: 'Arztkosten. Zahlen Sie 50 M$.', a: 'cash', n: -50 },
+  { text: 'Aus Lagerverkäufen erhalten Sie 50 M$.', a: 'cash', n: 50 },
   { text: 'Sie kommen aus dem Gefängnis frei. Diese Karte müssen Sie behalten, bis Sie sie benötigen oder verkaufen.', a: 'jailcard' },
-  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie nicht 200 € ein.', a: 'jail' },
-  { text: 'Urlaubsgeld! Sie erhalten 100 €.', a: 'cash', n: 100 },
-  { text: 'Einkommensteuerrückerstattung. Ziehen Sie 20 € ein.', a: 'cash', n: 20 },
-  { text: 'Es ist Ihr Geburtstag. Ziehen Sie von jedem Spieler 10 € ein.', a: 'collect', n: 10 },
-  { text: 'Ihre Lebensversicherung wird fällig. Sie erhalten 100 €.', a: 'cash', n: 100 },
-  { text: 'Zahlen Sie an das Krankenhaus 100 €.', a: 'cash', n: -100 },
-  { text: 'Zahlen Sie Schulgeld: 50 €.', a: 'cash', n: -50 },
-  { text: 'Sie erhalten auf Vorzugsaktien 7 % Dividende: 25 €.', a: 'cash', n: 25 },
-  { text: 'Sie werden zu Straßenausbesserungsarbeiten herangezogen. Zahlen Sie für Ihre Häuser und Hotels: 40 € je Haus, 115 € je Hotel an die Bank.', a: 'repairs', house: 40, hotel: 115 },
-  { text: 'Sie haben in einem Kreuzworträtsel-Wettbewerb gewonnen. Ziehen Sie 10 € ein.', a: 'cash', n: 10 },
-  { text: 'Sie erben 100 €.', a: 'cash', n: 100 },
+  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie nicht 200 M$ ein.', a: 'jail' },
+  { text: 'Urlaubsgeld! Sie erhalten 100 M$.', a: 'cash', n: 100 },
+  { text: 'Einkommensteuerrückerstattung. Ziehen Sie 20 M$ ein.', a: 'cash', n: 20 },
+  { text: 'Es ist Ihr Geburtstag. Ziehen Sie von jedem Spieler 10 M$ ein.', a: 'collect', n: 10 },
+  { text: 'Ihre Lebensversicherung wird fällig. Sie erhalten 100 M$.', a: 'cash', n: 100 },
+  { text: 'Zahlen Sie an das Krankenhaus 100 M$.', a: 'cash', n: -100 },
+  { text: 'Zahlen Sie Schulgeld: 50 M$.', a: 'cash', n: -50 },
+  { text: 'Sie erhalten auf Vorzugsaktien 7 % Dividende: 25 M$.', a: 'cash', n: 25 },
+  { text: 'Sie werden zu Straßenausbesserungsarbeiten herangezogen. Zahlen Sie für Ihre Häuser und Hotels: 40 M$ je Haus, 115 M$ je Hotel an die Bank.', a: 'repairs', house: 40, hotel: 115 },
+  { text: 'Sie haben in einem Kreuzworträtsel-Wettbewerb gewonnen. Ziehen Sie 10 M$ ein.', a: 'cash', n: 10 },
+  { text: 'Sie erben 100 M$.', a: 'cash', n: 100 },
 ];
 
 export const CHANCE = [
-  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie 200 € ein.', a: 'goto', tile: 0 },
+  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie 200 M$ ein.', a: 'goto', tile: 0 },
   { text: 'Rücken Sie vor bis zur Schlossallee.', a: 'goto', tile: 39 },
-  { text: 'Rücken Sie vor bis zum Opernplatz. Wenn Sie über Los kommen, ziehen Sie 200 € ein.', a: 'goto', tile: 24 },
-  { text: 'Rücken Sie vor bis zur Seestraße. Wenn Sie über Los kommen, ziehen Sie 200 € ein.', a: 'goto', tile: 11 },
+  { text: 'Rücken Sie vor bis zum Opernplatz. Wenn Sie über Los kommen, ziehen Sie 200 M$ ein.', a: 'goto', tile: 24 },
+  { text: 'Rücken Sie vor bis zur Seestraße. Wenn Sie über Los kommen, ziehen Sie 200 M$ ein.', a: 'goto', tile: 11 },
   { text: 'Rücken Sie vor bis zum nächsten Versorgungswerk. Ist es noch frei, können Sie es kaufen. Gehört es einem Mitspieler, würfeln Sie und zahlen Sie das Zehnfache der Augenzahl.', a: 'nearestUtil' },
   { text: 'Rücken Sie vor bis zum nächsten Bahnhof. Gehört er einem Mitspieler, zahlen Sie ihm das Doppelte der Miete. Ist er noch frei, können Sie ihn kaufen.', a: 'nearestRail' },
   { text: 'Rücken Sie vor bis zum nächsten Bahnhof. Gehört er einem Mitspieler, zahlen Sie ihm das Doppelte der Miete. Ist er noch frei, können Sie ihn kaufen.', a: 'nearestRail' },
-  { text: 'Die Bank zahlt Ihnen eine Dividende von 50 €.', a: 'cash', n: 50 },
+  { text: 'Die Bank zahlt Ihnen eine Dividende von 50 M$.', a: 'cash', n: 50 },
   { text: 'Sie kommen aus dem Gefängnis frei. Diese Karte müssen Sie behalten, bis Sie sie benötigen oder verkaufen.', a: 'jailcard' },
   { text: 'Gehen Sie 3 Felder zurück.', a: 'back', n: 3 },
-  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie nicht 200 € ein.', a: 'jail' },
-  { text: 'Lassen Sie alle Ihre Häuser renovieren! Zahlen Sie an die Bank: 25 € je Haus, 100 € je Hotel.', a: 'repairs', house: 25, hotel: 100 },
-  { text: 'Strafe für zu schnelles Fahren: 15 €.', a: 'cash', n: -15 },
-  { text: 'Machen Sie einen Ausflug zum Südbahnhof. Wenn Sie über Los kommen, ziehen Sie 200 € ein.', a: 'goto', tile: 5 },
-  { text: 'Sie sind zum Vorstand gewählt worden. Zahlen Sie jedem Spieler 50 €.', a: 'payEach', n: 50 },
-  { text: 'Ihr Bausparvertrag wird fällig. Sie erhalten 150 €.', a: 'cash', n: 150 },
+  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie nicht 200 M$ ein.', a: 'jail' },
+  { text: 'Lassen Sie alle Ihre Häuser renovieren! Zahlen Sie an die Bank: 25 M$ je Haus, 100 M$ je Hotel.', a: 'repairs', house: 25, hotel: 100 },
+  { text: 'Strafe für zu schnelles Fahren: 15 M$.', a: 'cash', n: -15 },
+  { text: 'Machen Sie einen Ausflug zum Südbahnhof. Wenn Sie über Los kommen, ziehen Sie 200 M$ ein.', a: 'goto', tile: 5 },
+  { text: 'Sie sind zum Vorstand gewählt worden. Zahlen Sie jedem Spieler 50 M$.', a: 'payEach', n: 50 },
+  { text: 'Ihr Bausparvertrag wird fällig. Sie erhalten 150 M$.', a: 'cash', n: 150 },
 ];
 
 export const CARDS = { chest: CHEST, chance: CHANCE };
@@ -187,6 +187,8 @@ export const AVATARS = ['😀', '😎', '🤠', '🥳', '🤓', '😺', '🦊', 
 
 export const BOT_NAMES = ['Robo-Rudi', 'Computer-Carla', 'Bot-Bruno', 'Pixel-Paula', 'Zahlen-Zoe', 'Mogul-Max'];
 
-export const DEFAULT_OPTS = { cash: 1500, jackpot: false, rounds: 0 };
+export const DEFAULT_OPTS = { cash: 1500, jackpot: true, rounds: 0, freeBuild: true };
+export const BID_STEP = 10; // Versteigerung: mindestens 10 M$ und immer um mindestens 10 M$ erhöhen
 
-export const fmt = (n) => Math.round(n).toLocaleString('de-DE') + ' €';
+// Spielgeld: Mogul-Dollar
+export const fmt = (n) => Math.round(n).toLocaleString('de-DE') + ' M$';

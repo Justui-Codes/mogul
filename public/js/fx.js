@@ -31,7 +31,7 @@ function loop(t) {
         const sx = Math.abs(Math.cos(p.rot * 2.2));
         g.scale(Math.max(0.15, sx), 1);
         g.beginPath(); g.arc(0, 0, p.size, 0, 7); g.fillStyle = '#ffcc33'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#b27300'; g.stroke();
-        g.fillStyle = '#b27300'; g.font = `900 ${p.size * 1.2}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('€', 0, 1);
+        g.fillStyle = '#b27300'; g.font = `900 ${p.size * 1.2}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('M', 0, 1);
         break;
       }
       case 'note': {

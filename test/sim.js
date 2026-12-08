@@ -17,16 +17,18 @@ function check(st, ctx) {
     if (p.out && (p.cash !== 0 || OWNABLE.some((id) => st.props[id].o === p.id))) fail('Pleitespieler besitzt noch etwas');
     if (p.jail > 0 && p.pos !== 10) fail('Im Gefängnis, aber nicht auf Feld 10');
   }
+  const free = st.opts.freeBuild !== false;
   const sup = houseSupply(st);
-  if (sup.houses < 0 || sup.hotels < 0) fail('Mehr Gebäude als Vorrat');
+  if (!free && (sup.houses < 0 || sup.hotels < 0)) fail('Mehr Gebäude als Vorrat');
   for (const id of OWNABLE) {
     const pr = st.props[id];
     if (pr.o !== null && st.players[pr.o].out) fail('Besitzer ist pleite');
     if (pr.m && pr.h > 0) fail('Verpfändet mit Gebäuden');
-    if (pr.h > 0 && (pr.o === null || !ownsAll(st, pr.o, TILES[id].group))) fail('Gebäude ohne Farbgruppe');
+    if (pr.h > 0 && pr.o === null) fail('Gebäude ohne Besitzer');
+    if (!free && pr.h > 0 && (pr.o === null || !ownsAll(st, pr.o, TILES[id].group))) fail('Gebäude ohne Farbgruppe');
   }
   for (const [g, ids] of Object.entries(GROUP_TILES)) {
-    if (g === 'rail' || g === 'util') continue;
+    if (free || g === 'rail' || g === 'util') continue;
     const hs = ids.map((i) => st.props[i].h);
     if (Math.max(...hs) - Math.min(...hs) > 1) fail(`Ungleichmäßig gebaut in ${g}: ${hs}`);
   }
@@ -38,7 +40,7 @@ function check(st, ctx) {
 for (let g = 0; g < N; g++) {
   const n = 2 + (g % 5);
   const defs = Array.from({ length: n }, (_, i) => ({ name: 'Bot' + (i + 1), token: TOKENS[i].id, color: TOKENS[i].color, bot: true }));
-  const opts = { cash: [1000, 1500, 2500][g % 3], jackpot: g % 2 === 0, rounds: g % 7 === 0 ? 30 : 0 };
+  const opts = { cash: [1000, 1500, 2500][g % 3], jackpot: g % 2 === 0, rounds: g % 7 === 0 ? 30 : 0, freeBuild: g % 3 !== 1 };
   let st = createGame(defs, opts, 1000 + g * 7919);
   let steps = 0;
   let ended = false;

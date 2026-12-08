@@ -53,42 +53,64 @@ Online-Details:
 * Wer offline geht, blockiert niemanden dauerhaft: der Gastgeber kann den Platz durch einen Computergegner ersetzen.
 * Räume werden in `data/rooms.json` gespeichert und überleben einen Server-Neustart.
 
-## Profile, Taler & Shop
+## Konten, Taler & Shop
 
-* Beim ersten Start legst du ein **Profil** an (Name, Bild, Lieblingsfigur). Auf einem Gerät können **mehrere Profile**
-  angelegt werden – beim Spiel am gleichen iPad wählt jeder Platz sein eigenes Profil (Tipp auf das Bild).
-* Jedes Profil hat eine **Statistik** (Spiele, Siege, Siegquote, gekaufte Straßen, gebaute Häuser/Hotels, kassierte Miete,
+* Beim ersten Start meldest du dich mit **E-Mail und Passwort** an oder legst ein Konto an (Name, Bild, Lieblingsfigur).
+  Konten liegen **auf dem Server** – du kannst dich auf jedem Gerät anmelden. Ein altes Geräte-Profil (vor den Konten)
+  kann beim Registrieren übernommen werden.
+* Auf einem iPad können **mehrere Konten** angemeldet sein – beim Spiel am gleichen iPad wählt jeder Platz sein Konto
+  (Tipp auf das Bild). Ohne Konto geht ein Spiel am gleichen iPad auch („ohne Konto spielen“), dann ohne Taler.
+* Jedes Konto hat eine **Statistik** (Spiele, Siege, Siegquote, gekaufte Straßen, gebaute Häuser/Hotels, kassierte Miete,
   höchste Miete, größtes Vermögen, Pasch, Gefängnis, …), ein **Level** mit Titel und einen Verlauf der letzten Spiele.
 * Nach jeder Partie gibt es **Taler** und **XP** – fürs Mitspielen, die Platzierung, gekaufte Straßen, Gebäude und Miete.
   Level-Aufstiege bringen Bonus-Taler.
 * Im **Shop** gibt es neue **Spielfiguren**, **Oberflächen** für die Figur (Gold, Bronze, Saphir, Regenbogen …),
   **Spielbretter**, **Tische** und **Würfel**. Figur und Oberfläche sehen auch die Mitspieler, Brett/Tisch/Würfel nur du.
-* Profile liegen **auf dem Gerät** (im Browser-Speicher). Wer die Website-Daten löscht, löscht auch die Profile.
+* Änderungen wirken sofort auf dem Gerät (auch offline) und werden an den Server geschickt, sobald er erreichbar ist.
+  Der Server prüft alles noch einmal (z. B. Belohnungen nur einmal pro Spiel, Obergrenzen).
+* **Passwort vergessen?** Der Admin setzt im Admin-Menü ein neues. Es werden keine E-Mails verschickt.
+
+## Admin
+
+* Das **erste Konto**, das auf einem Server angelegt wird, ist **Admin**. Zusätzlich sind alle Adressen in der
+  Umgebungsvariable `ADMIN_EMAILS` (kommagetrennt) Admins. Admins können weitere Konten zu Admins machen.
+* Im **Admin-Menü** (🛠 oben auf dem Startbildschirm): alle Konten mit E-Mail, Level, Talern, Spielen und „zuletzt aktiv“,
+  Suche und Sortierung. Pro Konto: **Taler geben/abziehen/setzen**, Level ändern, **alles freischalten**, Fortschritt
+  zurücksetzen, umbenennen, **Notiz** (z. B. wer das ist), neues Passwort setzen, überall abmelden, löschen.
+  Dazu „Allen Taler geben“ und eine **Sicherung** aller Konten als JSON (ohne Passwörter).
+* Geschenkte Taler erscheinen beim Spieler sofort (mit Konfetti), wenn er gerade online ist.
 
 ## Freunde & Einladungen (Online)
 
-* Jedes Profil hat einen **6-stelligen Freundescode**. Unter „Freunde“ gibst du den Code eines Freundes ein –
+* Jedes Konto hat einen **6-stelligen Freundescode**. Unter „Freunde“ gibst du den Code eines Freundes ein –
   er bekommt eine Freundschaftsanfrage.
 * In der Freundesliste siehst du, wer **online** ist, im **Warteraum** wartet oder gerade **spielt**.
   Ist ein Freund in einem offenen Warteraum, kannst du direkt **beitreten**.
 * Im Warteraum erscheinen deine Online-Freunde – ein Tipp schickt eine **Einladung**, die beim Freund als Fenster aufgeht.
 * Mitspieler im Warteraum oder im Spiel kannst du mit „➕ Freund“ direkt hinzufügen.
+* Freundschaftsanfragen bleiben auf dem Server gespeichert, bis sie beantwortet sind.
+* **Chat**: In Online-Räumen gibt es unten rechts einen 💬-Knopf – im Warteraum und während des Spiels,
+  mit Schnellantworten (👍, 😂, GG! …). Neue Nachrichten erscheinen kurz als Hinweis und mit Zähler am Knopf.
 
 ## Optionen (Warteraum / Einrichtung)
 
-* **Startkapital**: 1.000 / 1.500 / 2.500 €
+* Gespielt wird mit **Mogul-Dollar (M$)**.
+* **Startkapital**: 1.000 / 1.500 / 2.500 M$
 * **Spieldauer**: bis zur Pleite oder nach 20 / 40 Runden (dann gewinnt das größte Vermögen)
-* **Frei Parken**: klassisch oder **Jackpot** (Steuern & Strafen landen in der Mitte)
+* **Frei Parken**: **Topf** (Standard) – Einkommensteuer, Zusatzsteuer, Kautionen und Strafen landen in der Mitte,
+  wer auf Frei Parken kommt, bekommt alles. Oder „Nichts“ (Originalregel).
+* **Häuser bauen**: **Frei** (Standard) – auf jeder eigenen Straße, jederzeit, ohne Häuser-Limit der Bank und ohne
+  gleichmäßiges Bauen (bis zum Hotel). Oder **Klassisch** (ganze Farbgruppe, gleichmäßig, 32 Häuser / 12 Hotels).
 * Name und Spielfigur sind jederzeit änderbar (im Warteraum).
 
 ## Regeln im Überblick (wie im Original)
 
-* 40 Felder mit den klassischen deutschen Straßen, Preisen und Mieten, 1.500 € Startkapital.
+* 40 Felder mit den klassischen deutschen Straßen, Preisen und Mieten, 1.500 M$ Startkapital.
 * **Wer beginnt?** Jeder würfelt, die höchste Augenzahl beginnt (bei Gleichstand wird neu gewürfelt).
-* 2 Würfel, **Pasch = nochmal würfeln**, dreimal Pasch → Gefängnis. Über Los: 200 €.
-* Gefängnis: 50 € zahlen, Freikarte nutzen oder Pasch würfeln (nach 3 Versuchen werden 50 € fällig).
-* Freie Straßen kaufen – wer ablehnt, löst eine **Versteigerung** aus (alle bieten mit, Gebote ab 1 €).
-* Komplette Farbgruppe → **doppelte Miete** auf unbebauten Straßen; gleichmäßig bauen (32 Häuser, 12 Hotels).
+* 2 Würfel, **Pasch = nochmal würfeln**, dreimal Pasch → Gefängnis. Über Los: 200 M$.
+* Gefängnis: 50 M$ zahlen, Freikarte nutzen oder Pasch würfeln (nach 3 Versuchen werden 50 M$ fällig).
+* Freie Straßen kaufen – wer ablehnt, löst eine **Versteigerung** aus (alle bieten mit, Gebote ab 10 M$ und immer mindestens 10 M$ mehr).
+* Komplette Farbgruppe → **doppelte Miete** auf unbebauten Straßen. Bauen: siehe Option „Häuser bauen“.
 * **Hypotheken**: halber Kaufpreis, Rückzahlung +10 %. Wer verpfändete Straßen durch Handel oder Pleite übernimmt,
   zahlt sofort **10 % Zinsen** an die Bank.
 * **Handeln** mit Geld, Straßen und Freikarten (bebaute Farbgruppen erst nach Verkauf der Häuser).
@@ -119,8 +141,11 @@ docker run -d -p 3000:3000 -v mogul-data:/app/data --name mogul mogul
 
 ### Auf Render / Railway / Fly.io / eigenem Server
 
-* **Build-Befehl:** keiner nötig
+* **Build-Befehl:** `npm install` (lädt den Postgres-Treiber)
 * **Start-Befehl:** `node server.js`
+* **Konten dauerhaft speichern:** eine Postgres-Datenbank anlegen und ihre Adresse als Umgebungsvariable
+  `DATABASE_URL` eintragen (bei Render: „Internal Database URL“ der Datenbank). Ohne `DATABASE_URL` liegen die Konten
+  in `DATA_DIR/accounts.json` – auf kostenlosen Servern ohne Volume gehen sie dann beim Neustart verloren.
 * Der Anbieter setzt `PORT` meist selbst. Für dauerhaft gespeicherte Räume ein Volume auf `DATA_DIR` legen
   (ohne Volume funktioniert alles, Räume gehen dann nur beim Neustart verloren).
 * HTTPS übernimmt der Anbieter bzw. ein vorgeschalteter Proxy (Caddy, nginx, Cloudflare Tunnel …).
@@ -136,7 +161,8 @@ privates Netz ohne Portfreigabe im Router.
 ## Projektstruktur
 
 ```
-server.js            Node-Server (Räume, SSE-Stream, Aktionen, Bots, Persistenz) – keine Abhängigkeiten
+server.js            Node-Server (Räume, SSE-Stream, Aktionen, Bots, Chat, Freunde, Persistenz)
+accounts.js          Konten: Anmeldung (scrypt), Sitzungen, Fortschritt, Admin – Postgres oder JSON-Datei
 public/
   index.html         App-Hülle
   manifest.webmanifest, sw.js, icons/   PWA (installierbar, Offline-Cache)
@@ -144,7 +170,9 @@ public/
   js/engine.js       Spielregeln (läuft im Browser UND auf dem Server)
   js/data.js         Felder, Karten, Figuren
   js/bot.js          Computergegner
-  js/profile.js      Profile, Statistik, Taler/XP, Shop-Inventar, Freundesliste (im Browser gespeichert)
+  js/progress.js     Level, Shop, Belohnungen – dieselben Regeln im Browser und auf dem Server
+  js/profile.js      Konten auf dem Gerät: Anmelden, Abgleich mit dem Server (auch offline)
+  js/chat.js         Chat im Online-Raum
   js/art.js          Zeichnungen: 3D-Häuser & Hotels, Feld-Symbole
   js/board.js, fx.js, sfx.js, game.js, app.js, net.js, dom.js, ui.js   Darstellung, Effekte, Sound, Ablauf
 test/sim.js          Simulation ganzer Bot-Partien mit Regel-Prüfungen

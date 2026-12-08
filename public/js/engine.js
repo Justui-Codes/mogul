@@ -1,7 +1,7 @@
 // Spiel-Engine: reine Regel-Logik ohne UI. Läuft im Browser (Hotseat) UND auf dem Server (Mehrspieler).
 // apply(state, action) -> { state, events } | { error }
 import {
-  TILES, GROUPS, OWNABLE, GROUP_TILES, CARDS, MAX_HOUSES, MAX_HOTELS, JAIL_TILE, JAIL_FINE, DEFAULT_OPTS, fmt,
+  TILES, GROUPS, OWNABLE, GROUP_TILES, CARDS, BID_STEP, MAX_HOUSES, MAX_HOTELS, JAIL_TILE, JAIL_FINE, DEFAULT_OPTS, fmt,
 } from './data.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -47,10 +47,19 @@ export function rentFor(st, id, diceSum = 0) {
   return 0;
 }
 
+// Freies Bauen (Standard): auf jeder eigenen Straße, ohne Häuser-Limit der Bank, nicht gleichmäßig
+export const freeBuild = (st) => st.opts?.freeBuild !== false;
+
 export function canBuild(st, pid, id) {
   const t = TILES[id], pr = st.props[id], p = st.players[pid];
   if (!pr || t.type !== 'prop') return 'Hier kann man nicht bauen.';
   if (pr.o !== pid) return 'Das gehört dir nicht.';
+  if (freeBuild(st)) {
+    if (pr.m) return 'Die Straße ist verpfändet – erst auslösen.';
+    if (pr.h >= 5) return 'Mehr als ein Hotel geht nicht.';
+    if (p.cash < t.house) return 'Zu wenig Geld.';
+    return null;
+  }
   if (!ownsAll(st, pid, t.group)) return 'Du brauchst die ganze Farbgruppe.';
   const grp = GROUP_TILES[t.group];
   if (grp.some((i) => st.props[i].m)) return 'Eine Straße dieser Gruppe ist verpfändet.';
@@ -68,6 +77,7 @@ export function canSell(st, pid, id) {
   if (!pr || t.type !== 'prop') return 'Hier steht nichts.';
   if (pr.o !== pid) return 'Das gehört dir nicht.';
   if (pr.h <= 0) return 'Hier steht nichts.';
+  if (freeBuild(st)) return null;
   const grp = GROUP_TILES[t.group];
   if (pr.h < Math.max(...grp.map((i) => st.props[i].h))) return 'Gleichmäßig abbauen: erst die höher bebauten Straßen.';
   if (pr.h === 5 && houseSupply(st).houses < 4) return 'Die Bank hat nicht genug Häuser für den Rückbau.';
@@ -79,7 +89,7 @@ export function canMortgage(st, pid, id) {
   if (!pr) return 'Das kann man nicht verpfänden.';
   if (pr.o !== pid) return 'Das gehört dir nicht.';
   if (pr.m) return 'Schon verpfändet.';
-  if (t.group && GROUP_TILES[t.group].some((i) => st.props[i].h > 0)) return 'Erst alle Gebäude der Gruppe verkaufen.';
+  if (freeBuild(st) ? pr.h > 0 : t.group && GROUP_TILES[t.group].some((i) => st.props[i].h > 0)) return freeBuild(st) ? 'Erst die Gebäude auf dieser Straße verkaufen.' : 'Erst alle Gebäude der Gruppe verkaufen.';
   return null;
 }
 
@@ -184,6 +194,7 @@ function stat(p, key, n = 1) { if (!p) return; p.st ||= newStats(); p.st[key] = 
 
 export function createGame(defs, opts = {}, seed = (Math.random() * 4294967296) >>> 0) {
   const o = { ...DEFAULT_OPTS, ...opts };
+  o.freeBuild = o.freeBuild !== false;
   const st = {
     v: 1, seq: 0, opts: o, gid: (seed >>> 0).toString(36) + Date.now().toString(36),
     players: defs.map((d, i) => ({
@@ -478,13 +489,13 @@ function startAuction(p, tile) {
   S.auction = { tile, order, idx: -1, bid: 0, bidder: null, folded: [] };
   S.phase = 'auction';
   E.push({ t: 'auction', kind: 'start', tile });
-  log(`Versteigerung: ${TILES[tile].name}! Gebote ab 1 €.`);
+  log(`Versteigerung: ${TILES[tile].name}! Gebote ab ${fmt(BID_STEP)}, immer mindestens ${fmt(BID_STEP)} mehr.`);
   advanceAuction();
 }
 
 function advanceAuction() {
   const a = S.auction;
-  const minNext = a.bid === 0 ? 1 : a.bid + 1;
+  const minNext = a.bid + BID_STEP;
   for (const pid of a.order) {
     if (!a.folded.includes(pid) && pid !== a.bidder && S.players[pid].cash < minNext) {
       a.folded.push(pid);
@@ -654,7 +665,7 @@ function dispatch(a) {
     case 'bid': {
       if (S.phase !== 'auction' || by !== expectedActor(S)) return 'Du bist gerade nicht dran.';
       const a2 = S.auction, amt = a.amount;
-      if (!Number.isInteger(amt) || amt < (a2.bid === 0 ? 1 : a2.bid + 1)) return 'Gebot zu niedrig.';
+      if (!Number.isInteger(amt) || amt < a2.bid + BID_STEP) return `Gebot zu niedrig – mindestens ${fmt(a2.bid + BID_STEP)}.`;
       if (amt > p.cash) return 'Zu wenig Geld.';
       a2.bid = amt; a2.bidder = by;
       E.push({ t: 'auction', kind: 'bid', pid: by, amount: amt });
