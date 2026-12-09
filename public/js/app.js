@@ -474,7 +474,7 @@ function renderShop(cat) {
   for (const it of items) {
     const own = PF.owns(p, SV.cat, it.id), on = equipped(p, SV.cat, it.id), r = rarityOf(it.price);
     if (r.id !== lastR) { lastR = r.id; sheet.append(h('div', { class: 'shop-sec' }, h('span', { class: `rtag r-${r.id}` }, r.name))); grid = h('div', { class: 'sgrid' }); sheet.append(grid); }
-    grid.append(h('button', { class: `sitem r-${r.id}` + (own ? ' own' : '') + (on ? ' on' : '') + (!own && p.coins < it.price ? ' poor' : ''), onclick: () => shopClick(SV.cat, it) },
+    grid.append(h('button', { class: `sitem r-${r.id} it-${it.id}` + (own ? ' own' : '') + (on ? ' on' : '') + (!own && p.coins < it.price ? ' poor' : ''), onclick: () => shopClick(SV.cat, it) },
       SV.filter !== 'all' && it.price > 0 ? h('span', { class: 'rar' }, r.name) : null,
       h('div', { class: 'sprev' }, preview(SV.cat, it, p)),
       h('b', {}, it.name),
@@ -964,12 +964,14 @@ async function openIdeas() {
           IV.open !== it.id ? h('button', { class: 'btn sm blue', onclick: () => { IV.open = it.id; IV.draft = it.reply || ''; draw(card); setTimeout(() => card.querySelector('.rbox textarea')?.focus(), 50); } }, it.reply ? '✏️ Antwort ändern' : '💬 Antworten') : null,
           !it.done && !it.queued ? h('button', { class: 'btn sm good', title: 'Wird beim nächsten automatischen Lauf umgesetzt', onclick: async () => {
             if (!IV.canQueue) { toast('Auf dem Server fehlt noch GITHUB_TOKEN (Render → Environment).', 'err'); return; }
+            const ck = await adminDo({ op: 'ghCheck' }); if (!ck) return;
+            if (!ck.ok) { sfx.error(); toast('🤖 ' + ck.msg, 'err'); return; }
             confirmAdmin('Automatisch umsetzen lassen?', 'Der Vorschlag wird als Aufgabe ins GitHub-Projekt gestellt (ohne Namen und E-Mail – das Projekt ist öffentlich) und beim nächsten automatischen Lauf umgesetzt. Der Spieler bekommt danach automatisch eine Antwort.', async () => {
               const x = await adminDo({ op: 'ideaQueue', iid: it.id }); if (x) { Object.assign(it, x.item); draw(card); sfx.pop(); toast(`✅ Als Aufgabe #${x.item.queued.num} übergeben.`); } }); } }, '✅ Umsetzen lassen') : null,
           h('button', { class: 'btn sm ' + (it.done ? 'ghost' : 'blue'), onclick: () => set({ done: !it.done, seen: true }) }, it.done ? '↩︎ Wieder öffnen' : '✓ Erledigt'),
           h('button', { class: 'btn sm bad', onclick: async () => { if (await adminDo({ op: 'ideaDel', iid: it.id })) { IV.list = IV.list.filter((x) => x !== it); draw(card); } } }, '🗑'))));
     }
-    card.append(list, h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('ideas') }, 'Schließen')));
+    card.append(list, h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: async () => { const r = await adminDo({ op: 'ghCheck' }); if (r) { (r.ok ? sfx.pop : sfx.error)(); toast((r.ok ? '✅ ' : '⚠️ ') + r.msg, r.ok ? undefined : 'err'); } } }, '🔌 GitHub testen'), h('button', { class: 'btn ghost', onclick: () => closeModal('ideas') }, 'Schließen')));
   };
   openModal('ideas', draw, { mw: 720, onClose: () => { renderAdmin(false); } });
   // Beim Öffnen gilt alles als gesehen

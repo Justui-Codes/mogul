@@ -3,8 +3,17 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.2.2';
+export const VERSION = '1.2.3';
 export const UPDATES = [
+  {
+    v: '1.2.3', name: 'Goldrausch', icon: '👑', date: 'Dezember 2026',
+    intro: 'Die Mogul-Aura ist jetzt das, was sie für 100.000 Taler sein muss: unübersehbar.',
+    items: [
+      ['👑', 'Neue Mogul-Aura', 'Rotierender Strahlenkranz, kreisende Funken, aufsteigender Goldstaub und ein leuchtender Goldsockel – auf dem Brett sieht jeder sofort, wer sie hat.'],
+      ['✨', 'Eigene Shop-Karte', 'Im Shop hat die Aura jetzt eine doppelt breite Gold-Karte mit Lichtschimmer und „Einzigartig“-Krone.'],
+      ['🔧', 'Vorschläge umsetzen lassen', 'Der Server prüft jetzt die Verbindung zu GitHub und sagt genau, was fehlt, falls die Übergabe nicht klappt.'],
+    ],
+  },
   {
     v: '1.2.2', name: 'Handelsblatt', icon: '🤝', date: 'Dezember 2026',
     intro: 'Jeder sieht jetzt genau, wer mit wem was getauscht hat – und Updates installieren sich von allein.',

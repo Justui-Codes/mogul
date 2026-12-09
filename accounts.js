@@ -56,6 +56,7 @@ export async function init(dataDir) {
   }
   loaded = true; loadErr = null;
   applyDoneFile();
+  ghCheck().then((r) => console.log(`🤖 GitHub-Verbindung: ${r.ok ? 'OK' : 'FEHLER'} – ${r.msg}`));
 }
 export const isReady = () => loaded;
 export const isPersistent = () => !!db;
@@ -125,6 +126,22 @@ async function queueIdea(it, me) {
   it.seen = true; storeIdea(it);
   console.log(`🤖 Vorschlag ${it.id} als Aufgabe #${j.number} übergeben.`);
   return it;
+}
+// Prüft, ob der Token Aufgaben im Projekt anlegen darf (legt höchstens das Label „vorschlag“ an).
+async function ghCheck() {
+  const tok = String(process.env.GITHUB_TOKEN || '').trim();
+  if (!tok) return { ok: false, msg: 'GITHUB_TOKEN fehlt auf dem Server (Render → Environment).' };
+  const hd = { authorization: `Bearer ${tok}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'mogul-server', 'x-github-api-version': '2022-11-28' };
+  try {
+    const r1 = await fetch(`https://api.github.com/repos/${GH_REPO}`, { headers: hd });
+    if (r1.status === 401) return { ok: false, msg: 'Token ungültig oder abgelaufen – bitte bei GitHub neu erstellen und bei Render ersetzen.' };
+    if (r1.status === 404) return { ok: false, msg: `Token hat keinen Zugriff auf ${GH_REPO} – beim Token unter „Repository access“ das Projekt mogul auswählen.` };
+    if (!r1.ok) return { ok: false, msg: `GitHub antwortet mit Fehler ${r1.status}.` };
+    const r2 = await fetch(`https://api.github.com/repos/${GH_REPO}/labels`, { method: 'POST', headers: hd, body: JSON.stringify({ name: 'vorschlag', color: 'f5c518' }) });
+    if (r2.status === 201 || r2.status === 422) return { ok: true, msg: `Token darf Aufgaben in ${GH_REPO} anlegen.` };
+    if (r2.status === 403 || r2.status === 404) return { ok: false, msg: 'Token darf nichts schreiben – beim Token unter „Permissions“ → „Issues“ auf „Read and write“ stellen.' };
+    return { ok: false, msg: `Schreibtest: GitHub antwortet mit Fehler ${r2.status}.` };
+  } catch (e) { return { ok: false, msg: 'GitHub ist gerade nicht erreichbar (' + e.message + ').' }; }
 }
 function applyDoneFile() {
   let list;
@@ -440,6 +457,7 @@ export async function admin(me, b, online) {
     return { ok: true, added, skipped };
   }
   if (op === 'ideas') return { list: ideas.slice(0, 500), cats: IDEA_CATS, canQueue: canQueue() };
+  if (op === 'ghCheck') { const r = await ghCheck(); console.log(`🤖 GitHub-Test vom Admin: ${r.ok ? 'OK' : 'FEHLER'} – ${r.msg}`); return r; }
   if (op === 'ideaQueue') {
     const it = ideas.find((i) => i.id === b.iid); if (!it) throw new Error('Vorschlag nicht gefunden.');
     return { ok: true, item: await queueIdea(it, me) };

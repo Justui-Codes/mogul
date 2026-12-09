@@ -1062,3 +1062,62 @@ body:has(#setup.on .lobby-chat) .chat { display: none; }
 .tdhint { display: block; text-align: center; opacity: .55; margin-top: 8px; font-size: .75em; }
 .tdside .tdeeds { max-height: 220px; }
 @media (max-width: 700px) { .tdgrid { grid-template-columns: 1fr; } .tdarrow { justify-self: center; rotate: 90deg; } }
+
+/* ═════ Mogul-Aura: das Seltenste im Shop ═════ */
+.skin-aura .pawn, .pawnprev.skin-aura { isolation: isolate; }
+.skin-aura .pawn span, .pawnprev.skin-aura span { animation: skAura2 1.8s ease-in-out infinite; }
+@keyframes skAura2 {
+  0%,100% { filter: grayscale(1) sepia(1) saturate(5.5) hue-rotate(-6deg) brightness(1.3) contrast(1.35) drop-shadow(0 0 1px #fff8dc) drop-shadow(0 0 5px #ffd54a) drop-shadow(0 0 12px #ffb300); }
+  50% { filter: grayscale(1) sepia(1) saturate(6.5) hue-rotate(0deg) brightness(1.6) contrast(1.3) drop-shadow(0 0 2px #fff) drop-shadow(0 0 9px #fff3b0) drop-shadow(0 0 22px #ffb300); }
+}
+/* Strahlenkranz */
+.skin-aura .pawn::before, .pawnprev.skin-aura::before {
+  content: ""; position: absolute; left: 50%; top: 46%; width: 185%; aspect-ratio: 1; border-radius: 50%; z-index: -1; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255,226,122,.75) 0deg 6deg, rgba(255,190,40,0) 6deg 22.5deg);
+  -webkit-mask: radial-gradient(circle, #000 14%, rgba(0,0,0,.6) 38%, transparent 66%); mask: radial-gradient(circle, #000 14%, rgba(0,0,0,.6) 38%, transparent 66%);
+  animation: auraRays 7s linear infinite;
+}
+@keyframes auraRays { from { transform: translate(-50%,-50%) rotate(0deg) scale(1); } 50% { transform: translate(-50%,-50%) rotate(180deg) scale(1.12); } to { transform: translate(-50%,-50%) rotate(360deg) scale(1); } }
+/* Heiligenschein mit kreisenden Funken */
+.skin-aura .pawn::after, .pawnprev.skin-aura::after {
+  content: ""; position: absolute; left: 50%; top: 46%; width: 125%; aspect-ratio: 1; border-radius: 50%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 3%, #fff 0 2.5%, #ffe27a 3.5%, transparent 8%),
+    radial-gradient(circle at 92% 70%, #fff 0 1.8%, #ffd54a 2.8%, transparent 6%),
+    radial-gradient(circle at 10% 72%, #fff 0 1.5%, #ffc83d 2.5%, transparent 5.5%),
+    radial-gradient(circle, rgba(255,214,74,.55) 0, rgba(255,170,0,.25) 38%, transparent 64%);
+  box-shadow: inset 0 0 0 1.5px rgba(255,226,122,.55);
+  animation: auraOrbit 3s linear infinite;
+}
+@keyframes auraOrbit { from { transform: translate(-50%,-50%) rotate(0deg); } to { transform: translate(-50%,-50%) rotate(-360deg); } }
+/* Goldener Sockel mit aufsteigendem Goldstaub */
+.skin-aura .base, .pawnprev.skin-aura .base { box-shadow: 0 0 0 2px #ffd54a, 0 0 14px 3px rgba(255,190,40,.85), 0 3px 0 rgba(0,0,0,.45); animation: auraBase 1.8s ease-in-out infinite; }
+@keyframes auraBase { 50% { box-shadow: 0 0 0 2px #fff3b0, 0 0 26px 7px rgba(255,200,60,.95), 0 3px 0 rgba(0,0,0,.45); } }
+.skin-aura .base::before, .pawnprev.skin-aura .base::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 40%; height: 320%; pointer-events: none;
+  background:
+    radial-gradient(circle at 20% 80%, #fff3b0 0 3%, transparent 4.5%),
+    radial-gradient(circle at 70% 60%, #ffd54a 0 3.5%, transparent 5%),
+    radial-gradient(circle at 45% 90%, #fff 0 2.5%, transparent 4%),
+    radial-gradient(circle at 85% 85%, #ffc83d 0 2.5%, transparent 4%);
+  animation: auraDust 2.2s linear infinite;
+}
+@keyframes auraDust { from { transform: translateY(20%); opacity: 0; } 25% { opacity: 1; } to { transform: translateY(-55%); opacity: 0; } }
+
+/* Shop-Karte der Aura: doppelt breit, Gold auf Schwarz, Lichtschimmer */
+.sitem.it-aura { grid-column: span 2; overflow: hidden; color: #fff3c4; border-color: transparent;
+  background: radial-gradient(ellipse at 50% 32%, rgba(255,214,74,.45), transparent 58%), linear-gradient(160deg, #3a2700, #0d0900 55%, #2a1d00);
+  box-shadow: 0 0 0 2px #ffd54a, 0 0 28px rgba(255,190,40,.55), inset 0 0 34px rgba(255,200,60,.22);
+  animation: seatIn .4s both, auraCard 2.4s ease-in-out infinite; }
+@keyframes auraCard { 50% { box-shadow: 0 0 0 2px #fff3b0, 0 0 44px rgba(255,200,60,.85), inset 0 0 44px rgba(255,214,74,.35); } }
+.sitem.it-aura::before { content: ""; position: absolute; inset: -40%; pointer-events: none; z-index: 0;
+  background: linear-gradient(115deg, transparent 42%, rgba(255,248,214,.5) 50%, transparent 58%); animation: auraSweep 3.2s ease-in-out infinite; }
+@keyframes auraSweep { from { transform: translateX(-60%); } 60%, to { transform: translateX(60%); } }
+.sitem.it-aura::after { content: "👑 EINZIGARTIG"; position: absolute; top: 8px; right: 8px; z-index: 2; font-size: .66em; font-weight: 900; letter-spacing: .07em; padding: 3px 9px; border-radius: 99px;
+  background: linear-gradient(90deg, #fff3b0, #e8b923, #fff8dc, #e8b923); background-size: 200% 100%; color: #2a1a00; box-shadow: 0 0 12px rgba(255,200,60,.7); animation: holoBar 2s linear infinite; }
+.sitem.it-aura > * { position: relative; z-index: 1; }
+.sitem.it-aura > .rar { position: absolute; }
+.sitem.it-aura .sprev { transform: scale(1.35); margin: 14px 0 10px; }
+.sitem.it-aura b { font-size: 1.25em; letter-spacing: .02em; background: linear-gradient(90deg, #fff3b0, #ffc83d, #fff8dc, #e8b923, #fff3b0); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: holoBar 2.5s linear infinite; filter: drop-shadow(0 0 6px rgba(255,200,60,.5)); }
+.sitem.it-aura small { color: #ffe9a8; opacity: .9; }
+.sitem.it-aura.poor { opacity: 1; filter: saturate(.85); }
