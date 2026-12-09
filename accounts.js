@@ -133,6 +133,31 @@ function applyDoneFile() {
   }
 }
 
+// ───────── Rangliste ─────────
+// Öffentlich: nur Name, Bild, Level und der Wert – keine E-Mails oder Codes
+export const BOARDS_LB = {
+  wins:   { name: 'Siege',        icon: '🏆', val: (a) => a.stats.wins || 0 },
+  level:  { name: 'Level',        icon: '⭐', val: (a) => a.xp || 0, show: (a) => levelOf(a.xp) },
+  rich:   { name: 'Reichste',     icon: '💰', val: (a) => a.coins || 0 },
+  collect:{ name: 'Sammlerwert',  icon: '💎', val: (a) => a.owned.reduce((s, k) => { const [c, id] = k.split(':'); return s + (itemOf(c, id)?.price || 0); }, 0) },
+  rent:   { name: 'Höchste Miete', icon: '🏨', val: (a) => a.stats.rentMax || 0 },
+  streak: { name: 'Siegesserie',  icon: '🔥', val: (a) => a.stats.bestStreak || 0 },
+};
+const lbCache = new Map();
+export function leaderboard(by, token) {
+  const B = BOARDS_LB[by] ? by : 'wins', d = BOARDS_LB[B];
+  let c = lbCache.get(B);
+  if (!c || Date.now() - c.at > 20000) {
+    const rows = [...accounts.values()].map((a) => ({ a, v: d.val(a) })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v || (y.a.xp || 0) - (x.a.xp || 0));
+    c = { at: Date.now(), rows }; lbCache.set(B, c);
+  }
+  const pub = (x, i) => ({ rank: i + 1, id: x.a.id, name: x.a.name, avatar: x.a.avatar, token: x.a.token, skin: x.a.equip?.skin, lvl: levelOf(x.a.xp), value: d.show ? d.show(x.a) : x.v, admin: isAdmin(x.a) });
+  const me = auth(token);
+  let mine = null;
+  if (me) { const i = c.rows.findIndex((x) => x.a === me); mine = i >= 0 ? (({ id, ...r }) => r)(pub(c.rows[i], i)) : { rank: null, name: me.name, avatar: me.avatar, value: 0 }; }
+  return { by: B, boards: Object.fromEntries(Object.entries(BOARDS_LB).map(([k, v]) => [k, { name: v.name, icon: v.icon }])), total: c.rows.length, list: c.rows.slice(0, 50).map(pub).map((r) => ({ ...r, me: !!me && r.id === me.id })).map(({ id, ...r }) => r), mine };
+}
+
 export const ideasNew = () => ideas.filter((i) => !i.seen).length;
 // Eigene Vorschläge eines Spielers (mit Antworten des Admins); Abruf markiert Antworten als gelesen
 export function myIdeas(token) {

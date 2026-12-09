@@ -1,5 +1,5 @@
 // Spielbildschirm: Zustand → Oberfläche, Ereignis-Animationen, Seitenleiste, Dialoge
-import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES } from './data.js';
+import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES, DICE } from './data.js';
 import {
   expectedActor, rentFor, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, ownedBy, ownsAll,
   houseSupply, netWorth, liquidValue, tradable, ranking,
@@ -520,7 +520,7 @@ const H = {
     await fx.sleep(mine ? 900 : 650);
   },
 
-  async dice(e) { await rollDice(e.d, e.extra); },
+  async dice(e) { await rollDice(e.d, e.extra, G.cur.players[e.pid]?.dice); },
 
   async move(e) {
     await board.hop(e.pid, e.path, { back: e.back });
@@ -666,11 +666,11 @@ function makeDie(i, n) {
   return { wrap, die, shadow };
 }
 
-async function rollDice(d, extra = false) {
+async function rollDice(d, extra = false, skin = 'white') {
   const ov = $('#overlay');
   let zone = $('.dice-zone', ov);
   zone?.remove();
-  zone = h('div', { class: 'dice-zone' });
+  zone = h('div', { class: 'dice-zone dice-' + (skin || 'white') });
   ov.append(zone);
   const ds = $('#board').offsetWidth * 0.105;
   const dice = d.map((v, i) => makeDie(i, d.length));
@@ -1017,7 +1017,8 @@ function openPlayer(pid) {
     const seat = G.room?.seats?.[pid];
     card.append(h('div', { class: 'pl-head' }, tokBadge(p.token, p.color, { cls: 'big', avatar: p.avatar && !p.bot ? p.avatar : null }),
       h('div', {}, h('h3', { style: 'margin:0' }, p.name + (p.bot ? ' 🤖' : ''), p.admin ? h('span', { class: 'admintag' }, '🛠 Admin') : null),
-        h('div', { class: 'sub', style: 'margin:0' }, p.out ? '💀 ausgeschieden' : `${p.jail ? '🔒 im Gefängnis · ' : ''}${p.lvl ? `Level ${p.lvl} · ${titleOf(p.lvl)}` : p.bot ? 'Computergegner' : 'Gast'}`))));
+        h('div', { class: 'sub', style: 'margin:0' }, p.out ? '💀 ausgeschieden' : `${p.jail ? '🔒 im Gefängnis · ' : ''}${p.lvl ? `Level ${p.lvl} · ${titleOf(p.lvl)}` : p.bot ? 'Computergegner' : 'Gast'}`),
+        h('div', { class: 'sub', style: 'margin:2px 0 0' }, h('span', { class: 'pdice dice-' + (p.dice || 'white') }, h('div', { class: 'face' }, [1, 5, 9].map((c) => h('b', { style: `grid-area:${Math.ceil(c / 3)}/${((c - 1) % 3) + 1}` })))), ` ${(DICE.find((d) => d.id === (p.dice || 'white')) || DICE[0]).name}-Würfel`))));
     const chip = (ic, label, val) => h('div', { class: 'stat' }, h('i', {}, ic), h('b', {}, val), h('small', {}, label));
     const own = ownedBy(st, pid), hs = own.reduce((a, id) => a + (st.props[id].h < 5 ? st.props[id].h : 0), 0), ht = own.filter((id) => st.props[id].h === 5).length;
     card.append(h('div', { class: 'stats' },

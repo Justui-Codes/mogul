@@ -1,5 +1,5 @@
 // Start, Konten, Profile, Shop, Freunde, Admin, Einrichtung, Lobby – und das Zusammenspiel mit dem Spielbildschirm
-import { TOKENS, BOT_NAMES, DEFAULT_OPTS, AVATARS, fmt } from './data.js';
+import { TOKENS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS, AVATARS, fmt, rarityOf } from './data.js';
 import { createGame } from './engine.js';
 import { h, $, toast, closeAllModals, openModal, closeModal, isOpen } from './dom.js';
 import { ls, api, serverAvailable, LocalSession, RemoteSession, Presence } from './net.js';
@@ -9,6 +9,8 @@ import * as fx from './fx.js';
 import * as PF from './profile.js';
 import * as chat from './chat.js';
 import { openFeedback, fb } from './feedback.js';
+import { openLeaderboard } from './leaderboard.js';
+import { openUpdates, hasNew, VERSION, UPDATES } from './updates.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
 const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
@@ -168,17 +170,21 @@ function renderHome() {
     h('div', { class: 'duo' },
       h('button', { class: 'btn blue' + (A.server && p ? '' : ' dim'), onclick: onl(renderCreate) }, h('span', { class: 'ic' }, '🌐'), 'Raum erstellen'),
       h('button', { class: 'btn ghost' + (A.server && p ? '' : ' dim'), onclick: onl(() => renderJoin()) }, h('span', { class: 'ic' }, '🔑'), 'Beitreten')));
+  stack.append(h('div', { class: 'duo small' },
+    h('button', { class: 'btn ghost sm', onclick: () => (A.server ? openLeaderboard() : needServer()) }, '🏆 Rangliste'),
+    h('button', { class: 'btn ghost sm', onclick: () => { openUpdates(); setTimeout(renderHome, 50); } }, `🆕 Update ${VERSION}`, hasNew() ? h('span', { class: 'newdot' }) : null)));
   if (p) stack.append(h('div', { class: 'duo small' },
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('stats') }, '📊 Statistik'),
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('profiles') }, '👤 Konten')));
   stack.append(h('button', { class: 'btn ghost sm fb-home', onclick: () => openFeedback('Start', fb.unread ? 'mine' : 'new') }, '💡 Verbesserung vorschlagen', fb.unread ? h('em', { class: 'badge' }, `${fb.unread} Antwort${fb.unread > 1 ? 'en' : ''}`) : null));
   hero.append(stack);
+  if (hasNew() && !A.updShown && !A.inGame) { A.updShown = true; setTimeout(() => { if (A.screen === 'home') { openUpdates(); renderHome(); } }, 700); }
   if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume, Freunde und das Speichern deiner Taler brauchen den Mogul-Server.'));
   if (isIOS && !standalone && !ls.get('mogul.hintHidden')) {
     hero.append(h('div', { class: 'hint-card' }, h('b', {}, '📲 Als App installieren: '), 'Tippe in Safari auf ', h('b', {}, 'Teilen ⬆︎'), ' und dann auf ', h('b', {}, '„Zum Home-Bildschirm“'), '.',
       h('button', { class: 'btn ghost sm', style: 'margin-top:10px;width:100%', onclick: () => { ls.set('mogul.hintHidden', true); renderHome(); } }, 'Verstanden')));
   }
-  el.append(floaters(), top, hero, h('div', { class: 'ver' }, 'Mogul · ein Brettspiel für 2–8 Spieler'));
+  el.append(floaters(), top, hero, h('button', { class: 'ver verlink', onclick: () => openUpdates() }, `Mogul ${VERSION} „${UPDATES[0].name}“ · ein Brettspiel für 2–8 Spieler`));
   show('home');
 }
 
@@ -402,7 +408,7 @@ async function shareCode(p) {
 
 // ═════════════════════════ Shop ═════════════════════════
 
-const SV = { cat: 'token' };
+const SV = { cat: 'token', filter: 'all' };
 function preview(cat, it, p) {
   switch (cat) {
     case 'token': return pawn(it.id, p.equip.skin, it.color);
@@ -425,18 +431,30 @@ function renderShop(cat) {
   const sheet = h('div', { class: 'sheet wide shop' }, h('button', { class: 'icon-btn back', onclick: () => renderHome() }, '✕'),
     h('div', { class: 'shop-head' }, h('div', {}, h('h2', {}, '🛒 Shop'), h('p', { class: 'sub' }, 'Taler gibt es nach jeder Partie: fürs Mitspielen, Gewinnen, Kaufen und Bauen.')), coinsEl(p.coins, 'big')),
     tabs(Object.entries(PF.CATALOG).map(([k, c]) => [k, `${c.icon} ${c.title}`]), SV.cat, (k) => { sfx.tap(); renderShop(k); }));
-  const grid = h('div', { class: 'sgrid' });
-  for (const it of C.items) {
-    const own = PF.owns(p, SV.cat, it.id), on = equipped(p, SV.cat, it.id);
-    grid.append(h('button', { class: 'sitem' + (own ? ' own' : '') + (on ? ' on' : '') + (!own && p.coins < it.price ? ' poor' : ''), onclick: () => shopClick(SV.cat, it) },
+  const all = Object.entries(PF.CATALOG).flatMap(([k, c]) => c.items.map((i) => [k, i]));
+  const have = all.filter(([k, i]) => PF.owns(p, k, i.id)).length;
+  const seg = (k, label) => h('button', { class: SV.filter === k ? 'on' : '', onclick: () => { SV.filter = k; sfx.tap(); renderShop(); } }, label);
+  sheet.append(h('div', { class: 'shop-bar' },
+    h('div', { class: 'seg' }, seg('all', 'Alle'), seg('afford', '💰 Leistbar'), seg('own', '✓ Meine'), seg('top', '🔥 Legendär+')),
+    h('div', { class: 'prog' }, `📦 Sammlung: ${have} / ${all.length}`)));
+  const items = [...C.items].sort((x, y) => x.price - y.price).filter((it) => {
+    const own = PF.owns(p, SV.cat, it.id);
+    return SV.filter === 'afford' ? !own && p.coins >= it.price : SV.filter === 'own' ? own : SV.filter === 'top' ? it.price >= 20000 : true;
+  });
+  let lastR = null, grid = null;
+  for (const it of items) {
+    const own = PF.owns(p, SV.cat, it.id), on = equipped(p, SV.cat, it.id), r = rarityOf(it.price);
+    if (r.id !== lastR) { lastR = r.id; sheet.append(h('div', { class: 'shop-sec' }, h('span', { class: `rtag r-${r.id}` }, r.name))); grid = h('div', { class: 'sgrid' }); sheet.append(grid); }
+    grid.append(h('button', { class: `sitem r-${r.id}` + (own ? ' own' : '') + (on ? ' on' : '') + (!own && p.coins < it.price ? ' poor' : ''), onclick: () => shopClick(SV.cat, it) },
+      SV.filter !== 'all' && it.price > 0 ? h('span', { class: 'rar' }, r.name) : null,
       h('div', { class: 'sprev' }, preview(SV.cat, it, p)),
       h('b', {}, it.name),
       it.desc ? h('small', {}, it.desc) : null,
       h('div', { class: 'sfoot' }, on ? h('span', { class: 'tag on' }, '✓ Ausgewählt') : own ? h('span', { class: 'tag' }, 'Auswählen') : coinsEl(it.price))));
   }
-  sheet.append(grid);
-  if (SV.cat !== 'token' && SV.cat !== 'skin') sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, 'Brett, Tisch und Würfel siehst du auf deinem Gerät.'));
-  else sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, 'Deine Figur und ihre Oberfläche sehen auch deine Mitspieler.'));
+  if (!items.length) sheet.append(h('div', { class: 'empty', style: 'text-align:center;padding:30px 0;opacity:.8' }, SV.filter === 'afford' ? 'Gerade nichts Neues leistbar – spiel ein paar Runden! 🎲' : 'Nichts da.'));
+  const hint = SV.cat === 'board' || SV.cat === 'table' ? 'Brett und Tisch siehst du auf deinem Gerät.' : SV.cat === 'dice' ? '🎲 Deine Würfel sehen alle Mitspieler, wenn du würfelst!' : 'Deine Figur und ihre Oberfläche sehen auch deine Mitspieler.';
+  sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, hint));
   el.append(sheet);
   show('setup');
 }
@@ -452,6 +470,7 @@ function shopClick(cat, it) {
         const e = PF.buy(p, cat, it.id); closeModal('buy');
         if (e) { toast(e, 'err'); return; }
         PF.equip(p, cat, it.id); applyLook(); sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 2, 50);
+        if (it.price >= 20000) { fx.fireworks(4); toast(`✨ ${rarityOf(it.price).name}er Gegenstand freigeschaltet!`); }
         toast(`🎉 ${it.name} gehört jetzt dir!`); renderShop();
       } }, coinsEl(it.price), 'Kaufen'))), { mw: 420 });
 }
@@ -602,7 +621,7 @@ function startLocal() {
   const defs = L.players.map((q, i) => {
     const prof = q.pid && !q.bot ? PF.profileById(q.pid) : null;
     return { name: (prof ? prof.name : (q.name || '').trim()) || `Spieler ${i + 1}`, token: q.token, color: tokOf(q.token).color, bot: q.bot,
-      skin: prof ? prof.equip.skin : 'silver', avatar: prof ? prof.avatar : null, lvl: prof ? PF.levelOf(prof.xp) : 0, pid: prof ? prof.id : null, admin: !!prof?.admin };
+      skin: prof ? prof.equip.skin : 'silver', dice: prof ? prof.equip.dice : (q.bot ? BOT_DICE[i % BOT_DICE.length] : 'white'), avatar: prof ? prof.avatar : null, lvl: prof ? PF.levelOf(prof.xp) : 0, pid: prof ? prof.id : null, admin: !!prof?.admin };
   });
   if (defs.every((d) => d.bot)) { toast('Mindestens ein Mensch muss mitspielen 😉', 'err'); return; }
   const st = createGame(defs, L.opts);

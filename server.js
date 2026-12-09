@@ -13,7 +13,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createGame, apply, publicState, eventDuration } from './public/js/engine.js';
 import { botAction } from './public/js/bot.js';
-import { TOKENS, AVATARS, BOT_NAMES, DEFAULT_OPTS } from './public/js/data.js';
+import { TOKENS, AVATARS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS } from './public/js/data.js';
 import { levelOf } from './public/js/progress.js';
 import * as ACC from './accounts.js';
 
@@ -61,17 +61,17 @@ const tokenColor = (id) => TOKENS.find((t) => t.id === id).color;
 // Profil-Angaben eines Spielers: mit Konto (Sitzungs-Token in `auth`) kommen sie vom Server, sonst Gast
 function profileBits(b = {}) {
   const a = ACC.auth(b.auth);
-  if (a) return { avatar: a.avatar, skin: a.equip.skin, lvl: levelOf(a.xp), pcode: a.code, admin: ACC.isAdmin(a) };
-  return { avatar: AVATARS.includes(b.avatar) ? b.avatar : null, skin: 'silver', lvl: 0, pcode: null, admin: false };
+  if (a) return { avatar: a.avatar, skin: a.equip.skin, dice: a.equip.dice || 'white', lvl: levelOf(a.xp), pcode: a.code, admin: ACC.isAdmin(a) };
+  return { avatar: AVATARS.includes(b.avatar) ? b.avatar : null, skin: 'silver', dice: 'white', lvl: 0, pcode: null, admin: false };
 }
 function seatFromAccount(s) {
   const a = s.pcode && ACC.findCode(s.pcode); if (!a) return;
-  s.avatar = a.avatar; s.skin = a.equip.skin; s.lvl = levelOf(a.xp); s.admin = ACC.isAdmin(a);
+  s.avatar = a.avatar; s.skin = a.equip.skin; s.dice = a.equip.dice || 'white'; s.lvl = levelOf(a.xp); s.admin = ACC.isAdmin(a);
 }
 
 function addSeat(room, { name, token, bot = false, ...extra }) {
   const tk = freeToken(room, token);
-  const seat = { name, token: tk, color: tokenColor(tk), bot, secret: bot ? null : secret(), online: 0, ...(bot ? { avatar: '🤖', skin: 'silver', lvl: 0, pcode: null } : profileBits(extra)) };
+  const seat = { name, token: tk, color: tokenColor(tk), bot, secret: bot ? null : secret(), online: 0, ...(bot ? { avatar: '🤖', skin: 'silver', dice: BOT_DICE[Math.floor(Math.random() * BOT_DICE.length)], lvl: 0, pcode: null } : profileBits(extra)) };
   room.seats.push(seat);
   return seat;
 }
@@ -79,7 +79,7 @@ function addSeat(room, { name, token, bot = false, ...extra }) {
 function roomView(room) {
   return {
     code: room.code, host: room.host, started: room.started, opts: room.opts,
-    seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', lvl: s.lvl || 0, pcode: s.pcode || null, admin: !!s.admin })),
+    seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', dice: s.dice || 'white', lvl: s.lvl || 0, pcode: s.pcode || null, admin: !!s.admin })),
   };
 }
 
@@ -378,11 +378,11 @@ async function handleApi(req, res, url) {
       if (route === '/api/me/ops') {
         const p = person(a.code);
         if (!rateOk(p, 60)) return fail(res, 'Nicht so schnell – warte kurz.', 429);
-        const before = new Set(a.friends.map((f) => f.code)), meta = JSON.stringify([a.name, a.avatar, a.xp, a.equip.skin]);
+        const before = new Set(a.friends.map((f) => f.code)), meta = JSON.stringify([a.name, a.avatar, a.xp, a.equip.skin, a.equip.dice]);
         const results = ACC.applyOps(a, body.ops);
         const after = a.friends.map((f) => f.code);
         if (after.length !== before.size || after.some((c) => !before.has(c))) afterFriendChange(a, before);
-        else if (JSON.stringify([a.name, a.avatar, a.xp, a.equip.skin]) !== meta) notifyStatus(a.code);
+        else if (JSON.stringify([a.name, a.avatar, a.xp, a.equip.skin, a.equip.dice]) !== meta) notifyStatus(a.code);
         const doc = ACC.pubDoc(a);
         for (const res2 of p.conns) { try { res2.write(`data: ${JSON.stringify({ t: 'account', doc, seal: ACC.sealOf(a) })}\n\n`); } catch { /* */ } }
         return json(res, 200, { doc, seal: ACC.sealOf(a), results, friends: a.friends.map((f) => statusFor(f.code, a.code)) });
@@ -409,6 +409,10 @@ async function handleApi(req, res, url) {
   if (route === '/api/idea/mine') {
     if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
     try { return json(res, 200, ACC.myIdeas(body.token)); } catch (e) { return fail(res, e.message, e.status || 400); }
+  }
+  if (route === '/api/leaderboard') {
+    if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
+    return json(res, 200, ACC.leaderboard(body.by, body.token));
   }
   if (route === '/api/idea') {
     if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
@@ -515,7 +519,7 @@ async function handleApi(req, res, url) {
         if (!isHost || room.started) return fail(res, 'Nur der Gastgeber kann das.');
         if (room.seats.length < 2) return fail(res, 'Mindestens 2 Spieler nötig (Computergegner zählen mit).');
         for (const s of room.seats) seatFromAccount(s);
-        room.state = createGame(room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, skin: s.skin, avatar: s.avatar, lvl: s.lvl, admin: !!s.admin })), room.opts);
+        room.state = createGame(room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, skin: s.skin, dice: s.dice, avatar: s.avatar, lvl: s.lvl, admin: !!s.admin })), room.opts);
         room.started = true;
         broadcast(room, [{ t: 'start' }, { t: 'turn', pid: room.state.cur, round: 1 }]);
         scheduleBot(room, [{ t: 'start' }]);
