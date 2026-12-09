@@ -181,7 +181,7 @@ export const SKINS = [
   { id: 'galaxy',   name: 'Galaxie',    price: 20000,  desc: 'Ein Universum in deiner Figur' },
   { id: 'holo',     name: 'Hologramm',  price: 35000,  desc: 'Flackert in Zukunftsfarben' },
   { id: 'diamond',  name: 'Diamant',    price: 60000,  desc: 'Funkelt bei jeder Bewegung' },
-  { id: 'aura',     name: 'Mogul-Aura', price: 100000, desc: 'Strahlenkranz, kreisende Funken und Goldstaub – das Seltenste im ganzen Shop' },
+  { id: 'aura',     name: 'Mogul-Aura', price: 100000, desc: 'Königsviolett & Gold, Strahlenkranz und schwebende Krone – das Seltenste im ganzen Shop' },
 ];
 
 // Nur für die eigene Ansicht: Brett, Tisch, Würfel

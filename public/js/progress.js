@@ -39,7 +39,12 @@ export function levelInfo(xp) {
   const lvl = levelOf(xp), from = xpForLevel(lvl), to = xpForLevel(lvl + 1);
   return { lvl, from, to, have: xp - from, need: to - from, pct: Math.max(0, Math.min(1, (xp - from) / (to - from))) };
 }
-export const TITLES = ['Mieter', 'Mieter', 'Kleinvermieter', 'Hausbesitzer', 'Bauherr', 'Investor', 'Immobilienhai', 'Großgrundbesitzer', 'Baulöwe', 'Tycoon', 'Magnat', 'Mogul'];
+// Rang-Namen pro Level (Index = Level). Ab Level 11 ist man „Mogul“ – danach wird es absurd.
+export const TITLES = ['Armer Schlucker',
+  'Armer Schlucker', 'Pfandflaschen-Profi', 'Taschengeld-Tycoon', 'Untermieter', 'Kleinvermieter', 'Hausbesitzer',
+  'Immobilienhai', 'Großgrundbesitzer', 'Baulöwe', 'Magnat', 'Mogul',
+  'Goldbad-Schwimmer', 'Monopol-Monarch', 'Inselkäufer', 'Wolkenkratzer-Sammler', 'Mond-Makler',
+  'Planeten-Vermieter', 'Galaxie-Großgrundbesitzer', 'Besitzer von allem', 'Erfinder des Geldes', 'Mogul-Legende'];
 export const titleOf = (lvl) => TITLES[Math.min(TITLES.length - 1, lvl)] || 'Mogul';
 
 // ───────── Shop ─────────

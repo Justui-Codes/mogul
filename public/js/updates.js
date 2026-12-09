@@ -3,13 +3,22 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.2.5';
+export const VERSION = '1.2.6';
 export const UPDATES = [
+  {
+    v: '1.2.6', name: 'Plauderpost', icon: '💬', date: 'Dezember 2026',
+    intro: 'Schreib deinen Freunden direkt aus dem Hauptmenü – und finde heraus, ob du noch ein Armer Schlucker bist.',
+    items: [
+      ['💬', 'Nachrichten an Freunde', 'Im Hauptmenü unter „Nachrichten an Freunde“ (oder über 💬 in der Freundesliste) kannst du Freunden schreiben. Neue Nachrichten kommen sofort an – mit Zähler.'],
+      ['🏷️', 'Neue Rang-Namen', 'Level 1 ist jetzt „Armer Schlucker“, dann geht es über Pfandflaschen-Profi und Taschengeld-Tycoon bis zum Mogul – und darüber hinaus: Goldbad-Schwimmer, Mond-Makler, Besitzer von allem …'],
+      ['👑', 'Mogul-Aura neu', 'Die Aura hat jetzt ihr eigenes Design: Königsviolett und Gold, violett-goldener Strahlenkranz und eine schwebende Krone über der Figur.'],
+    ],
+  },
   {
     v: '1.2.5', name: 'Schutzschild', icon: '🛡', date: 'Dezember 2026',
     intro: 'Ein kleines Sicherheits-Update hinter den Kulissen.',
     items: [
-      ['🛡', 'Admin-Rechte geschützt', 'Admin-Rechte können nicht mehr weitergegeben werden – auch nicht über alte Sicherungen.'],
+      ['🛡', 'Admin-Rechte geschützt', 'Nur noch der Besitzer kann Admin-Rechte vergeben – und alte Sicherungen bringen keine mehr mit.'],
     ],
   },
   {

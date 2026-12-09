@@ -11,6 +11,7 @@ import * as chat from './chat.js';
 import { openFeedback, fb } from './feedback.js';
 import { openLeaderboard } from './leaderboard.js';
 import { openChest } from './chest.js';
+import { openMessages, refreshUnread, onIncoming, DM } from './dm.js';
 import { openUpdates, hasNew, VERSION, UPDATES } from './updates.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
@@ -196,6 +197,7 @@ function renderHome() {
       h('button', { class: 'btn blue' + (A.server && p ? '' : ' dim'), onclick: onl(renderCreate) }, h('span', { class: 'ic' }, '🌐'), 'Raum erstellen'),
       h('button', { class: 'btn ghost' + (A.server && p ? '' : ' dim'), onclick: onl(() => renderJoin()) }, h('span', { class: 'ic' }, '🔑'), 'Beitreten')));
   if (p && !PF.isExpired(p.id)) stack.append(chestButton(p));
+  if (p && !PF.isExpired(p.id)) stack.append(h('button', { class: 'btn blue sm dm-home', onclick: () => (A.server ? openMessages() : needServer()) }, '💬 Nachrichten an Freunde', h('em', { class: 'badge dm-count', hidden: !DM.unread }, String(DM.unread))));
   stack.append(h('div', { class: 'duo small' },
     h('button', { class: 'btn ghost sm', onclick: () => (A.server ? openLeaderboard() : needServer()) }, '🏆 Rangliste'),
     h('button', { class: 'btn ghost sm', onclick: () => { openUpdates(); setTimeout(renderHome, 50); } }, `🆕 Update ${VERSION}`, hasNew() ? h('span', { class: 'newdot' }) : null)));
@@ -566,6 +568,7 @@ function renderFriends() {
     else if (inRoom) row.append(h('span', { class: 'tag on' }, 'im Raum'));
     else if (st.s?.joinable && st.s.room) row.append(h('button', { class: 'btn sm good', onclick: () => joinRoom(st.s.room) }, '🎲 Beitreten'));
     else if (st.cls === 'on' && !A.remote) row.append(h('button', { class: 'btn sm blue', onclick: () => createAndInvite(f) }, '🎲 Spielen'));
+    if (A.server) row.append(h('button', { class: 'icon-btn sm', title: 'Nachricht schreiben', onclick: () => openMessages(f.code) }, '💬'));
     row.append(h('button', { class: 'icon-btn sm', title: 'Entfernen', onclick: () => openModal('unfriend', (card) => card.append(h('h3', {}, `${f.name || f.code} entfernen?`),
       h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('unfriend') }, 'Behalten'),
         h('button', { class: 'btn bad', onclick: () => { closeModal('unfriend'); PF.removeFriend(p, f.code); syncPresence(); renderFriends(); } }, 'Entfernen'))), { mw: 420 }) }, '🗑'));
@@ -1068,7 +1071,7 @@ async function openAccount(id) {
         h('input', { class: 'nm', type: 'text', autocomplete: 'off', placeholder: 'Neues Passwort (min. 6 Zeichen)', oninput: (e) => { f.pw = e.target.value; } }),
         h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'password', password: f.pw }, `Neues Passwort für ${a.name} gesetzt`) }, 'Setzen')),
       h('div', { class: 'ac-quick' },
-        self || !a.admin ? null : h('button', { class: 'btn sm ' + (a.admin ? 'ghost' : 'blue'), onclick: () => refresh({ op: 'admin', on: !a.admin }, a.admin ? 'Admin-Rechte entzogen' : `${a.name} ist jetzt Admin`) }, a.admin ? 'Admin-Rechte entziehen' : '🛠 Zum Admin machen'),
+        self || !me()?.owner ? null : h('button', { class: 'btn sm ' + (a.admin ? 'ghost' : 'blue'), onclick: () => refresh({ op: 'admin', on: !a.admin }, a.admin ? 'Admin-Rechte entzogen' : `${a.name} ist jetzt Admin`) }, a.admin ? 'Admin-Rechte entziehen' : '🛠 Zum Admin machen'),
         h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'logout' }, 'Auf allen Geräten abgemeldet') }, '🚪 Überall abmelden'),
         self ? null : h('button', { class: 'btn sm bad', onclick: () => confirmAdmin(`Konto ${a.name} löschen?`, `${a.email} – das Konto mit allen Talern und der Statistik ist danach weg.`, async () => { if (await adminDo({ op: 'delete', id }, 'Konto gelöscht')) { closeModal('acc'); renderAdmin(true); } }) }, '🗑 Konto löschen')),
       h('h5', {}, '📊 Statistik'),
@@ -1132,6 +1135,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('focus', () => checkUpdate());
 addEventListener('pageshow', () => checkUpdate());
 presence.on('up', (on) => { if (on) checkUpdate(); });
+presence.on('dm', (m) => onIncoming(m));
+presence.on('up', (on) => { if (on) refreshUnread(); });
+DM.onUnread = (n) => { for (const b of document.querySelectorAll('.dm-count')) { b.textContent = String(n); b.hidden = !n; } };
 
 async function boot() {
   applyLook();
@@ -1142,6 +1148,7 @@ async function boot() {
   if (me()) renderHome(); else { $('#home').innerHTML = ''; show('home'); }
   A.server = await serverAvailable();
   if (A.server) checkUpdate(true);
+  if (A.server && me()) refreshUnread();
   const resume = ls.get('mogul.resume'); ls.del('mogul.resume');
   if (ls.get('mogul.updated')) { ls.del('mogul.updated'); setTimeout(() => toast('✨ Mogul wurde automatisch auf die neueste Version aktualisiert.'), 1200); }
   const next = () => {

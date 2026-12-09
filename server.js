@@ -360,7 +360,7 @@ async function handleApi(req, res, url) {
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 
   // ── Konten ──
-  if (route.startsWith('/api/auth/') || route.startsWith('/api/me') || route === '/api/admin' || route === '/api/invite') {
+  if (route.startsWith('/api/auth/') || route.startsWith('/api/me') || route.startsWith('/api/dm/') || route === '/api/admin' || route === '/api/invite') {
     if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
     const ua = req.headers['user-agent'];
     try {
@@ -375,6 +375,13 @@ async function handleApi(req, res, url) {
       if (route === '/api/auth/logout') { ACC.logout(a, body.token); return json(res, 200, { ok: true }); }
       if (route === '/api/auth/password') { await ACC.changePassword(a, body.old, body.password); return json(res, 200, { ok: true }); }
       if (route === '/api/me') return json(res, 200, { doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
+      if (route === '/api/dm/list') return json(res, 200, ACC.dmOverview(a));
+      if (route === '/api/dm/thread') return json(res, 200, { list: ACC.dmThread(a, body.with) });
+      if (route === '/api/dm/send') {
+        const { m, target } = ACC.dmSend(a, body);
+        pushTo(target.code, { t: 'dm', m, from: { code: a.code, name: a.name, avatar: a.avatar }, n: ACC.dmUnread(target) });
+        return json(res, 200, { m });
+      }
       if (route === '/api/me/chest') {
         const prize = ACC.openChest(a);
         const doc = ACC.pubDoc(a), seal = ACC.sealOf(a);

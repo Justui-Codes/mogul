@@ -18,6 +18,8 @@ export const hooks = { changed: () => {}, gift: () => {}, kicked: () => {}, remo
 export const all = () => accounts.values();
 export const byId = (id) => accounts.get(id) || null;
 export const findCode = (code) => accounts.get(byCode.get(code)) || null;
+// Besitzer: das älteste Konto mit Admin-Rechten
+export const ownerOf = () => [...accounts.values()].filter((x) => x.admin === true).sort((x, y) => (x.created || 0) - (y.created || 0))[0] || null;
 export const isAdmin = (a) => !!a && (a.admin === true || ADMIN_EMAILS.includes(a.email));
 export const count = () => accounts.size;
 
@@ -40,6 +42,9 @@ export async function init(dataDir) {
         for (const row of r.rows) index(row.data);
         await db.query('CREATE TABLE IF NOT EXISTS ideas (id text PRIMARY KEY, data jsonb NOT NULL, created timestamptz NOT NULL DEFAULT now())');
         ideas = (await db.query('SELECT data FROM ideas ORDER BY created DESC LIMIT 2000')).rows.map((x) => x.data);
+        await db.query('CREATE TABLE IF NOT EXISTS dms (id text PRIMARY KEY, pair text NOT NULL, data jsonb NOT NULL, created timestamptz NOT NULL DEFAULT now())');
+        dms.clear();
+        for (const row of (await db.query('SELECT data FROM (SELECT data, created FROM dms ORDER BY created DESC LIMIT 30000) t ORDER BY created ASC')).rows) dmIndex(row.data);
         break;
       } catch (e) {
         loadErr = e.message; console.warn(`Datenbank nicht erreichbar (${e.message}) – neuer Versuch in 5 s`);
@@ -47,12 +52,14 @@ export async function init(dataDir) {
       }
     }
     console.log(`👤 ${accounts.size} Konten aus der Datenbank geladen.`);
-    console.log(`🛡 Admins: ${[...accounts.values()].filter(isAdmin).map((x) => x.name).join(', ') || 'keiner'}`);
+    console.log(`🛡 Admins: ${[...accounts.values()].filter(isAdmin).map((x) => x.name).join(', ') || 'keiner'} · Besitzer: ${ownerOf()?.name || '–'}`);
   } else {
     file = path.join(dataDir, 'accounts.json');
     try { for (const a of JSON.parse(fs.readFileSync(file, 'utf8'))) index(a); } catch { /* noch keine */ }
     ideaFile = path.join(dataDir, 'ideas.json');
     try { ideas = JSON.parse(fs.readFileSync(ideaFile, 'utf8')); } catch { /* noch keine */ }
+    dmFile = path.join(dataDir, 'dms.json');
+    try { for (const m of JSON.parse(fs.readFileSync(dmFile, 'utf8'))) dmIndex(m); } catch { /* noch keine */ }
     console.log(`👤 ${accounts.size} Konten aus ${file} geladen.` + (process.env.RENDER ? ' ⚠️  Ohne DATABASE_URL gehen Konten beim Neustart verloren!' : ''));
   }
   loaded = true; loadErr = null;
@@ -65,6 +72,52 @@ export const readyError = () => loadErr;
 
 // ───────── Verbesserungsvorschläge ─────────
 let ideas = [], ideaFile = null;
+
+// ── Direktnachrichten zwischen Freunden ──
+const dms = new Map(); // "CODE1|CODE2" → [{ id, from, to, text, at }]
+let dmFile = null, dmFileT = null;
+const pairOf = (x, y) => [x, y].sort().join('|');
+function dmIndex(m) { const k = pairOf(m.from, m.to); const l = dms.get(k) || []; l.push(m); if (l.length > 200) l.splice(0, l.length - 200); dms.set(k, l); }
+async function dmStore(m) {
+  try {
+    if (db) await db.query('INSERT INTO dms (id, pair, data) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [m.id, pairOf(m.from, m.to), m]);
+    else if (dmFile) { clearTimeout(dmFileT); dmFileT = setTimeout(() => { try { fs.mkdirSync(path.dirname(dmFile), { recursive: true }); fs.writeFileSync(dmFile + '.tmp', JSON.stringify([...dms.values()].flat())); fs.renameSync(dmFile + '.tmp', dmFile); } catch (e) { console.warn('Nachrichten speichern:', e.message); } }, 300); }
+  } catch (e) { console.warn('Nachricht speichern:', e.message); }
+}
+export function dmSend(a, b) {
+  const to = String(b.to || '').toUpperCase();
+  const text = String(b.text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 500);
+  if (!text) throw new Error('Nachricht ist leer.');
+  if (to === a.code) throw new Error('Das bist du selbst 😉');
+  const t = findCode(to); if (!t) throw new Error('Diesen Spieler gibt es nicht.');
+  if (!a.friends.some((f) => f.code === to)) throw new Error('Du kannst nur deinen Freunden schreiben.');
+  const key = 'dm:' + a.id; if (limited(key, 60)) throw new Error('Nicht so schnell – warte kurz.'); note(key);
+  const m = { id: 'm' + crypto.randomBytes(6).toString('hex'), from: a.code, to, text, at: Date.now() };
+  dmIndex(m); dmStore(m);
+  a.dmRead = { ...(a.dmRead || {}), [to]: m.at }; save(a);
+  return { m, target: t };
+}
+export function dmThread(a, withCode) {
+  const code = String(withCode || '').toUpperCase();
+  const list = (dms.get(pairOf(a.code, code)) || []).slice(-100);
+  a.dmRead = { ...(a.dmRead || {}), [code]: Date.now() }; save(a);
+  return list;
+}
+export function dmUnread(a) {
+  let n = 0;
+  for (const f of a.friends) for (const m of dms.get(pairOf(a.code, f.code)) || []) if (m.from === f.code && m.at > (a.dmRead?.[f.code] || 0)) n++;
+  return n;
+}
+export function dmOverview(a) {
+  const list = a.friends.map((f) => {
+    const l = dms.get(pairOf(a.code, f.code)) || [], last = l[l.length - 1] || null;
+    const unread = l.filter((m) => m.from === f.code && m.at > (a.dmRead?.[f.code] || 0)).length;
+    const o = findCode(f.code);
+    return { code: f.code, name: o?.name || f.name || 'Spieler', avatar: o?.avatar || f.avatar || null, last: last && { text: last.text.slice(0, 80), at: last.at, mine: last.from === a.code }, unread };
+  });
+  list.sort((x, y) => (y.last?.at || 0) - (x.last?.at || 0));
+  return { list, unread: list.reduce((s, x) => s + x.unread, 0) };
+}
 export const IDEA_CATS = { idea: '💡 Idee', bug: '🐞 Fehler', look: '🎨 Aussehen', other: '💬 Sonstiges' };
 async function storeIdea(it, del = false) {
   try {
@@ -319,7 +372,7 @@ export function restore(b, ua) {
 export function pubDoc(a) {
   const { pw, sessions, note, ...rest } = a;
   const friends = a.friends.map((f) => { const o = findCode(f.code); return o ? { ...f, name: o.name, avatar: o.avatar } : f; });
-  return { ...rest, friends, admin: isAdmin(a), lvl: levelOf(a.xp) };
+  return { ...rest, friends, admin: isAdmin(a), owner: ownerOf()?.id === a.id, lvl: levelOf(a.xp) };
 }
 export const pubPerson = (a) => ({ code: a.code, name: a.name, avatar: a.avatar, lvl: levelOf(a.xp) });
 
@@ -518,9 +571,9 @@ export async function admin(me, b, online) {
     case 'admin': {
       if (!b.on && a.id === me.id) throw new Error('Du kannst dir die Admin-Rechte nicht selbst nehmen.');
       if (!b.on && ADMIN_EMAILS.includes(a.email)) throw new Error('Dieses Konto ist über ADMIN_EMAILS auf dem Server als Admin eingetragen.');
-      // Festgelegt vom Besitzer: Es gibt nur einen Admin – neue Admin-Rechte können in der App nicht vergeben werden.
-      if (b.on) throw new Error('Admin-Rechte können nicht vergeben werden.');
-      a.admin = false; break;
+      // Nur der Besitzer (das älteste Admin-Konto) darf Admins ernennen oder entfernen.
+      if (ownerOf()?.id !== me.id) throw new Error('Nur der Besitzer kann Admin-Rechte vergeben oder entziehen.');
+      a.admin = !!b.on; break;
     }
     case 'password': { const bad = pwProblem(b.password); if (bad) throw new Error(bad); a.pw = await hashPw(b.password); break; }
     case 'logout': for (const s of a.sessions) byToken.delete(s.h); a.sessions = []; hooks.kicked(a); break;
