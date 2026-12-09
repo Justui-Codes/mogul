@@ -15,18 +15,26 @@ die() { echo -e "\n\033[1;31m✗ $*\033[0m"; exit 1; }
 # Installation im Container bzw. auf dem Server (Debian/Ubuntu)
 install_inner() { cat <<'INNER'
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq curl git ca-certificates gnupg >/dev/null
-curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1
-apt-get install -y -qq nodejs >/dev/null
+export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
+step() { echo "   … $*"; }
+step "Pakete aktualisieren (1/5)"
+apt-get update -qq 2>/dev/null
+apt-get install -y -qq curl git ca-certificates gnupg >/dev/null 2>&1
+if ! command -v node >/dev/null; then
+  step "Node.js herunterladen (2/5) – das dauert am längsten, bitte nicht abbrechen"
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1
+  apt-get install -y -qq nodejs >/dev/null 2>&1
+fi
+step "Node.js $(node --version) ist da (3/5)"
 useradd -r -m -d /opt/mogul-home -s /usr/sbin/nologin mogul 2>/dev/null || true
-git clone -q "$REPO" /opt/mogul
+step "Mogul von GitHub holen (4/5)"
+[ -d /opt/mogul/.git ] || { rm -rf /opt/mogul; git clone -q "$REPO" /opt/mogul; }
 mkdir -p /opt/mogul-data
-cd /opt/mogul && npm install --omit=dev --silent
+cd /opt/mogul && npm install --omit=dev --silent --no-audit --no-fund
+step "Dienst einrichten (5/5)"
 chown -R mogul:mogul /opt/mogul /opt/mogul-data
 
-cat > /etc/mogul.env <<EOF
+[ -f /etc/mogul.env ] || cat > /etc/mogul.env <<EOF
 PORT=$PORT
 DATA_DIR=/opt/mogul-data
 RESTORE_SECRET=$SECRET
@@ -111,15 +119,22 @@ fi
 
 # Schon installiert? Dann nur aktualisieren.
 EXIST=$(pct list | awk -v n="$HOSTNAME_CT" '$NF==n {print $1}' | head -1 || true)
+ID=""
 if [ -n "$EXIST" ]; then
-  say "Container »$HOSTNAME_CT« (ID $EXIST) gibt es schon – ich aktualisiere nur das Spiel."
   pct start "$EXIST" 2>/dev/null || true
-  pct exec "$EXIST" -- bash -c "/usr/local/bin/mogul-update force"
-  IP=$(pct exec "$EXIST" -- hostname -I | awk '{print $1}')
-  say "Fertig! Spiel: http://$IP:$PORT"
-  exit 0
+  sleep 3
+  if pct exec "$EXIST" -- test -x /usr/local/bin/mogul-update; then
+    say "Container »$HOSTNAME_CT« (ID $EXIST) gibt es schon – ich aktualisiere nur das Spiel."
+    pct exec "$EXIST" -- bash -c "/usr/local/bin/mogul-update force"
+    IP=$(pct exec "$EXIST" -- hostname -I | awk '{print $1}')
+    say "Fertig! Spiel: http://$IP:$PORT"
+    exit 0
+  fi
+  say "Container »$HOSTNAME_CT« (ID $EXIST) ist noch nicht fertig eingerichtet – ich mache dort weiter."
+  ID="$EXIST"
 fi
 
+if [ -z "$ID" ]; then
 say "Suche Debian-12-Vorlage …"
 pveam update >/dev/null
 TPL=$(pveam available --section system | awk '/debian-12-standard/ {print $2}' | sort -V | tail -1)
@@ -138,13 +153,14 @@ pct create "$ID" "$TSTORE:vztmpl/$TPL" \
   --hostname "$HOSTNAME_CT" --cores 1 --memory 512 --swap 512 \
   --rootfs "$RSTORE:8" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" \
   --unprivileged 1 --features nesting=1 --onboot 1 --start 1 >/dev/null
+fi
 
 say "Warte auf Netzwerk …"
 for i in $(seq 1 60); do pct exec "$ID" -- bash -c "getent hosts deb.debian.org >/dev/null" 2>/dev/null && break; sleep 2; done
 
 SECRET=$(openssl rand -hex 32)
-say "Installiere Node.js und das Spiel (dauert 2–4 Minuten) …"
-install_inner | pct exec "$ID" -- env REPO="$REPO" PORT="$PORT" SECRET="$SECRET" bash -s
+say "Installiere Node.js und das Spiel (dauert 2–5 Minuten – bitte warten, nicht abbrechen) …"
+install_inner | pct exec "$ID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 REPO="$REPO" PORT="$PORT" SECRET="$SECRET" bash -s
 
 sleep 3
 IP=$(pct exec "$ID" -- hostname -I | awk '{print $1}')
