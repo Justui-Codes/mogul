@@ -194,7 +194,7 @@ export function addIdea(b, ip, ua) {
 const GH_REPO = process.env.GITHUB_REPO || 'Justui-Codes/mogul';
 export const canQueue = () => !!process.env.GITHUB_TOKEN;
 async function queueIdea(it, me) {
-  if (!process.env.GITHUB_TOKEN) throw new Error('Auf dem Server fehlt GITHUB_TOKEN – bitte bei Render unter „Environment“ eintragen.');
+  if (!process.env.GITHUB_TOKEN) throw new Error('Auf dem Server fehlt GITHUB_TOKEN – bitte in /etc/mogul.env eintragen (siehe README).');
   if (it.queued) throw new Error(`Schon übergeben (Aufgabe #${it.queued.num}).`);
   const first = it.text.split('\n')[0].slice(0, 70);
   // Öffentliches Projekt: keine Namen oder E-Mails der Spieler, nur Kategorie und Text
