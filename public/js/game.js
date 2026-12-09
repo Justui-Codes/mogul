@@ -11,6 +11,7 @@ import { settle, levelInfo, titleOf } from './profile.js';
 import { tokBadge, avatar, coinsEl, xpBar, miniHouse, miniHotel, buildSlots, num } from './ui.js';
 import { sfx, setSfx, setMusic, isSfx, isMusic, unlock } from './sfx.js';
 import * as fx from './fx.js';
+import { openFeedback } from './feedback.js';
 import { $, h, toast, openModal, closeModal, isOpen, refreshModals, closeAllModals } from './dom.js';
 import { ls } from './net.js';
 
@@ -761,7 +762,8 @@ function openMenu() {
       tog('🔍', 'Brett beim Würfeln vergrößern', zoomOn(), (x) => { ls.set('mogul.zoom', x); applyFocus(); openMenu(); }),
       tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); })));
     const game = h('div', { class: 'msec' }, h('h5', {}, 'Spiel'),
-      h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')));
+      h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')),
+      h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '💡'), h('span', { class: 'ml' }, 'Verbesserung vorschlagen'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openFeedback('Spiel'); } }, 'Schreiben')));
     const v = viewer();
     if (v !== null) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🏗️'), h('span', { class: 'ml' }, 'Bauen & Hypotheken'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openManage(v); } }, 'Öffnen')));
     if (G.session.mode === 'remote' && G.room) {

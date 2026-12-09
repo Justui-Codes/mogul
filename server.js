@@ -191,6 +191,8 @@ ACC.hooks.changed = (a) => {
 };
 ACC.hooks.gift = (a, coins, note) => pushTo(a.code, { t: 'gift', coins, note });
 ACC.hooks.kicked = (a) => { pushTo(a.code, { t: 'kicked' }); const p = people.get(a.code); if (p) for (const res of p.conns) { try { res.end(); } catch { /* */ } } };
+// Neuer Vorschlag → allen Admins, die gerade online sind, Bescheid geben
+ACC.hooks.idea = (it) => { for (const a of ACC.all()) if (ACC.isAdmin(a) && a.code) pushTo(a.code, { t: 'idea', item: { id: it.id, cat: it.cat, text: it.text.slice(0, 80), from: it.from.name }, n: ACC.ideasNew() }); };
 ACC.hooks.removed = (a) => { setWatch(a, true); notifyStatus(a.code); people.delete(a.code); };
 
 // Neue Freunde: Anfrage beim anderen Konto hinterlegen (bleibt gespeichert, bis sie beantwortet ist)
@@ -219,7 +221,7 @@ function presenceStream(req, res, url) {
   const p = person(a.code);
   res.write('retry: 3000\n\n');
   p.conns.add(res); p.seen = Date.now();
-  res.write(`data: ${JSON.stringify({ t: 'hello', doc: ACC.pubDoc(a), seal: ACC.sealOf(a), friends: friendList(a) })}\n\n`);
+  res.write(`data: ${JSON.stringify({ t: 'hello', doc: ACC.pubDoc(a), seal: ACC.sealOf(a), friends: friendList(a), ideas: ACC.isAdmin(a) ? ACC.ideasNew() : undefined })}\n\n`);
   notifyStatus(a.code);
   const hb = setInterval(() => { try { res.write(': ♥\n\n'); } catch { /* */ } }, 20000);
   req.on('close', () => {
@@ -399,6 +401,12 @@ async function handleApi(req, res, url) {
       pushTo(to, { t: 'invite', from: ACC.pubPerson(a), room: room.code, n: room.seats.length, at: Date.now() });
       return json(res, 200, { ok: true });
     } catch (e) { return fail(res, e.message); }
+  }
+
+  // Verbesserungsvorschlag (auch ohne Konto)
+  if (route === '/api/idea') {
+    if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
+    try { return json(res, 200, ACC.addIdea(body, ip, req.headers['user-agent'])); } catch (e) { return fail(res, e.message, 429); }
   }
 
   if (route === '/api/create') {

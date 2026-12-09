@@ -8,6 +8,7 @@ import { sfx, unlock } from './sfx.js';
 import * as fx from './fx.js';
 import * as PF from './profile.js';
 import * as chat from './chat.js';
+import { openFeedback } from './feedback.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
 const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
@@ -58,7 +59,9 @@ function socialChanged() {
 }
 presence.on('status', socialChanged);
 presence.on('up', socialChanged);
-presence.on('account', (m) => PF.onPush(m.doc, m.seal));
+presence.on('account', (m) => { PF.onPush(m.doc, m.seal); if (m.ideas !== undefined) { A.ideas = m.ideas; if (A.screen === 'home') renderHome(); } });
+// Neuer Verbesserungsvorschlag (nur Admins bekommen das)
+presence.on('idea', (m) => { A.ideas = m.n; sfx.pop(); toast(`💡 Neuer Vorschlag von ${m.item.from}: ${m.item.text}${m.item.text.length >= 80 ? '…' : ''}`); if (A.screen === 'home') renderHome(); if (isOpen('ideas')) openIdeas(); });
 presence.on('kicked', () => { PF.refreshAll(); });
 PF.on('restored', () => syncPresence(true)); // Konto nach Server-Neustart aus der Sicherung zurückgeholt
 presence.on('friendreq', (m) => { sfx.pop(); toast(`👋 ${m.from.name || 'Jemand'} möchte dein Freund sein`); socialChanged(); });
@@ -135,7 +138,7 @@ function renderHome() {
   const top = p ? h('div', { class: 'topbar' },
     h('button', { class: 'pchip', onclick: () => renderProfile() }, avatar(p.avatar), h('div', { class: 'pc-txt' }, h('b', {}, p.name), xpBar(p.xp))),
     h('div', { class: 'tb-right' },
-      p.admin ? h('button', { class: 'chipbtn admin', onclick: () => renderAdmin() }, h('span', { class: 'ci' }, '🛠'), h('span', { class: 'cl' }, 'Admin')) : null,
+      p.admin ? h('button', { class: 'chipbtn admin', onclick: () => renderAdmin() }, h('span', { class: 'ci' }, '🛠'), h('span', { class: 'cl' }, 'Admin'), A.ideas ? h('em', { class: 'badge' }, A.ideas) : null) : null,
       h('button', { class: 'chipbtn coinsbtn', onclick: () => renderShop() }, coinsEl(p.coins)),
       h('button', { class: 'chipbtn', onclick: () => renderShop() }, h('span', { class: 'ci' }, '🛒'), h('span', { class: 'cl' }, 'Shop')),
       h('button', { class: 'chipbtn', onclick: () => renderFriends() }, h('span', { class: 'ci' }, '👥'), h('span', { class: 'cl' }, 'Freunde'),
@@ -165,6 +168,7 @@ function renderHome() {
   if (p) stack.append(h('div', { class: 'duo small' },
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('stats') }, '📊 Statistik'),
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('profiles') }, '👤 Konten')));
+  stack.append(h('button', { class: 'btn ghost sm fb-home', onclick: () => openFeedback('Start') }, '💡 Verbesserung vorschlagen'));
   hero.append(stack);
   if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume, Freunde und das Speichern deiner Taler brauchen den Mogul-Server.'));
   if (isIOS && !standalone && !ls.get('mogul.hintHidden')) {
@@ -846,6 +850,7 @@ async function renderAdmin(reload = true) {
       h('button', { class: 'btn ghost sm', onclick: () => giveAll() }, '🎁 Allen Taler geben'),
       h('button', { class: 'btn ghost sm', onclick: () => exportAll() }, '💾 Sicherung'),
       h('button', { class: 'btn ghost sm', onclick: () => openTransfer() }, '📦 Umzug'),
+      h('button', { class: 'btn ghost sm' + (A.ideas ? ' gold' : ''), onclick: () => openIdeas() }, `💡 Vorschläge${A.ideas ? ` (${A.ideas} neu)` : ''}`),
       h('button', { class: 'btn ghost sm', onclick: () => { sfx.tap(); renderAdmin(true); } }, '↻ Aktualisieren')));
   const list = h('div', { class: 'ad-list' });
   const drawList = () => {
@@ -876,6 +881,36 @@ function giveAll() {
     h('div', { class: 'field' }, h('label', {}, 'Nachricht (optional)'), h('input', { class: 'nm', maxlength: 14, placeholder: 'z. B. Testrunde', oninput: (e) => { f.note = e.target.value; } })),
     h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('giveall') }, 'Abbrechen'),
       h('button', { class: 'btn good', onclick: async () => { closeModal('giveall'); if (await adminDo({ op: 'coinsAll', delta: f.n, note: f.note }, `${num(f.n)} Taler an alle verteilt`)) renderAdmin(true); } }, 'Verteilen'))), { mw: 440 });
+}
+
+// ───── Verbesserungsvorschläge lesen (Admin) ─────
+const IV = { list: null, cats: {}, filter: 'open' };
+async function openIdeas() {
+  const r = await adminDo({ op: 'ideas' }); if (!r) return;
+  IV.list = r.list; IV.cats = r.cats;
+  const draw = (card) => {
+    card.innerHTML = '';
+    const open = IV.list.filter((i) => !i.done), done = IV.list.filter((i) => i.done);
+    const shown = IV.filter === 'open' ? open : IV.filter === 'done' ? done : IV.list;
+    card.append(h('h3', {}, '💡 Verbesserungsvorschläge'),
+      tabs([['open', `Offen (${open.length})`], ['done', `Erledigt (${done.length})`], ['all', 'Alle']], IV.filter, (t) => { IV.filter = t; draw(card); }));
+    const list = h('div', { class: 'ideas' });
+    if (!shown.length) list.append(h('div', { class: 'empty' }, IV.filter === 'open' ? 'Keine offenen Vorschläge 🎉' : 'Nichts da.'));
+    for (const it of shown) {
+      const set = async (patch) => { const x = await adminDo({ op: 'ideaSet', iid: it.id, ...patch }); if (x) { Object.assign(it, x.item); draw(card); } };
+      list.append(h('div', { class: 'idea' + (it.done ? ' done' : '') + (it.seen ? '' : ' new') },
+        h('div', { class: 'ih' }, avatar(it.from?.avatar || '👤'), h('div', { class: 'im' }, h('b', {}, it.from?.name || 'Gast', it.seen ? null : h('span', { class: 'tag on' }, 'neu')),
+          h('small', {}, `${IV.cats[it.cat] || it.cat} · ${new Date(it.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${it.where ? ' · ' + it.where : ''}${it.from?.email ? ' · ' + it.from.email : ''}`))),
+        h('div', { class: 'it' }, it.text),
+        h('div', { class: 'ia' },
+          h('button', { class: 'btn sm ' + (it.done ? 'ghost' : 'good'), onclick: () => set({ done: !it.done, seen: true }) }, it.done ? '↩︎ Wieder öffnen' : '✓ Erledigt'),
+          h('button', { class: 'btn sm bad', onclick: async () => { if (await adminDo({ op: 'ideaDel', iid: it.id })) { IV.list = IV.list.filter((x) => x !== it); draw(card); } } }, '🗑'))));
+    }
+    card.append(list, h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('ideas') }, 'Schließen')));
+  };
+  openModal('ideas', draw, { mw: 720, onClose: () => { renderAdmin(false); } });
+  // Beim Öffnen gilt alles als gesehen
+  if (A.ideas) { await adminDo({ op: 'ideasSeen' }); A.ideas = 0; }
 }
 
 // Umzug auf einen anderen Server: Konten samt Passwörtern exportieren bzw. importieren

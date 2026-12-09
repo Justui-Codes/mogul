@@ -14,7 +14,7 @@ const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || '').toLowerCase().split(
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_SESSIONS = 12;
 
-export const hooks = { changed: () => {}, gift: () => {}, kicked: () => {}, removed: () => {} };
+export const hooks = { changed: () => {}, gift: () => {}, kicked: () => {}, removed: () => {}, idea: () => {} };
 export const all = () => accounts.values();
 export const byId = (id) => accounts.get(id) || null;
 export const findCode = (code) => accounts.get(byCode.get(code)) || null;
@@ -38,6 +38,8 @@ export async function init(dataDir) {
         await db.query('CREATE TABLE IF NOT EXISTS accounts (id text PRIMARY KEY, email text UNIQUE NOT NULL, data jsonb NOT NULL, updated timestamptz NOT NULL DEFAULT now())');
         const r = await db.query('SELECT data FROM accounts');
         for (const row of r.rows) index(row.data);
+        await db.query('CREATE TABLE IF NOT EXISTS ideas (id text PRIMARY KEY, data jsonb NOT NULL, created timestamptz NOT NULL DEFAULT now())');
+        ideas = (await db.query('SELECT data FROM ideas ORDER BY created DESC LIMIT 2000')).rows.map((x) => x.data);
         break;
       } catch (e) {
         loadErr = e.message; console.warn(`Datenbank nicht erreichbar (${e.message}) – neuer Versuch in 5 s`);
@@ -48,6 +50,8 @@ export async function init(dataDir) {
   } else {
     file = path.join(dataDir, 'accounts.json');
     try { for (const a of JSON.parse(fs.readFileSync(file, 'utf8'))) index(a); } catch { /* noch keine */ }
+    ideaFile = path.join(dataDir, 'ideas.json');
+    try { ideas = JSON.parse(fs.readFileSync(ideaFile, 'utf8')); } catch { /* noch keine */ }
     console.log(`👤 ${accounts.size} Konten aus ${file} geladen.` + (process.env.RENDER ? ' ⚠️  Ohne DATABASE_URL gehen Konten beim Neustart verloren!' : ''));
   }
   loaded = true; loadErr = null;
@@ -55,6 +59,34 @@ export async function init(dataDir) {
 export const isReady = () => loaded;
 export const isPersistent = () => !!db;
 export const readyError = () => loadErr;
+
+// ───────── Verbesserungsvorschläge ─────────
+let ideas = [], ideaFile = null;
+export const IDEA_CATS = { idea: '💡 Idee', bug: '🐞 Fehler', look: '🎨 Aussehen', other: '💬 Sonstiges' };
+async function storeIdea(it, del = false) {
+  try {
+    if (db) { if (del) await db.query('DELETE FROM ideas WHERE id = $1', [it.id]); else await db.query('INSERT INTO ideas (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data', [it.id, it]); }
+    else if (ideaFile) { fs.mkdirSync(path.dirname(ideaFile), { recursive: true }); fs.writeFileSync(ideaFile + '.tmp', JSON.stringify(ideas)); fs.renameSync(ideaFile + '.tmp', ideaFile); }
+  } catch (e) { console.warn('Vorschlag speichern:', e.message); }
+}
+export function addIdea(b, ip, ua) {
+  const text = String(b.text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 1500);
+  if (text.length < 3) throw new Error('Schreib bitte ein paar Worte mehr.');
+  const a = auth(b.token);
+  const key = 'idea:' + (a ? a.id : ip);
+  if (limited(key, 6)) throw new Error('Danke! Du hast gerade schon einiges geschickt – versuch es in ein paar Minuten wieder.');
+  note(key);
+  const it = {
+    id: 'i' + crypto.randomBytes(6).toString('hex'), at: Date.now(), text, cat: b.cat in IDEA_CATS ? b.cat : 'idea',
+    from: a ? { id: a.id, name: a.name, avatar: a.avatar, email: a.email } : { name: cleanName(b.name, 'Gast'), avatar: '👤' },
+    where: String(b.where || '').slice(0, 40), ua: String(ua || '').slice(0, 120), done: false, seen: false,
+  };
+  ideas.unshift(it); if (ideas.length > 2000) ideas.length = 2000;
+  storeIdea(it); hooks.idea(it);
+  console.log(`💡 Vorschlag von ${it.from.name}: ${text.slice(0, 60)}`);
+  return { ok: true };
+}
+export const ideasNew = () => ideas.filter((i) => !i.seen).length;
 
 function index(a) {
   if (!a?.id || !a.email) return;
@@ -314,6 +346,16 @@ export async function admin(me, b, online) {
     console.log(`📦 Umzug: ${added} Konten übernommen, ${skipped} übersprungen.`);
     return { ok: true, added, skipped };
   }
+  if (op === 'ideas') return { list: ideas.slice(0, 500), cats: IDEA_CATS };
+  if (op === 'ideaSet' || op === 'ideaDel') {
+    const it = ideas.find((i) => i.id === b.iid); if (!it) throw new Error('Vorschlag nicht gefunden.');
+    if (op === 'ideaDel') { ideas = ideas.filter((i) => i !== it); storeIdea(it, true); return { ok: true }; }
+    if (b.done !== undefined) it.done = !!b.done;
+    if (b.seen !== undefined) it.seen = !!b.seen;
+    if (b.reply !== undefined) it.reply = String(b.reply).slice(0, 500);
+    storeIdea(it); return { ok: true, item: it };
+  }
+  if (op === 'ideasSeen') { for (const i of ideas) if (!i.seen) { i.seen = true; storeIdea(i); } return { ok: true }; }
   if (op === 'coinsAll') {
     const d = Math.trunc(+b.delta); if (!Number.isFinite(d) || !d || Math.abs(d) > 100000) throw new Error('Ungültiger Betrag.');
     for (const a of accounts.values()) { a.coins = Math.max(0, a.coins + d); save(a); hooks.changed(a); if (d > 0) hooks.gift(a, d, cleanName(b.note, '')); }
