@@ -632,6 +632,13 @@ const H = {
     else sfx.error();
   },
 
+  async autoBankrupt(e) {
+    const p = G.cur.players[e.pid] || {};
+    sfx.error(); banner('Zahlungsunfähig!', 'rgba(143,20,40,.94)', '💀', 1900);
+    toast(`${p.name || 'Jemand'} muss ${fmt(e.amount)} zahlen, hätte aber selbst nach Verkauf aller Häuser und Straßen nur ${fmt(e.have)} – automatisch pleite.`, 'err');
+    await fx.sleep(900);
+  },
+
   async bankrupt(e) {
     sfx.bankrupt(); board.removeToken(e.pid); G.disp.out[e.pid] = true;
     fx.stamp('PLEITE', '#8f1428'); fx.shake(G.cards[e.pid]?.el); fx.shake($('#stage'), 'shake-all');

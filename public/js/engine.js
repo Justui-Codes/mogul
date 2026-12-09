@@ -259,6 +259,13 @@ function charge(p, amount, to, why, cont = null) {
   if (p.cash >= amount) { transfer(p.id, to, amount, why); return true; }
   S.debt = { pid: p.id, amount, to, why, cont };
   S.phase = 'debt';
+  if (liquidValue(S, p.id) < amount) {
+    // Selbst wenn alles verkauft und verpfändet wird, reicht es nicht → automatisch pleite
+    log(`${p.name} muss ${fmt(amount)} zahlen (${why}), kann aber selbst mit allen Häusern und Straßen nur ${fmt(liquidValue(S, p.id))} aufbringen.`);
+    E.push({ t: 'autoBankrupt', pid: p.id, amount, have: liquidValue(S, p.id) });
+    bankrupt(p);
+    return false;
+  }
   E.push({ t: 'debt', pid: p.id, amount, to, why });
   log(`${p.name} muss ${fmt(amount)} zahlen (${why}), hat aber nur ${fmt(p.cash)}. Geld beschaffen oder Pleite gehen!`);
   return false;
@@ -268,7 +275,15 @@ function tryResolveDebt() {
   const d = S.debt;
   if (!d || S.phase !== 'debt') return;
   const p = S.players[d.pid];
-  if (p.cash < d.amount) return;
+  if (p.cash < d.amount) {
+    // z. B. nach einem Handel: reicht auch das gesamte Vermögen nicht mehr → automatisch pleite
+    if (liquidValue(S, p.id) < d.amount) {
+      log(`${p.name} kann die ${fmt(d.amount)} auch mit dem gesamten Besitz nicht mehr aufbringen.`);
+      E.push({ t: 'autoBankrupt', pid: p.id, amount: d.amount, have: liquidValue(S, p.id) });
+      bankrupt(p);
+    }
+    return;
+  }
   S.debt = null;
   transfer(d.pid, d.to, d.amount, d.why);
   log(`${p.name} zahlt ${fmt(d.amount)} (${d.why}).`);

@@ -6,7 +6,7 @@ import { TILES, OWNABLE, GROUP_TILES, TOKENS } from '../public/js/data.js';
 
 const N = Number(process.argv[2] || 200);
 let errors = 0, finished = 0, stalled = 0, totalTurns = 0, maxTurns = 0, actions = 0;
-const stats = { builds: 0, auctions: 0, jail: 0, bankrupt: 0, trades: 0, cards: 0, goPass: 0, debt: 0, rounds: 0 };
+const stats = { builds: 0, auctions: 0, jail: 0, bankrupt: 0, trades: 0, cards: 0, goPass: 0, debt: 0, autoBankrupt: 0, rounds: 0 };
 
 function check(st, ctx) {
   const fail = (m) => { errors++; console.error(`✗ ${m} (${ctx})`); if (errors > 15) process.exit(1); };
@@ -61,6 +61,7 @@ for (let g = 0; g < N; g++) {
       if (e.t === 'card') stats.cards++;
       if (e.t === 'pay' && e.why === 'Los') stats.goPass++;
       if (e.t === 'debt') stats.debt++;
+      if (e.t === 'autoBankrupt') stats.autoBankrupt++;
       if (e.t === 'win' && e.reason === 'rounds') stats.rounds++;
     }
     st = r.state;
