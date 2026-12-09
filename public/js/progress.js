@@ -170,3 +170,42 @@ export function sanitizeOp(op) {
     default: return null;
   }
 }
+
+// ───────── Truhe (Beta) ─────────
+// Einmal pro Tag (deutsche Zeit). Gezogen wird nur auf dem Server; hier stehen die Regeln, damit jeder die Chancen sieht.
+// Chancen in „pro Million“ – zusammen genau 1.000.000.
+export const CHEST_PPM = 1000000;
+export const CHEST_TIERS = [
+  { id: 'c5', kind: 'coins', coins: 5, ppm: 422000, name: '5 Taler', icon: '🪙' },
+  { id: 'c15', kind: 'coins', coins: 15, ppm: 250000, name: '15 Taler', icon: '🪙' },
+  { id: 'c40', kind: 'coins', coins: 40, ppm: 120000, name: '40 Taler', icon: '💰' },
+  { id: 'common', kind: 'item', rarity: 'common', ppm: 120000, name: 'Gewöhnlicher Gegenstand', icon: '📦', dup: 20 },
+  { id: 'rare', kind: 'item', rarity: 'rare', ppm: 60000, name: 'Seltener Gegenstand', icon: '🔷', dup: 60 },
+  { id: 'epic', kind: 'item', rarity: 'epic', ppm: 25000, name: 'Epischer Gegenstand', icon: '🔮', dup: 200 },
+  { id: 'c250', kind: 'coins', coins: 250, ppm: 2000, name: 'Taler-Jackpot: 250 Taler', icon: '🤑' },
+  { id: 'legend', kind: 'item', rarity: 'legend', ppm: 999, name: 'Legendärer Gegenstand', icon: '🌟', dup: 1000 },
+  { id: 'myth', kind: 'item', rarity: 'myth', ppm: 1, name: 'Mythischer Gegenstand', icon: '💎', dup: 10000 },
+];
+const RAR_MIN = { common: 1, rare: 1500, epic: 5000, legend: 20000, myth: 60000 }, RAR_ORDER = ['common', 'rare', 'epic', 'legend', 'myth'];
+export function chestPool(rarity) {
+  const i = RAR_ORDER.indexOf(rarity), lo = RAR_MIN[rarity], hi = RAR_MIN[RAR_ORDER[i + 1]] ?? Infinity;
+  return Object.entries(CATALOG).flatMap(([cat, c]) => c.items.filter((it) => it.price >= lo && it.price < hi).map((it) => ({ cat, id: it.id, it })));
+}
+export const chestDay = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+export const chestReady = (p, t = Date.now()) => !p?.chest || p.chest.day !== chestDay(t);
+// Ziehung: r = Zufallszahl 0 … 999.999 (vom Server), pick = Zufallszahl für die Auswahl im Pool
+export function chestRoll(p, r, pick) {
+  let acc = 0, tier = CHEST_TIERS[0];
+  for (const t of CHEST_TIERS) { acc += t.ppm; if (r < acc) { tier = t; break; } }
+  if (tier.kind === 'coins') return { tier: tier.id, coins: tier.coins };
+  const pool = chestPool(tier.rarity), fresh = pool.filter((x) => !owns(p, x.cat, x.id));
+  if (!fresh.length) return { tier: tier.id, coins: tier.dup, dup: true };
+  const x = fresh[pick % fresh.length];
+  return { tier: tier.id, cat: x.cat, id: x.id };
+}
+export function chestApply(p, prize, t = Date.now()) {
+  if (prize.coins) p.coins += prize.coins;
+  if (prize.cat && !p.owned.includes(`${prize.cat}:${prize.id}`)) p.owned.push(`${prize.cat}:${prize.id}`);
+  const n = (p.chest?.n || 0) + 1;
+  p.chest = { day: chestDay(t), n, last: { ...prize, at: t } };
+}

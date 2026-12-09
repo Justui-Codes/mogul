@@ -10,7 +10,7 @@ export const num = (n) => Math.round(n).toLocaleString('de-DE');
 export const tokBadge = (id, color, extra = {}) => h('div', { class: 'tok ' + (extra.cls || ''), style: `--c:${color || tokOf(id).color};${extra.style || ''}` }, tokOf(id).emoji, extra.avatar ? h('i', { class: 'tav' }, extra.avatar) : null);
 
 // Silberne (oder veredelte) Spielfigur auf farbigem Sockel – wie auf dem Brett
-export const pawn = (id, skin = 'silver', color, cls = '') => h('div', { class: `pawnprev skin-${skin} ${cls}`, style: `--c:${color || tokOf(id).color}` }, h('i', { class: 'base' }), h('span', {}, tokOf(id).emoji));
+export const pawn = (id, skin = 'silver', color, cls = '') => h('div', { class: `pawnprev skin-${skin} tk-${id} ${cls}`, style: `--c:${color || tokOf(id).color}` }, h('i', { class: 'base' }), h('i', { class: 'tfx' }), h('span', {}, tokOf(id).emoji));
 
 export const avatar = (av, cls = '') => h('div', { class: 'ava ' + cls }, av || '🙂');
 export const coinsEl = (n, cls = '') => h('span', { class: 'coins ' + cls }, h('i', { class: 'cn' }), h('b', {}, num(n)));

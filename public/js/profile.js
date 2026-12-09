@@ -4,7 +4,7 @@
 import { ls, api } from './net.js';
 import * as P from './progress.js';
 
-export { CATALOG, itemOf, levelOf, levelInfo, titleOf, owns, ownedTokens, TITLES } from './progress.js';
+export { CATALOG, CHEST_TIERS, CHEST_PPM, chestPool, chestReady, chestDay, itemOf, levelOf, levelInfo, titleOf, owns, ownedTokens, TITLES } from './progress.js';
 
 const KEY = 'mogul.accounts';
 let DB = null;
@@ -190,4 +190,14 @@ function markMigrated(id) {
   const old = ls.get('mogul.profiles'); if (!old) return;
   for (const p of old.list) if (p.id === id) p.migrated = true;
   ls.set('mogul.profiles', old);
+}
+
+// Truhe (Beta): der Server zieht, das Gerät übernimmt den neuen Stand
+export async function openChest(id) {
+  const e = entry(id); if (!e) throw new Error('Kein Konto.');
+  await flush().catch(() => {});
+  const r = await api('api/me/chest', { token: e.token });
+  if (r.seal) e.seal = r.seal;
+  rebase(e, r.doc);
+  return r.prize;
 }

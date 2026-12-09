@@ -3,8 +3,18 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.2.3';
+export const VERSION = '1.2.4';
 export const UPDATES = [
+  {
+    v: '1.2.4', name: 'Schatzsuche', icon: '🎁', date: 'Dezember 2026',
+    intro: 'Eine Truhe, die jeden Tag neu gefüllt wird – und mythische Gegenstände, die endlich so aussehen, wie sie kosten.',
+    items: [
+      ['🎁', 'Tägliche Truhe (Beta)', 'Einmal am Tag gratis öffnen: Taler, Shop-Gegenstände oder mit sehr viel Glück etwas Mythisches. Zu finden auf dem Startbildschirm und im Shop.'],
+      ['📊', 'Alle Chancen offen', 'Unter „Wahrscheinlichkeiten anzeigen“ steht für jeden Gewinn die genaue Chance – mythisch ist 1 zu 1.000.000. Gezogen wird fair auf dem Server.'],
+      ['💎', 'Mythisch = episch', 'Geldsack mit Geldregen, Die Bank mit kreisender Münzkrone, Diamant mit Prismen-Halo und Funkeln, Diamant-Brett mit wanderndem Lichtreflex, Diamant- und Imperial-Würfel mit Glanzblitz.'],
+      ['🌌', 'Neue Shop-Karten', 'Mythische Gegenstände haben jetzt doppelt breite Karten mit drehendem Holo-Rahmen und Sternenhimmel.'],
+    ],
+  },
   {
     v: '1.2.3', name: 'Goldrausch', icon: '👑', date: 'Dezember 2026',
     intro: 'Die Mogul-Aura ist jetzt das, was sie für 100.000 Taler sein muss: unübersehbar.',

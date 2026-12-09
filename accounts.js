@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repair, applyOp, sanitizeOp, levelOf, xpForLevel, START_COINS, cleanName, isFriendCode, allPaidItems, emptyStats, itemOf, STAT_KEYS } from './public/js/progress.js';
+import { repair, applyOp, sanitizeOp, levelOf, xpForLevel, START_COINS, cleanName, isFriendCode, allPaidItems, emptyStats, itemOf, STAT_KEYS, chestReady, chestRoll, chestApply, CHEST_TIERS } from './public/js/progress.js';
 import { AVATARS, TOKENS } from './public/js/data.js';
 
 const accounts = new Map();   // id → Konto
@@ -419,6 +419,16 @@ export async function changePassword(a, oldPw, newPw) {
 }
 
 // Änderungen vom Browser anwenden. Liefert je Änderung einen Fehlertext oder null.
+// Truhe (Beta): einmal pro Tag, Zufall nur hier auf dem Server
+export function openChest(a) {
+  if (!chestReady(a)) { const e = new Error('Die Truhe ist heute schon geöffnet – morgen wieder!'); e.status = 429; throw e; }
+  const prize = chestRoll(a, crypto.randomInt(0, 1000000), crypto.randomInt(0, 1000000));
+  chestApply(a, prize);
+  save(a);
+  const tier = CHEST_TIERS.find((t) => t.id === prize.tier);
+  console.log(`🎁 Truhe: ${a.name} zieht ${tier?.name || prize.tier}${prize.id ? ' (' + prize.cat + ':' + prize.id + ')' : ''}${prize.coins ? ' +' + prize.coins + ' Taler' : ''}`);
+  return prize;
+}
 export function applyOps(a, ops) {
   const results = [];
   for (const raw of (Array.isArray(ops) ? ops : []).slice(0, 40)) {

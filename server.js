@@ -375,6 +375,12 @@ async function handleApi(req, res, url) {
       if (route === '/api/auth/logout') { ACC.logout(a, body.token); return json(res, 200, { ok: true }); }
       if (route === '/api/auth/password') { await ACC.changePassword(a, body.old, body.password); return json(res, 200, { ok: true }); }
       if (route === '/api/me') return json(res, 200, { doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
+      if (route === '/api/me/chest') {
+        const prize = ACC.openChest(a);
+        const doc = ACC.pubDoc(a), seal = ACC.sealOf(a);
+        for (const res2 of person(a.code).conns) { try { res2.write(`data: ${JSON.stringify({ t: 'account', doc, seal })}\n\n`); } catch { /* */ } }
+        return json(res, 200, { prize, doc, seal });
+      }
       if (route === '/api/me/ops') {
         const p = person(a.code);
         if (!rateOk(p, 60)) return fail(res, 'Nicht so schnell – warte kurz.', 429);

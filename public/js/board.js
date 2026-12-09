@@ -186,9 +186,9 @@ export const board = {
   // ───── Figuren ─────
   addToken(p) {
     const el = document.createElement('div');
-    el.className = 'token skin-' + (p.skin || 'silver');
+    el.className = 'token skin-' + (p.skin || 'silver') + ' tk-' + p.token;
     el.style.setProperty('--c', p.color);
-    el.innerHTML = `<div class="shadow"></div><div class="base"></div><div class="pawn"><span>${tokenOf(p.token).emoji}</span></div>`;
+    el.innerHTML = `<div class="shadow"></div><div class="base"></div><div class="pawn"><i class="tfx"></i><span>${tokenOf(p.token).emoji}</span></div>`;
     this.layer.appendChild(el);
     const rec = { el, pawn: el.querySelector('.pawn'), x: 0, y: 0, s: 1 };
     el.style.transform = 'translate(0,0)';

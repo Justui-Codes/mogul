@@ -1,8 +1,8 @@
 // Service Worker: macht Mogul offline startklar (Hotseat-Modus funktioniert dann ohne Internet).
-const CACHE = 'mogul-v24';
+const CACHE = 'mogul-v25';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/game.js', 'js/board.js', 'js/engine.js', 'js/bot.js', 'js/data.js', 'js/dom.js', 'js/fx.js', 'js/net.js', 'js/sfx.js', 'js/art.js', 'js/ui.js', 'js/profile.js', 'js/progress.js', 'js/chat.js', 'js/feedback.js', 'js/leaderboard.js', 'js/updates.js',
+  'js/app.js', 'js/game.js', 'js/board.js', 'js/engine.js', 'js/bot.js', 'js/data.js', 'js/dom.js', 'js/fx.js', 'js/net.js', 'js/sfx.js', 'js/art.js', 'js/ui.js', 'js/profile.js', 'js/progress.js', 'js/chat.js', 'js/feedback.js', 'js/leaderboard.js', 'js/updates.js', 'js/chest.js',
   'fonts/mogul-money.woff', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 

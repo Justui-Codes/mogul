@@ -10,6 +10,7 @@ import * as PF from './profile.js';
 import * as chat from './chat.js';
 import { openFeedback, fb } from './feedback.js';
 import { openLeaderboard } from './leaderboard.js';
+import { openChest } from './chest.js';
 import { openUpdates, hasNew, VERSION, UPDATES } from './updates.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
@@ -194,6 +195,7 @@ function renderHome() {
     h('div', { class: 'duo' },
       h('button', { class: 'btn blue' + (A.server && p ? '' : ' dim'), onclick: onl(renderCreate) }, h('span', { class: 'ic' }, '🌐'), 'Raum erstellen'),
       h('button', { class: 'btn ghost' + (A.server && p ? '' : ' dim'), onclick: onl(() => renderJoin()) }, h('span', { class: 'ic' }, '🔑'), 'Beitreten')));
+  if (p && !PF.isExpired(p.id)) stack.append(chestButton(p));
   stack.append(h('div', { class: 'duo small' },
     h('button', { class: 'btn ghost sm', onclick: () => (A.server ? openLeaderboard() : needServer()) }, '🏆 Rangliste'),
     h('button', { class: 'btn ghost sm', onclick: () => { openUpdates(); setTimeout(renderHome, 50); } }, `🆕 Update ${VERSION}`, hasNew() ? h('span', { class: 'newdot' }) : null)));
@@ -450,6 +452,16 @@ function preview(cat, it, p) {
 }
 const equipped = (p, cat, id) => (cat === 'token' ? p.token === id : p.equip[cat] === id);
 
+// Tägliche Truhe (Beta)
+function chestButton(p, mini = false) {
+  const ready = PF.chestReady(p);
+  const go = () => (A.server ? openChest({ me, preview, onChange: () => { applyLook(); if (A.screen === 'home') renderHome(); else if (A.screen === 'shop') renderShop(); } }) : needServer());
+  if (mini) return h('button', { class: 'chipbtn chest-mini' + (ready ? ' ready' : ''), onclick: go }, '🎁 Truhe', ready ? h('span', { class: 'newdot' }) : null);
+  return h('button', { class: 'btn chestbtn' + (ready ? ' ready' : ''), onclick: go },
+    h('span', { class: 'ic' }, '🎁'), 'Tägliche Truhe', h('em', { class: 'beta' }, 'BETA'),
+    h('small', {}, ready ? 'Bereit – heute noch nicht geöffnet!' : 'Heute schon geöffnet – morgen wieder'));
+}
+
 function renderShop(cat) {
   A.screen = 'shop';
   if (cat) SV.cat = cat;
@@ -458,7 +470,7 @@ function renderShop(cat) {
   const el = $('#setup'); el.innerHTML = '';
   const C = PF.CATALOG[SV.cat];
   const sheet = h('div', { class: 'sheet wide shop' }, h('button', { class: 'icon-btn back', onclick: () => renderHome() }, '✕'),
-    h('div', { class: 'shop-head' }, h('div', {}, h('h2', {}, '🛒 Shop'), h('p', { class: 'sub' }, 'Taler gibt es nach jeder Partie – höchstens 50: fürs Mitspielen, Gewinnen, Kaufen und Bauen.')), coinsEl(p.coins, 'big')),
+    h('div', { class: 'shop-head' }, h('div', {}, h('h2', {}, '🛒 Shop ', chestButton(p, true)), h('p', { class: 'sub' }, 'Taler gibt es nach jeder Partie – höchstens 50: fürs Mitspielen, Gewinnen, Kaufen und Bauen.')), coinsEl(p.coins, 'big')),
     tabs(Object.entries(PF.CATALOG).map(([k, c]) => [k, `${c.icon} ${c.title}`]), SV.cat, (k) => { sfx.tap(); renderShop(k); }));
   const all = Object.entries(PF.CATALOG).flatMap(([k, c]) => c.items.map((i) => [k, i]));
   const have = all.filter(([k, i]) => PF.owns(p, k, i.id)).length;
