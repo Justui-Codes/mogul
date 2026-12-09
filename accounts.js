@@ -549,7 +549,8 @@ const summary = (a, online) => ({
 
 export async function admin(me, b, online) {
   const op = b.op;
-  if (op === 'list') return { persistent: !!db, list: [...accounts.values()].map((a) => summary(a, online)).sort((x, y) => (y.seen || 0) - (x.seen || 0)) };
+  // Dateispeicher ist nur auf Render flüchtig – auf einem eigenen Server bleibt DATA_DIR erhalten
+  if (op === 'list') return { persistent: !!db || !process.env.RENDER, list: [...accounts.values()].map((a) => summary(a, online)).sort((x, y) => (y.seen || 0) - (x.seen || 0)) };
   if (op === 'export') return { at: Date.now(), accounts: [...accounts.values()].map((a) => { const { pw, sessions, ...r } = a; return r; }) };
   // Umzug auf einen anderen Server: alles in einer Datei – Konten (mit Passwort-Prüfwert, ohne Sitzungen),
   // Vorschläge und Nachrichten. Nur der Besitzer darf das, weil die Datei die Passwort-Prüfwerte enthält.
