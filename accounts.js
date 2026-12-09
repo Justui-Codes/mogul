@@ -104,13 +104,23 @@ async function queueIdea(it, me) {
     ...it.text.split('\n').map((l) => '> ' + l),
     '', `Freigegeben vom Admin am ${new Date().toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })}.`,
   ].join('\n');
-  const r = await fetch(`https://api.github.com/repos/${GH_REPO}/issues`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'mogul-server' },
-    body: JSON.stringify({ title: `Vorschlag: ${first}`, body, labels: ['vorschlag'] }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`GitHub hat abgelehnt (${r.status}${j.message ? ': ' + j.message : ''}).`);
+  const post = async (labels) => {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${GH_REPO}/issues`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${String(process.env.GITHUB_TOKEN).trim()}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'mogul-server', 'x-github-api-version': '2022-11-28' },
+        body: JSON.stringify({ title: `Vorschlag: ${first}`, body, ...(labels ? { labels: ['vorschlag'] } : {}) }),
+      });
+      return { r, j: await r.json().catch(() => ({})) };
+    } catch (e) { return { r: { ok: false, status: 0 }, j: { message: e.message } }; }
+  };
+  let { r, j } = await post(true);
+  if (!r.ok && (r.status === 422 || r.status === 403)) ({ r, j } = await post(false)); // ohne Label nochmal versuchen
+  if (!r.ok) {
+    console.warn(`🤖 Übergabe von ${it.id} an GitHub fehlgeschlagen: ${r.status} ${j.message || ''}`);
+    const why = r.status === 401 ? 'der Token ist ungültig oder abgelaufen' : r.status === 403 ? 'dem Token fehlt die Berechtigung „Issues: Read and write“' : r.status === 404 ? 'der Token hat keinen Zugriff auf das Projekt „mogul“' : r.status === 0 ? 'GitHub ist gerade nicht erreichbar' : `Fehler ${r.status}`;
+    throw new Error(`GitHub hat abgelehnt: ${why}.${j.message ? ' (' + j.message + ')' : ''}`);
+  }
   it.queued = { num: j.number, url: j.html_url, at: Date.now(), by: me.name };
   it.seen = true; storeIdea(it);
   console.log(`🤖 Vorschlag ${it.id} als Aufgabe #${j.number} übergeben.`);

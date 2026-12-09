@@ -4,7 +4,7 @@ import { TOKENS } from './data.js';
 import { sfx } from './sfx.js';
 
 const QUICK = ['👍', '😂', '😮', '😡', '🎉', '💸', '🏠', 'GG!', 'Glück gehabt!', 'Nicht schon wieder 😩'];
-const C = { session: null, me: -1, msgs: [], unread: 0, open: false, root: null, list: null, input: null, badge: null };
+const C = { session: null, me: -1, msgs: [], unread: 0, open: false, root: null, list: null, input: null, badge: null, inline: null, ilist: null, iinput: null };
 const tok = (id) => TOKENS.find((t) => t.id === id) || TOKENS[0];
 const time = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
@@ -30,10 +30,13 @@ function row(m) {
 }
 function draw() {
   if (!C.list) return;
-  C.list.innerHTML = '';
-  if (!C.msgs.length) C.list.append(h('div', { class: 'chat-empty' }, 'Noch keine Nachrichten. Sag Hallo! 👋'));
-  for (const m of C.msgs) C.list.append(row(m));
-  C.list.scrollTop = C.list.scrollHeight;
+  for (const L of [C.list, C.ilist]) {
+    if (!L) continue;
+    L.innerHTML = '';
+    if (!C.msgs.length) L.append(h('div', { class: 'chat-empty' }, 'Noch keine Nachrichten. Sag Hallo! 👋'));
+    for (const m of C.msgs) L.append(row(m));
+    L.scrollTop = L.scrollHeight;
+  }
   C.badge.hidden = !C.unread; C.badge.textContent = C.unread > 9 ? '9+' : C.unread;
 }
 
@@ -43,11 +46,28 @@ function toggle(v = !C.open) {
   else C.input?.blur();
 }
 
-async function send(text) {
-  const t = (text ?? C.input.value).trim();
+async function send(text, input = C.input) {
+  const t = (text ?? input.value).trim();
   if (!t || !C.session) return;
-  if (text === undefined) C.input.value = '';
-  try { await C.session.chat(t); sfx.tap(); } catch (e) { toast(e.message, 'err'); if (text === undefined) C.input.value = t; }
+  if (text === undefined) input.value = '';
+  try { await C.session.chat(t); sfx.tap(); } catch (e) { toast(e.message, 'err'); if (text === undefined) input.value = t; }
+}
+const inlineShown = () => !!C.inline?.isConnected && !!C.inline.closest('.screen.on');
+
+// Chat direkt im Warteraum (bleibt beim Neuzeichnen der Lobby erhalten, auch die angefangene Nachricht)
+export function lobbyBox() {
+  if (!C.inline) {
+    C.ilist = h('div', { class: 'chat-list' });
+    C.iinput = h('input', { class: 'chat-in', maxlength: 200, placeholder: 'Schreib den anderen etwas…', enterkeyhint: 'send', onkeydown: (e) => { if (e.key === 'Enter') send(undefined, C.iinput); } });
+    C.inline = h('div', { class: 'lobby-chat' },
+      h('div', { class: 'chat-head' }, h('b', {}, '💬 Chat im Warteraum')),
+      C.ilist,
+      h('div', { class: 'chat-quick' }, QUICK.map((q) => h('button', { onclick: () => send(q) }, q))),
+      h('div', { class: 'chat-send' }, C.iinput, h('button', { class: 'btn sm good', onclick: () => send(undefined, C.iinput) }, 'Senden')));
+  }
+  C.unread = 0;
+  setTimeout(draw, 0);
+  return C.inline;
 }
 
 // Mit einem Online-Raum verbinden
@@ -62,11 +82,12 @@ export function attach(session) {
       if (C.msgs.some((x) => x.id === m.id)) continue;
       C.msgs.push(m);
       if (C.msgs.length > 80) C.msgs.shift();
-      if (!C.open && m.i !== C.me) {
+      if (!C.open && !inlineShown() && m.i !== C.me) {
         C.unread++; sfx.pop();
         toast(`💬 ${m.name}: ${m.text.length > 60 ? m.text.slice(0, 60) + '…' : m.text}`);
       }
     }
+    if (inlineShown()) { const last = list[list.length - 1]; if (last && last.i !== C.me) sfx.pop(); }
     draw();
   });
   draw();

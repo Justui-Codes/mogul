@@ -3,10 +3,18 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 export const UPDATES = [
   {
-    v: '1.2.0', name: 'Fotofinish', icon: '📸', date: 'Dezember 2026',
+    v: '1.2.1', name: 'Plauderecke', icon: '💬', date: 'Dezember 2026',
+    intro: 'Ein kleines Update: Ihr könnt jetzt schon im Warteraum quatschen – und Taler sind ab sofort richtig wertvoll.',
+    items: [
+      ['💬', 'Chat im Warteraum', 'Direkt unter den Spielern gibt es jetzt einen Chat mit Schnell-Antworten – solange ihr auf den Start wartet.'],
+      ['🪙', 'Taler sind seltener', 'Pro Partie gibt es jetzt höchstens 50 Taler. Wer gewinnt, bekommt am meisten – so wird jeder Shop-Kauf zu etwas Besonderem.'],
+    ],
+  },
+  {
+    v: '1.2.0', name: 'Fotofinish', icon: '📸',
     intro: 'Eure Vorschläge sind da! Wer hat am meisten Miete kassiert, wer war am häufigsten im Gefängnis? Jetzt seht ihr es schwarz auf weiß.',
     items: [
       ['📊', 'Statistik am Spielende', 'Große Tabelle mit allem, was passiert ist: Miete kassiert und gezahlt, Häuser, Hotels, Pasche, Gefängnis, Jackpot, höchstes Bargeld und mehr.'],

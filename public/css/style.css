@@ -1038,3 +1038,7 @@ html:has(body[data-table="clouds"]) { background: #9fd2ff; } html:has(body[data-
 .inst-steps { display: grid; gap: 8px; margin: 14px 0; }
 .inst-step { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.07); }
 .inst-step .n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--gold, #ffcc33); color: #1a1000; }
+/* Chat direkt im Warteraum */
+.lobby-chat { display: flex; flex-direction: column; margin: 14px 0 6px; border-radius: 18px; background: rgba(18,20,52,.55); border: 1px solid var(--line); overflow: hidden; }
+.lobby-chat .chat-list { height: 210px; }
+body:has(#setup.on .lobby-chat) .chat { display: none; }

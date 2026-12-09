@@ -51,7 +51,7 @@ export const ownedTokens = (p) => TOKENS.filter((t) => !p || owns(p, 'token', t.
 export const allPaidItems = () => Object.entries(CATALOG).flatMap(([cat, c]) => c.items.filter((i) => i.price > 0).map((i) => `${cat}:${i.id}`));
 
 // ───────── Belohnung nach dem Spiel ─────────
-export const MAX_GAME_COINS = 1200, MAX_GAME_XP = 400;
+export const MAX_GAME_COINS = 50, MAX_GAME_XP = 400; // höchstens 50 Taler pro Partie
 export function rewardFor(st, pid) {
   const p = st.players[pid], s = p.st || {};
   const order = ranking(st), place = order.indexOf(pid) + 1, n = st.players.length;
@@ -59,14 +59,18 @@ export function rewardFor(st, pid) {
   const rounds = st.opts?.rounds ? Math.min(st.round, st.opts.rounds) : st.round;
   const lines = [];
   const add = (label, coins) => { if (coins > 0) lines.push({ label, coins }); };
-  add('Mitgespielt', Math.min(40, 10 + rounds * 3));
-  if (place === 1) add('🏆 Sieg', 120 + n * 15);
-  else if (place === 2) add('🥈 2. Platz', 50);
-  else if (place === 3 && n >= 4) add('🥉 3. Platz', 25);
-  add(`${s.bought || 0} Straßen gekauft`, (s.bought || 0) * 4);
-  add(`${(s.houses || 0) + (s.hotels || 0)} Gebäude gebaut`, (s.houses || 0) * 2 + (s.hotels || 0) * 8);
-  add('Miete kassiert', Math.floor((s.rentIn || 0) / 150));
-  if (humans >= 2) add('👥 Mit Freunden gespielt', 25);
+  add('Mitgespielt', Math.min(8, 2 + Math.floor(rounds / 4)));
+  if (place === 1) add('🏆 Sieg', 18 + n * 2);
+  else if (place === 2) add('🥈 2. Platz', 9);
+  else if (place === 3 && n >= 4) add('🥉 3. Platz', 4);
+  add(`${s.bought || 0} Straßen gekauft`, Math.floor((s.bought || 0) / 2));
+  add(`${(s.houses || 0) + (s.hotels || 0)} Gebäude gebaut`, Math.floor(((s.houses || 0) + (s.hotels || 0) * 4) / 5));
+  add('Miete kassiert', Math.floor((s.rentIn || 0) / 1000));
+  if (humans >= 2) add('👥 Mit Freunden gespielt', 5);
+  // Deckel: höchstens MAX_GAME_COINS pro Partie (von hinten kürzen)
+  let over = lines.reduce((a, l) => a + l.coins, 0) - MAX_GAME_COINS;
+  for (let k = lines.length - 1; over > 0 && k >= 0; k--) { const cut = Math.min(over, lines[k].coins); lines[k].coins -= cut; over -= cut; }
+  for (let k = lines.length - 1; k >= 0; k--) if (lines[k].coins <= 0) lines.splice(k, 1);
   const coins = lines.reduce((a, l) => a + l.coins, 0);
   const xp = 40 + (place === 1 ? 80 : place === 2 ? 35 : 10) + Math.min(60, rounds * 2) + Math.floor((s.rentIn || 0) / 400);
   const stats = {};

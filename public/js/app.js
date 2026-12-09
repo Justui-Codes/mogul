@@ -458,7 +458,7 @@ function renderShop(cat) {
   const el = $('#setup'); el.innerHTML = '';
   const C = PF.CATALOG[SV.cat];
   const sheet = h('div', { class: 'sheet wide shop' }, h('button', { class: 'icon-btn back', onclick: () => renderHome() }, '✕'),
-    h('div', { class: 'shop-head' }, h('div', {}, h('h2', {}, '🛒 Shop'), h('p', { class: 'sub' }, 'Taler gibt es nach jeder Partie: fürs Mitspielen, Gewinnen, Kaufen und Bauen.')), coinsEl(p.coins, 'big')),
+    h('div', { class: 'shop-head' }, h('div', {}, h('h2', {}, '🛒 Shop'), h('p', { class: 'sub' }, 'Taler gibt es nach jeder Partie – höchstens 50: fürs Mitspielen, Gewinnen, Kaufen und Bauen.')), coinsEl(p.coins, 'big')),
     tabs(Object.entries(PF.CATALOG).map(([k, c]) => [k, `${c.icon} ${c.title}`]), SV.cat, (k) => { sfx.tap(); renderShop(k); }));
   const all = Object.entries(PF.CATALOG).flatMap(([k, c]) => c.items.map((i) => [k, i]));
   const have = all.filter(([k, i]) => PF.owns(p, k, i.id)).length;
@@ -827,6 +827,7 @@ function renderLobby() {
     if (isHost && !mine) row.append(h('button', { class: 'icon-btn', onclick: () => A.remote.lobby('remove', { index: i }).catch((e) => toast(e.message, 'err')) }, '🗑'));
     sheet.append(row);
   });
+  sheet.append(chat.lobbyBox());
   // Online-Freunde direkt einladen
   if (A.server && p) {
     const on = p.friends.map((f) => ({ f, s: presence.status.get(f.code) })).filter((x) => x.s?.online && !r.seats.some((s) => s.pcode === x.f.code));
