@@ -1068,7 +1068,7 @@ async function openAccount(id) {
         h('input', { class: 'nm', type: 'text', autocomplete: 'off', placeholder: 'Neues Passwort (min. 6 Zeichen)', oninput: (e) => { f.pw = e.target.value; } }),
         h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'password', password: f.pw }, `Neues Passwort für ${a.name} gesetzt`) }, 'Setzen')),
       h('div', { class: 'ac-quick' },
-        self ? null : h('button', { class: 'btn sm ' + (a.admin ? 'ghost' : 'blue'), onclick: () => refresh({ op: 'admin', on: !a.admin }, a.admin ? 'Admin-Rechte entzogen' : `${a.name} ist jetzt Admin`) }, a.admin ? 'Admin-Rechte entziehen' : '🛠 Zum Admin machen'),
+        self || !a.admin ? null : h('button', { class: 'btn sm ' + (a.admin ? 'ghost' : 'blue'), onclick: () => refresh({ op: 'admin', on: !a.admin }, a.admin ? 'Admin-Rechte entzogen' : `${a.name} ist jetzt Admin`) }, a.admin ? 'Admin-Rechte entziehen' : '🛠 Zum Admin machen'),
         h('button', { class: 'btn sm ghost', onclick: () => refresh({ op: 'logout' }, 'Auf allen Geräten abgemeldet') }, '🚪 Überall abmelden'),
         self ? null : h('button', { class: 'btn sm bad', onclick: () => confirmAdmin(`Konto ${a.name} löschen?`, `${a.email} – das Konto mit allen Talern und der Statistik ist danach weg.`, async () => { if (await adminDo({ op: 'delete', id }, 'Konto gelöscht')) { closeModal('acc'); renderAdmin(true); } }) }, '🗑 Konto löschen')),
       h('h5', {}, '📊 Statistik'),

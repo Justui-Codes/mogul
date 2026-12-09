@@ -3,8 +3,15 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.2.4';
+export const VERSION = '1.2.5';
 export const UPDATES = [
+  {
+    v: '1.2.5', name: 'Schutzschild', icon: '🛡', date: 'Dezember 2026',
+    intro: 'Ein kleines Sicherheits-Update hinter den Kulissen.',
+    items: [
+      ['🛡', 'Admin-Rechte geschützt', 'Admin-Rechte können nicht mehr weitergegeben werden – auch nicht über alte Sicherungen.'],
+    ],
+  },
   {
     v: '1.2.4', name: 'Schatzsuche', icon: '🎁', date: 'Dezember 2026',
     intro: 'Eine Truhe, die jeden Tag neu gefüllt wird – und mythische Gegenstände, die endlich so aussehen, wie sie kosten.',

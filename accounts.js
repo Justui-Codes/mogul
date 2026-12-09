@@ -47,6 +47,7 @@ export async function init(dataDir) {
       }
     }
     console.log(`👤 ${accounts.size} Konten aus der Datenbank geladen.`);
+    console.log(`🛡 Admins: ${[...accounts.values()].filter(isAdmin).map((x) => x.name).join(', ') || 'keiner'}`);
   } else {
     file = path.join(dataDir, 'accounts.json');
     try { for (const a of JSON.parse(fs.readFileSync(file, 'utf8'))) index(a); } catch { /* noch keine */ }
@@ -301,6 +302,8 @@ export function restore(b, ua) {
   if (a && a.id !== s.a.id) { const e = new Error('Mit dieser E-Mail wurde inzwischen ein neues Konto angelegt.'); e.status = 409; throw e; }
   if (!a) {
     a = { ...s.a, sessions: [] };
+    // Alte Sicherungen bringen keine Admin-Rechte mit, solange es schon einen Admin gibt
+    if ([...accounts.values()].some(isAdmin)) a.admin = false;
     if (a.code && byCode.has(a.code)) a.code = newCode();
     index(a);
     console.log(`♻️  Konto wiederhergestellt: ${a.name}`);
@@ -338,7 +341,7 @@ export async function register(b, ip, ua) {
   if (limited('reg:' + ip, 8)) throw new Error('Zu viele neue Konten – versuch es später noch einmal.');
   if (byEmail.has(email)) throw new Error('Mit dieser E-Mail gibt es schon ein Konto. Melde dich an.');
   note('reg:' + ip);
-  const firstAdmin = ![...accounts.values()].some(isAdmin);
+  const firstAdmin = accounts.size === 0; // nur das allererste Konto überhaupt
   const a = repair({
     id: 'a' + rnd(12, 'abcdefghijklmnopqrstuvwxyz0123456789'), email, pw: await hashPw(b.password), admin: firstAdmin,
     name, avatar: AVATARS.includes(b.avatar) ? b.avatar : AVATARS[0], token: TOKENS.some((t) => t.id === b.token && t.price === 0) ? b.token : 'car',
@@ -460,6 +463,7 @@ export async function admin(me, b, online) {
       const email = normEmail(src.email);
       if (accounts.has(src.id) || byEmail.has(email)) { skipped++; continue; }
       const a = { ...src, email, sessions: [] };
+      if (a.admin && a.id !== me.id && [...accounts.values()].some(isAdmin)) a.admin = false;
       if (a.code && byCode.has(a.code)) a.code = newCode();
       index(a); save(a); added++;
     }
@@ -514,7 +518,9 @@ export async function admin(me, b, online) {
     case 'admin': {
       if (!b.on && a.id === me.id) throw new Error('Du kannst dir die Admin-Rechte nicht selbst nehmen.');
       if (!b.on && ADMIN_EMAILS.includes(a.email)) throw new Error('Dieses Konto ist über ADMIN_EMAILS auf dem Server als Admin eingetragen.');
-      a.admin = !!b.on; break;
+      // Festgelegt vom Besitzer: Es gibt nur einen Admin – neue Admin-Rechte können in der App nicht vergeben werden.
+      if (b.on) throw new Error('Admin-Rechte können nicht vergeben werden.');
+      a.admin = false; break;
     }
     case 'password': { const bad = pwProblem(b.password); if (bad) throw new Error(bad); a.pw = await hashPw(b.password); break; }
     case 'logout': for (const s of a.sessions) byToken.delete(s.h); a.sessions = []; hooks.kicked(a); break;
