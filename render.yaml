@@ -16,6 +16,9 @@ services:
           property: connectionString
       - key: RESTORE_SECRET
         sync: false
+      # Für „✅ Umsetzen lassen“: Fine-grained Token nur für dieses Projekt, Recht „Issues: Read and write“
+      - key: GITHUB_TOKEN
+        sync: false
 
 databases:
   - name: mogul-db

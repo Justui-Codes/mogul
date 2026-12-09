@@ -890,7 +890,7 @@ function giveAll() {
 const IV = { list: null, cats: {}, filter: 'open' };
 async function openIdeas() {
   const r = await adminDo({ op: 'ideas' }); if (!r) return;
-  IV.list = r.list; IV.cats = r.cats;
+  IV.list = r.list; IV.cats = r.cats; IV.canQueue = !!r.canQueue;
   const draw = (card) => {
     card.innerHTML = '';
     const open = IV.list.filter((i) => !i.done), done = IV.list.filter((i) => i.done);
@@ -905,6 +905,7 @@ async function openIdeas() {
         h('div', { class: 'ih' }, avatar(it.from?.avatar || '👤'), h('div', { class: 'im' }, h('b', {}, it.from?.name || 'Gast', it.seen ? null : h('span', { class: 'tag on' }, 'neu')),
           h('small', {}, `${IV.cats[it.cat] || it.cat} · ${new Date(it.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${it.where ? ' · ' + it.where : ''}${it.from?.email ? ' · ' + it.from.email : ''}`))),
         h('div', { class: 'it' }, it.text),
+        it.queued && !it.done ? h('div', { class: 'queued' }, `🤖 In Arbeit – Aufgabe #${it.queued.num}, wird beim nächsten automatischen Lauf umgesetzt.`) : null,
         it.reply ? h('div', { class: 'reply' }, h('small', {}, `💬 Deine Antwort${it.replyBy ? ' (' + it.replyBy + ')' : ''} · ${new Date(it.replyAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${it.from?.id ? (it.replyRead ? ' · ✓ gelesen' : ' · noch nicht gelesen') : ' · Gast – sieht die Antwort nicht'}`), h('div', {}, it.reply)) : null,
         IV.open === it.id ? h('div', { class: 'rbox' },
           h('textarea', { class: 'fb-text', rows: 3, maxlength: 1000, placeholder: it.from?.id ? `Antwort an ${it.from.name}…` : 'Gäste ohne Konto sehen Antworten nicht.', oninput: (e) => { IV.draft = e.target.value; } }, IV.draft || ''),
@@ -912,7 +913,11 @@ async function openIdeas() {
             h('button', { class: 'btn sm good', onclick: async () => { if (!(IV.draft || '').trim()) { toast('Antwort ist leer.', 'err'); return; } await set({ reply: IV.draft }); IV.open = null; IV.draft = ''; sfx.pop(); toast(it.from?.id ? '💬 Antwort gesendet.' : 'Gespeichert (Gast sieht sie nicht).'); } }, '📨 Antwort senden'))) : null,
         h('div', { class: 'ia' },
           IV.open !== it.id ? h('button', { class: 'btn sm blue', onclick: () => { IV.open = it.id; IV.draft = it.reply || ''; draw(card); setTimeout(() => card.querySelector('.rbox textarea')?.focus(), 50); } }, it.reply ? '✏️ Antwort ändern' : '💬 Antworten') : null,
-          h('button', { class: 'btn sm ' + (it.done ? 'ghost' : 'good'), onclick: () => set({ done: !it.done, seen: true }) }, it.done ? '↩︎ Wieder öffnen' : '✓ Erledigt'),
+          !it.done && !it.queued ? h('button', { class: 'btn sm good', title: 'Wird beim nächsten automatischen Lauf umgesetzt', onclick: async () => {
+            if (!IV.canQueue) { toast('Auf dem Server fehlt noch GITHUB_TOKEN (Render → Environment).', 'err'); return; }
+            confirmAdmin('Automatisch umsetzen lassen?', 'Der Vorschlag wird als Aufgabe ins GitHub-Projekt gestellt (ohne Namen und E-Mail – das Projekt ist öffentlich) und beim nächsten automatischen Lauf umgesetzt. Der Spieler bekommt danach automatisch eine Antwort.', async () => {
+              const x = await adminDo({ op: 'ideaQueue', iid: it.id }); if (x) { Object.assign(it, x.item); draw(card); sfx.pop(); toast(`✅ Als Aufgabe #${x.item.queued.num} übergeben.`); } }); } }, '✅ Umsetzen lassen') : null,
+          h('button', { class: 'btn sm ' + (it.done ? 'ghost' : 'blue'), onclick: () => set({ done: !it.done, seen: true }) }, it.done ? '↩︎ Wieder öffnen' : '✓ Erledigt'),
           h('button', { class: 'btn sm bad', onclick: async () => { if (await adminDo({ op: 'ideaDel', iid: it.id })) { IV.list = IV.list.filter((x) => x !== it); draw(card); } } }, '🗑'))));
     }
     card.append(list, h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('ideas') }, 'Schließen')));

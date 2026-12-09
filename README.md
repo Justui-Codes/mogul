@@ -210,3 +210,12 @@ dauerhaft in `/opt/mogul-data`. Ein zweiter Aufruf aktualisiert nur.
 **Konten umziehen:** Auf dem alten Server im Admin-Menü **📦 Umzug → Exportieren**, auf dem neuen Server
 als erstes Konto registrieren (wird Admin) und **📦 Umzug → Importieren**. Alle melden sich danach mit
 ihrer E-Mail und ihrem Passwort an.
+
+## Vorschläge automatisch umsetzen lassen
+
+1. Spieler schicken Vorschläge über **💡 Verbesserung vorschlagen**.
+2. Der Admin öffnet die Vorschlagsliste und tippt auf **✅ Umsetzen lassen**. Der Server legt dann im GitHub-Projekt eine Aufgabe (Issue, Label `vorschlag`) an – nur mit Kategorie und Text, ohne Namen oder E-Mail.
+3. Ein geplanter Claude-Lauf (täglich) setzt freigegebene Aufgaben um, testet mit `node test/sim.js`, trägt das Ergebnis in `vorschlaege-erledigt.json` ein und veröffentlicht das Update.
+4. Beim Start liest der Server `vorschlaege-erledigt.json`, hakt die Vorschläge ab und schickt dem Spieler die Antwort.
+
+Einmalig nötig: Bei Render unter *Environment* die Variable `GITHUB_TOKEN` setzen (GitHub → Settings → Developer settings → Fine-grained tokens, nur Repository `mogul`, Recht **Issues: Read and write**).

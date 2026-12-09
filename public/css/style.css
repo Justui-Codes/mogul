@@ -885,3 +885,4 @@ body[data-dice="gold"], .dice-gold { --dface: linear-gradient(145deg, #fff0a8, #
 .idea .noreply { opacity: .5; font-weight: 600; } .idea.mine .im { opacity: .7; font-weight: 700; }
 .idea .rbox { margin: 6px 0; display: flex; flex-direction: column; gap: 6px; } .idea .rbox .fb-text { min-height: 80px; font-size: 16px; }
 .fb-home .badge { position: static; margin-left: 8px; background: var(--gold); color: #3b2300; }
+.idea .queued { margin: 6px 0 8px; padding: 7px 12px; border-radius: 10px; background: rgba(90,120,255,.16); border: 1px solid rgba(90,120,255,.45); font-size: .88em; font-weight: 700; }
