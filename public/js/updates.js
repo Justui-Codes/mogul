@@ -7,10 +7,12 @@ export const VERSION = '1.2.1';
 export const UPDATES = [
   {
     v: '1.2.1', name: 'Plauderecke', icon: '💬', date: 'Dezember 2026',
-    intro: 'Ein kleines Update: Ihr könnt jetzt schon im Warteraum quatschen – und Taler sind ab sofort richtig wertvoll.',
+    intro: 'Quatschen im Warteraum, spielen mit der Tastatur – und Taler sind ab sofort richtig wertvoll.',
     items: [
       ['💬', 'Chat im Warteraum', 'Direkt unter den Spielern gibt es jetzt einen Chat mit Schnell-Antworten – solange ihr auf den Start wartet.'],
       ['🪙', 'Taler sind seltener', 'Pro Partie gibt es jetzt höchstens 50 Taler. Wer gewinnt, bekommt am meisten – so wird jeder Shop-Kauf zu etwas Besonderem.'],
+      ['⌨️', 'Mit Tastatur spielen', 'Leertaste = würfeln, Enter = bestätigen (kaufen, Zug beenden, OK), Esc = schließen, K/V = kaufen/versteigern, 1–4 = bieten, B = bauen, H = handeln … Alle Tasten mit „?“ oder im Menü.'],
+      ['📱', 'Home-Bildschirm-App repariert', 'Als App gestartet wurde unten das Brett abgeschnitten und Konfetti blieb hängen – beides ist behoben.'],
     ],
   },
   {

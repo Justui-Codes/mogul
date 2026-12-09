@@ -92,5 +92,6 @@ export function attach(session) {
   });
   draw();
 }
+export const toggleChat = () => { if (C.root && !C.root.hidden) toggle(); return !!(C.root && !C.root.hidden); };
 export function setMe(i) { if (C.me !== i) { C.me = i; draw(); } }
 export function detach() { C.session = null; C.msgs = []; C.unread = 0; if (C.root) { toggle(false); C.root.hidden = true; } }

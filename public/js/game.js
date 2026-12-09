@@ -14,6 +14,7 @@ import * as fx from './fx.js';
 import { openFeedback } from './feedback.js';
 import { $, h, toast, openModal, closeModal, isOpen, refreshModals, closeAllModals } from './dom.js';
 import { ls } from './net.js';
+import { toggleChat } from './chat.js';
 
 const G = {
   session: null, me: null, room: null, cur: null, lastSeq: -1, queue: [], playing: false, lock: false,
@@ -67,6 +68,22 @@ export function layout() {
   G.base = { W, H, size, portrait };
   applyFocus();
   if (G.cur) requestAnimationFrame(() => board.place(G.cur.players, true));
+  setTimeout(fitBoard, 60);
+}
+// Durch die 3D-Neigung ragt die vordere Brettkante über die berechnete Größe hinaus – nachmessen und verkleinern
+function fitBoard() {
+  const game = $('#game'), b = $('#board');
+  if (!G.base || G.focus || !game.classList.contains('on') || !b) return;
+  const gr = game.getBoundingClientRect(), br = b.getBoundingClientRect();
+  if (!gr.height || !br.height) return;
+  const over = Math.max(0, br.bottom - (gr.bottom - 6), (gr.top + 6) - br.top, br.right - gr.right, gr.left - br.left);
+  if (over < 2) return;
+  const size = Math.max(280, Math.floor(G.base.size - over * 1.15));
+  if (size >= G.base.size) return;
+  G.base.size = size;
+  game.style.setProperty('--bs', size + 'px');
+  document.documentElement.style.setProperty('--bs', size + 'px');
+  if (G.cur) requestAnimationFrame(() => board.place(G.cur.players, true));
 }
 
 // ───── Fokus beim Würfeln: Brett groß, Seitenleiste weg – nach dem Zug wieder normal ─────
@@ -94,6 +111,10 @@ function setFocus(on) {
   G.focusT = setTimeout(() => { G.focus = false; applyFocus(); }, human ? 350 : 1400);
 }
 addEventListener('resize', () => game.layout());
+addEventListener('orientationchange', () => setTimeout(() => game.layout(), 300));
+window.visualViewport?.addEventListener('resize', () => game.layout());
+// Home-Bildschirm-App auf dem iPad: die Maße stimmen erst kurz nach dem Start
+addEventListener('pageshow', () => { setTimeout(() => game.layout(), 250); setTimeout(() => game.layout(), 1000); });
 addEventListener('orientationchange', () => setTimeout(() => game.layout(), 250));
 
 // ═════════════════════════ Synchronisierung ═════════════════════════
@@ -756,6 +777,69 @@ function openDeed(id) {
   }, { mw: 380 });
 }
 
+// ───── Tastatur ─────
+export const KEYS = [
+  ['Leertaste', 'Würfeln (bzw. Zug beenden)'], ['Enter', 'Bestätigen: Kaufen, Zug beenden, OK im Fenster'], ['Esc', 'Fenster schließen / Menü'],
+  ['K', 'Kaufen'], ['V', 'Versteigern'], ['1 – 4', 'Bieten (+10 / +50 / +100 / +200)'], ['P', 'Passen (Versteigerung)'],
+  ['B', 'Bauen & Verwalten'], ['H', 'Handeln'], ['G', 'Kaution zahlen (Gefängnis)'], ['F', 'Freikarte benutzen'],
+  ['S', 'Spiel-Statistik'], ['C', 'Chat'], ['M', 'Menü'], ['?', 'Diese Übersicht'],
+];
+function openKeys() {
+  openModal('keys', (card) => {
+    card.append(h('h3', {}, '⌨️ Tastatur-Steuerung'), h('div', { class: 'keylist' }, KEYS.map(([k, d]) => h('div', { class: 'keyrow' }, h('kbd', {}, k), h('span', {}, d)))));
+  }, { mw: 460 });
+}
+const topModal = () => { const ms = [...document.querySelectorAll('#modals .modal:not(.closing)')]; return ms[ms.length - 1] || null; };
+const clickIf = (el) => { if (el && !el.disabled) { el.click(); return true; } return false; };
+function onKey(e) {
+  if (!$('#game')?.classList.contains('on') || !G.cur || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target, tag = t?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const modal = topModal();
+  const done = () => { e.preventDefault(); e.stopPropagation(); };
+  // Offenes Fenster: Enter = Hauptknopf, Esc = schließen
+  if (modal) {
+    if (k === 'Escape') { if (clickIf(modal.querySelector('.icon-btn.x')) || clickIf(modal.querySelector('.row-actions .btn.ghost'))) done(); return; }
+    if (k === 'Enter') {
+      if (tag === 'BUTTON' && modal.contains(t)) return; // fokussierter Knopf: normaler Klick
+      if (clickIf(modal.querySelector('.row-actions .btn.good:not(.dim)') || modal.querySelector('.row-actions .btn.blue:not(.dim)'))) done();
+      return;
+    }
+    if (k === '?' && !isOpen('keys')) { openKeys(); done(); }
+    return;
+  }
+  if (tag === 'BUTTON' && (k === 'Enter' || k === ' ')) t.blur();
+  const st = G.cur, v = viewer(), actor = expectedActor(st), mine = v !== null && actor === v && !st.trade;
+  const me = v !== null ? st.players[v] : null;
+  const run = (fn) => { done(); fn(); };
+  const bidBtns = () => [...document.querySelectorAll('#overlay .auction .bids .btn.good')];
+  switch (k) {
+    case ' ': if (mine && st.phase === 'roll') run(() => act({ type: 'roll' })); else if (mine && st.phase === 'end') run(() => act({ type: 'endTurn' })); return;
+    case 'Enter':
+      if (st.phase === 'gameover') return run(() => showWin(true));
+      if (!mine) return;
+      if (st.phase === 'end') return run(() => act({ type: 'endTurn' }));
+      if (st.phase === 'roll') return run(() => act({ type: 'roll' }));
+      if (st.phase === 'buy') return run(() => clickIf(document.querySelector('#overlay .actions .btn.good')));
+      return;
+    case 'k': if (mine && st.phase === 'buy') run(() => clickIf(document.querySelector('#overlay .actions .btn.good'))); return;
+    case 'v': if (mine && st.phase === 'buy') run(() => act({ type: 'auctionStart' })); return;
+    case '1': case '2': case '3': case '4': if (st.phase === 'auction') { const b = bidBtns()[Number(k) - 1]; if (b) run(() => b.click()); } return;
+    case 'p': if (st.phase === 'auction' && document.querySelector('#overlay .auction .bids .btn.bad')) run(() => act({ type: 'fold' })); return;
+    case 'g': if (mine && st.phase === 'roll' && me.jail > 0) run(() => act({ type: 'jailPay' })); return;
+    case 'f': if (mine && st.phase === 'roll' && me.jail > 0 && me.jc.length) run(() => act({ type: 'jailCard' })); return;
+    case 'b': if (me && !me.out) run(() => openManage(v)); return;
+    case 'h': if (me && !me.out && ['roll', 'end', 'debt'].includes(st.phase) && !st.trade) run(() => openTrade(v)); return;
+    case 's': run(() => openStats()); return;
+    case 'c': if (toggleChat()) done(); return;
+    case 'm': case 'Escape': run(() => openMenu()); return;
+    case '?': run(() => openKeys()); return;
+    default:
+  }
+}
+addEventListener('keydown', onKey);
+
 function openMenu() {
   unlock(); sfx.tap();
   openModal('menu', (card) => {
@@ -772,6 +856,7 @@ function openMenu() {
       tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); })));
     const game = h('div', { class: 'msec' }, h('h5', {}, 'Spiel'),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')),
+      h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⌨️'), h('span', { class: 'ml' }, 'Tastatur-Steuerung'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openKeys(); } }, 'Anzeigen')),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📊'), h('span', { class: 'ml' }, 'Spiel-Statistik'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openStats(); } }, 'Ansehen')),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '💡'), h('span', { class: 'ml' }, 'Verbesserung vorschlagen'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openFeedback('Spiel'); } }, 'Schreiben')));
     const v = viewer();

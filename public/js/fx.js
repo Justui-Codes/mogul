@@ -5,20 +5,26 @@ export const rand = (a, b) => a + Math.random() * (b - a);
 
 const cv = document.getElementById('fx');
 const g = cv.getContext('2d');
-let dpr = 1, parts = [], running = false, last = 0;
+let dpr = 1, parts = [], running = false, last = 0, VW = innerWidth, VH = innerHeight;
 
+// Größe nach der echten Canvas-Fläche richten (iPad-Home-Bildschirm-Apps melden innerHeight beim Start oft falsch)
 function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1);
-  cv.width = Math.floor(innerWidth * dpr); cv.height = Math.floor(innerHeight * dpr);
+  VW = cv.clientWidth || innerWidth; VH = cv.clientHeight || innerHeight;
+  cv.width = Math.floor(VW * dpr); cv.height = Math.floor(VH * dpr);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-addEventListener('resize', resize); resize();
+const fit = () => { if (Math.abs((cv.clientWidth || innerWidth) - VW) > 1 || Math.abs((cv.clientHeight || innerHeight) - VH) > 1) resize(); };
+addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 300));
+window.visualViewport?.addEventListener('resize', resize);
+resize(); setTimeout(resize, 500);
 
 const CONFETTI = ['#ff4d6d', '#ffcc33', '#34d98a', '#4d8dff', '#c77dff', '#ff9d1c', '#2ad4ff', '#fff'];
 
 function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
-  g.clearRect(0, 0, innerWidth, innerHeight);
+  if (!parts.length || t - (loop.chk || 0) > 500) { loop.chk = t; fit(); }
+  g.clearRect(0, 0, VW, VH);
   for (const p of parts) {
     p.life -= dt;
     p.vy += p.g * dt * 60; p.vx *= p.drag; p.vy *= p.drag;
@@ -52,8 +58,8 @@ function loop(t) {
     g.restore();
   }
   g.globalAlpha = 1;
-  parts = parts.filter((p) => p.life > 0 && p.y < innerHeight + 80);
-  if (parts.length) requestAnimationFrame(loop); else { running = false; g.clearRect(0, 0, innerWidth, innerHeight); }
+  parts = parts.filter((p) => p.life > 0 && p.y < VH + 80);
+  if (parts.length) requestAnimationFrame(loop); else { running = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
 }
 function kick() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
 
@@ -75,12 +81,12 @@ export function confettiRain(ms = 4000) {
   const t0 = performance.now();
   const iv = setInterval(() => {
     if (performance.now() - t0 > ms) return clearInterval(iv);
-    for (let i = 0; i < 3; i++) burst(rand(0, innerWidth), -10, { n: 4, speed: 2, spread: 1, angle: Math.PI / 2, gravity: 0.08, life: 4, size: 11, drag: 0.995 });
+    for (let i = 0; i < 3; i++) burst(rand(0, VW), -10, { n: 4, speed: 2, spread: 1, angle: Math.PI / 2, gravity: 0.08, life: 4, size: 11, drag: 0.995 });
   }, 90);
 }
 export function fireworks(n = 6) {
   for (let i = 0; i < n; i++) setTimeout(() => {
-    const x = rand(innerWidth * 0.15, innerWidth * 0.85), y = rand(innerHeight * 0.12, innerHeight * 0.5);
+    const x = rand(VW * 0.15, VW * 0.85), y = rand(VH * 0.12, VH * 0.5);
     const c = [['#ff4d6d', '#ffb3c1'], ['#ffcc33', '#fff3b0'], ['#2ad4ff', '#b9f0ff'], ['#c77dff', '#e6c8ff']][i % 4];
     burst(x, y, { n: 46, shape: 'circle', speed: 7.5, gravity: 0.07, size: 4, life: 1.5, colors: c, drag: 0.955 });
     burst(x, y, { n: 14, shape: 'star', speed: 4, gravity: 0.05, size: 8, life: 1.2, colors: ['#fff'], drag: 0.95 });

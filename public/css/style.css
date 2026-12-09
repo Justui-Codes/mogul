@@ -1042,3 +1042,9 @@ html:has(body[data-table="clouds"]) { background: #9fd2ff; } html:has(body[data-
 .lobby-chat { display: flex; flex-direction: column; margin: 14px 0 6px; border-radius: 18px; background: rgba(18,20,52,.55); border: 1px solid var(--line); overflow: hidden; }
 .lobby-chat .chat-list { height: 210px; }
 body:has(#setup.on .lobby-chat) .chat { display: none; }
+
+/* Tastatur-Übersicht */
+.keylist { display: grid; gap: 6px; margin: 10px 0 4px; }
+.keyrow { display: flex; gap: 12px; align-items: center; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+.keyrow kbd { flex: none; min-width: 92px; text-align: center; font: 800 .85em/1 var(--font); padding: 6px 8px; border-radius: 8px; background: linear-gradient(180deg, #f4f4f8, #cfd2de); color: #1a1a2e; box-shadow: 0 2px 0 #8e92a6; }
+.keyrow span { font-size: .92em; }
