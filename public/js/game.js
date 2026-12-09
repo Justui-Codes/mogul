@@ -336,7 +336,7 @@ function renderBar() {
     const t = st.trade;
     if (v === t.from) bar.append(msg(`Warte auf ${name(t.to)}…`, 'Dein Handelsangebot liegt auf dem Tisch.'), h('button', { class: 'btn ghost sm', onclick: () => act({ type: 'tradeCancel' }) }, 'Angebot zurückziehen'));
     else if (v === t.to) bar.append(msg(`Angebot von ${name(t.from)}`), h('button', { class: 'btn blue', onclick: () => openTradeIn() }, 'Ansehen'));
-    else bar.append(msg(`${name(t.from)} und ${name(t.to)} verhandeln…`));
+    else bar.append(msg(`🤝 ${name(t.from)} bietet ${name(t.to)} einen Handel an`, `${sideText(t.give)} ⇄ ${sideText(t.get)}`), h('button', { class: 'btn ghost sm', onclick: () => openTradeView() }, '👀 Angebot ansehen'));
     return;
   }
   if (v === null || actor !== v) {
@@ -648,9 +648,19 @@ const H = {
   },
 
   async trade(e) {
-    if (e.kind === 'accept') { sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 2, 40); toast('🤝 Handel abgeschlossen!'); await fx.sleep(500); }
-    else if (e.kind === 'propose') { sfx.pop(); }
-    else sfx.error();
+    const st = G.cur, tr = e.trade, P = st?.players || [];
+    const A = tr && P[tr.from], B = tr && P[tr.to], v = viewer();
+    if (e.kind === 'accept') {
+      sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 2, 40);
+      if (A && B) { showTradeDone(st, tr); for (const id of [...tr.give.props, ...tr.get.props]) board.pulse(id); }
+      await fx.sleep(1600);
+    } else if (e.kind === 'propose') {
+      sfx.pop();
+      if (A && B && v !== tr.from && v !== tr.to) toast(`🤝 ${A.name} bietet ${B.name} einen Handel an: ${sideText(tr.give)} ⇄ ${sideText(tr.get)}`);
+    } else {
+      sfx.error();
+      if (A && B && e.kind === 'decline') toast(`✕ ${B.name} lehnt das Angebot von ${A.name} ab.`);
+    }
   },
 
   async autoBankrupt(e) {
@@ -1074,6 +1084,40 @@ function sideView(st, side) {
   for (const id of side.props) out.append(deedChip(st, id));
   if (!out.children.length) out.append(h('div', { class: 'tnone' }, 'nichts'));
   return out;
+}
+
+const sideText = (sd) => { const p = []; if (sd.cash) p.push(fmt(sd.cash)); for (const id of sd.props) p.push(TILES[id].name); if (sd.jc) p.push(`${sd.jc}× Freikarte`); return p.length ? p.join(', ') : 'nichts'; };
+
+// Große Anzeige für alle am Tisch: wer gibt wem was
+function tradePanels(st, tr, done) {
+  const A = st.players[tr.from], B = st.players[tr.to];
+  const side = (P, Q, sd) => h('div', { class: 'tdside', style: `--c:${P.color}` },
+    h('div', { class: 'tdwho' }, tokBadge(P.token, P.color, { avatar: P.avatar && !P.bot ? P.avatar : null }), h('div', {}, h('b', {}, P.name), h('small', {}, done ? `gab an ${Q.name}` : `gibt an ${Q.name}`))),
+    sideView(st, sd));
+  return h('div', { class: 'tdgrid' }, side(A, B, tr.give), h('div', { class: 'tdarrow' }, '⇄'), side(B, A, tr.get));
+}
+function showTradeDone(st, tr) {
+  const ov = $('#overlay'); if (!ov) return;
+  ov.querySelector('.tradedone')?.remove();
+  const A = st.players[tr.from], B = st.players[tr.to];
+  const el = h('div', { class: 'tradedone', onclick: () => close() },
+    h('div', { class: 'tdhead' }, h('span', {}, '🤝'), h('b', {}, 'Handel abgeschlossen!'), h('small', {}, `${A.name} ⇄ ${B.name}`)),
+    tradePanels(st, tr, true),
+    h('small', { class: 'tdhint' }, 'Tippen zum Schließen'));
+  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 350); };
+  ov.append(el);
+  setTimeout(close, 6500 / fx.speed.f);
+  G.lastTrade = { tr, at: Date.now() };
+}
+// Zuschauer können ein laufendes Angebot ansehen
+function openTradeView() {
+  openModal('tradeView', (card) => {
+    const st = G.cur, t = st?.trade;
+    if (!t) { card.append(h('h3', {}, 'Kein Angebot mehr offen.')); return; }
+    const A = st.players[t.from], B = st.players[t.to];
+    card.append(h('h3', {}, `🤝 ${A.name} bietet ${B.name} an:`), tradePanels(st, t, false),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('tradeView') }, 'Schließen')));
+  }, { mw: 820 });
 }
 
 function openTradeIn() {

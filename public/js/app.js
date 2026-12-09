@@ -1079,7 +1079,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ═════════════════════════ Automatische Updates ═════════════════════════
 // Die App fragt regelmäßig und beim Zurückkehren (auch als Home-Bildschirm-App) nach der Server-Version.
 // Gibt es eine neue, lädt sie sich neu – mitten im Spiel erst auf Knopfdruck oder danach, und es geht genau dort weiter.
-const UP = { ver: null, pending: false, el: null, last: 0, reg: null };
+const UP = { ver: null, pending: false, el: null, last: 0, reg: null, wait: 0 };
 async function checkUpdate(force = false) {
   if (!force && Date.now() - UP.last < 20000) return;
   UP.last = Date.now();
@@ -1093,13 +1093,21 @@ async function checkUpdate(force = false) {
 function updateReady() {
   if (UP.pending && !A.inGame) return reloadNow();
   UP.pending = true;
+  if (safeToReload()) return reloadNow();
+  // Sonst still warten, bis gerade nichts passiert (keine Animation, kein Fenster, kein Tippen) – dann automatisch installieren.
+  clearInterval(UP.wait);
+  UP.wait = setInterval(() => { if (safeToReload()) { clearInterval(UP.wait); reloadNow(); } }, 1500);
+}
+// Ein Neuladen ist ungefährlich, wenn niemand tippt und nichts Offenes verloren geht. Im Spiel geht es danach genau dort weiter.
+function safeToReload() {
   const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
-  if (!A.inGame && !typing && !document.querySelector('#modals .modal:not(.closing)')) return reloadNow();
-  if (UP.el) return;
-  UP.el = h('div', { class: 'upd' }, h('span', {}, '🆕 Neue Version von Mogul ist da'), h('button', { class: 'btn sm good', onclick: () => reloadNow() }, 'Jetzt aktualisieren'));
-  document.body.append(UP.el);
+  if (typing || document.querySelector('#modals .modal:not(.closing)')) return false;
+  if (A.inGame && document.querySelector('#bar.busy, #overlay .auction, #overlay .tradedone')) return false;
+  return true;
 }
 async function reloadNow() {
+  if (A.inGame) ls.set('mogul.updated', 1);
+  if (A.guest) sessionStorage.setItem('mogul.guest', '1');
   if (A.inGame && A.local) ls.set('mogul.resume', 'local');
   else if (A.remote) ls.set('mogul.resume', 'online');
   try { await Promise.race([PF.flush(), new Promise((ok) => setTimeout(ok, 1500))]); } catch { /* */ }
@@ -1113,6 +1121,7 @@ presence.on('up', (on) => { if (on) checkUpdate(); });
 
 async function boot() {
   applyLook();
+  if (sessionStorage.getItem('mogul.guest')) { sessionStorage.removeItem('mogul.guest'); A.guest = true; }
   const qs = new URLSearchParams(location.search);
   const code = qs.get('r'), fcode = qs.get('f');
   if (code || fcode) history.replaceState({}, '', location.pathname);
@@ -1120,6 +1129,7 @@ async function boot() {
   A.server = await serverAvailable();
   if (A.server) checkUpdate(true);
   const resume = ls.get('mogul.resume'); ls.del('mogul.resume');
+  if (ls.get('mogul.updated')) { ls.del('mogul.updated'); setTimeout(() => toast('✨ Mogul wurde automatisch auf die neueste Version aktualisiert.'), 1200); }
   const next = () => {
     if (resume === 'online' && ls.get('mogul.online') && A.server) return resumeOnline();
     if (resume === 'local' && ls.get('mogul.local')?.state?.phase !== 'gameover' && ls.get('mogul.local')) return launchLocal(ls.get('mogul.local').state);
@@ -1127,7 +1137,8 @@ async function boot() {
     else if (fcode && /^[A-Za-z2-9]{6}$/.test(fcode)) { addFriendFlow(fcode.toUpperCase()).then(() => renderFriends()); }
     else renderHome();
   };
-  if (!me()) renderAuth({ after: next });
+  if (!me() && !A.guest) renderAuth({ after: next });
+  else if (!me()) next();
   else {
     syncPresence(true);
     if (A.server) PF.refreshAll();

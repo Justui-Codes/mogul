@@ -3,8 +3,17 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.2.1';
+export const VERSION = '1.2.2';
 export const UPDATES = [
+  {
+    v: '1.2.2', name: 'Handelsblatt', icon: '🤝', date: 'Dezember 2026',
+    intro: 'Jeder sieht jetzt genau, wer mit wem was getauscht hat – und Updates installieren sich von allein.',
+    items: [
+      ['🤝', 'Handel für alle sichtbar', 'Nach einem Handel erscheint für alle eine große Karte: wer wem welche Straßen und wie viel Geld gegeben hat. Die getauschten Felder leuchten auf dem Brett auf.'],
+      ['👀', 'Angebote mitverfolgen', 'Läuft gerade ein Angebot, sehen alle anderen oben, wer wem was anbietet – mit „Angebot ansehen“. Auch Ablehnungen werden angezeigt.'],
+      ['🔄', 'Automatische Updates', 'Neue Versionen installieren sich jetzt selbst – auch mitten im Spiel, sobald gerade nichts passiert. Das Spiel geht danach genau dort weiter.'],
+    ],
+  },
   {
     v: '1.2.1', name: 'Plauderecke', icon: '💬', date: 'Dezember 2026',
     intro: 'Quatschen im Warteraum, spielen mit der Tastatur – und Taler sind ab sofort richtig wertvoll.',
