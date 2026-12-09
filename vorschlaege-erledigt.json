@@ -1,1 +1,5 @@
-[]
+[
+  { "match": "Es wäre schön wenn man noch mehr Profilbilder", "from": "Fabi", "status": "umgesetzt", "reply": "Danke für den Tipp! In Update 1.2.0 gibt es jetzt über 180 Profilbilder – sortiert nach Gesichtern, Tieren, Fantasie & Berufen, Sport, Essen und Natur. Viel Spaß beim Aussuchen! 😎", "at": "2026-12-09" },
+  { "match": "Super game jedoch muss das als App herauskommen", "from": "Fabi", "status": "umgesetzt", "reply": "Danke! 😊 Mogul kannst du jetzt ganz einfach als App installieren: Auf dem Startbildschirm gibt es den Knopf „📲 Als App installieren“ mit Anleitung – danach hast du ein eigenes Symbol, Vollbild und automatische Updates.", "at": "2026-12-09" },
+  { "match": "Wie wärs wenn man am Ende eines Spiels so Stats hat", "from": "Fabi", "status": "umgesetzt", "reply": "Super Idee – ist drin! Am Spielende gibt es jetzt Auszeichnungen (Mietkönig, Baulöwe, Pechvogel …), eine Vermögenskurve über alle Runden und eine große Statistik-Tabelle. Auch mitten im Spiel über Menü → Spiel-Statistik.", "at": "2026-12-09" }
+]

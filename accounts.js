@@ -84,7 +84,7 @@ export function addIdea(b, ip, ua) {
   };
   ideas.unshift(it); if (ideas.length > 2000) ideas.length = 2000;
   storeIdea(it); hooks.idea(it);
-  console.log(`💡 Vorschlag von ${it.from.name}: ${text.slice(0, 60)}`);
+  console.log(`💡 Vorschlag ${it.id} von ${it.from.name}: ${text.replace(/\s+/g, ' ').slice(0, 400)}`);
   return { ok: true };
 }
 // ── Automatische Umsetzung: freigegebene Vorschläge werden GitHub-Aufgaben (Issues) ──
@@ -120,7 +120,9 @@ function applyDoneFile() {
   let list;
   try { list = JSON.parse(fs.readFileSync(new URL('./vorschlaege-erledigt.json', import.meta.url), 'utf8')); } catch { return; }
   for (const d of Array.isArray(list) ? list : []) {
-    const it = ideas.find((i) => i.id === d.id);
+    // Zuordnung per ID oder (bei älteren Vorschlägen ohne bekannte ID) über den Textanfang + Absender
+    const it = d.id ? ideas.find((i) => i.id === d.id)
+      : ideas.find((i) => !i.autoDone && d.match && i.text.startsWith(d.match) && (!d.from || i.from?.name === d.from));
     if (!it || it.autoDone) continue;
     it.autoDone = true; it.done = d.status !== 'abgelehnt'; it.seen = true;
     const r = String(d.reply || '').trim().slice(0, 1000);

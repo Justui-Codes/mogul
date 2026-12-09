@@ -1,5 +1,5 @@
 // Start, Konten, Profile, Shop, Freunde, Admin, Einrichtung, Lobby – und das Zusammenspiel mit dem Spielbildschirm
-import { TOKENS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS, AVATARS, fmt, rarityOf } from './data.js';
+import { TOKENS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS, AVATARS, AVATAR_GROUPS, fmt, rarityOf } from './data.js';
 import { createGame } from './engine.js';
 import { h, $, toast, closeAllModals, openModal, closeModal, isOpen } from './dom.js';
 import { ls, api, serverAvailable, LocalSession, RemoteSession, Presence } from './net.js';
@@ -118,6 +118,30 @@ const social = { isFriend, addFriend: (seat) => addFriendFlow(seat.pcode, seat) 
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isAndroid = /Android/i.test(navigator.userAgent);
+let installEvt = null; // Chrome/Edge/Android: echter Installieren-Dialog
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (A.screen === 'home') renderHome(); });
+addEventListener('appinstalled', () => { installEvt = null; toast('📲 Mogul ist jetzt als App installiert!'); });
+
+function openInstall() {
+  sfx.pop();
+  const step = (n, text) => h('div', { class: 'inst-step' }, h('span', { class: 'n' }, n), h('div', {}, text));
+  openModal('install', (card) => {
+    card.innerHTML = '';
+    card.append(h('div', { class: 'inst-head' }, h('img', { src: 'icons/icon-192.png', alt: '' }), h('div', {}, h('h3', { style: 'margin:0' }, 'Mogul als App'), h('p', { class: 'sub', style: 'margin:2px 0 0' }, 'Eigenes Symbol auf dem Home-Bildschirm, Vollbild, startet sofort – und Updates kommen automatisch.'))));
+    if (installEvt) card.append(h('button', { class: 'btn good block', style: 'margin:12px 0', onclick: async () => { const e = installEvt; installEvt = null; e.prompt(); try { await e.userChoice; } catch { /* */ } closeModal('install'); renderHome(); } }, '📲 Jetzt installieren'));
+    else if (isIOS) card.append(h('div', { class: 'inst-steps' },
+      step(1, ['Öffne Mogul in ', h('b', {}, 'Safari'), '.']),
+      step(2, ['Tippe oben (iPad) bzw. unten (iPhone) auf ', h('b', {}, 'Teilen ⬆︎'), '.']),
+      step(3, ['Wähle ', h('b', {}, '„Zum Home-Bildschirm“'), ' und dann ', h('b', {}, '„Hinzufügen“'), '.']),
+      step(4, 'Fertig! Starte Mogul ab jetzt über das neue Symbol.')));
+    else card.append(h('div', { class: 'inst-steps' },
+      step(1, ['Öffne Mogul in ', h('b', {}, isAndroid ? 'Chrome' : 'Chrome oder Edge'), '.']),
+      step(2, ['Tippe auf das Menü ', h('b', {}, '⋮'), ' bzw. auf das Installieren-Symbol in der Adressleiste.']),
+      step(3, ['Wähle ', h('b', {}, '„App installieren“'), ' bzw. ', h('b', {}, '„Zum Startbildschirm hinzufügen“'), '.'])));
+    card.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('install') }, 'Schließen')));
+  }, { mw: 460 });
+}
 
 function floaters() {
   const em = ['🎩', '🏎️', '🐕', '🏠', '🏨', '💵', '🎲', '🚂', '🔑', '🐧', '🦆', '👢', '🚢', '🐈'];
@@ -176,6 +200,7 @@ function renderHome() {
   if (p) stack.append(h('div', { class: 'duo small' },
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('stats') }, '📊 Statistik'),
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('profiles') }, '👤 Konten')));
+  if (!standalone) stack.append(h('button', { class: 'btn blue sm', onclick: openInstall }, '📲 Als App installieren'));
   stack.append(h('button', { class: 'btn ghost sm fb-home', onclick: () => openFeedback('Start', fb.unread ? 'mine' : 'new') }, '💡 Verbesserung vorschlagen', fb.unread ? h('em', { class: 'badge' }, `${fb.unread} Antwort${fb.unread > 1 ? 'en' : ''}`) : null));
   hero.append(stack);
   if (hasNew() && !A.updShown && !A.inGame) { A.updShown = true; setTimeout(() => { if (A.screen === 'home') { openUpdates(); renderHome(); } }, 700); }
@@ -191,9 +216,13 @@ function renderHome() {
 // ═════════════════════════ Anmelden & Registrieren ═════════════════════════
 
 function avatarGrid(sel, onPick) {
-  const grid = h('div', { class: 'avgrid' });
-  for (const a of AVATARS) grid.append(h('button', { class: 'ava' + (a === sel ? ' sel' : ''), onclick: () => { sfx.pop(); onPick(a); [...grid.children].forEach((b) => b.classList.toggle('sel', b.textContent === a)); } }, a));
-  return grid;
+  const box = h('div', { class: 'avbox' });
+  for (const [title, list] of AVATAR_GROUPS) {
+    const grid = h('div', { class: 'avgrid' });
+    for (const a of list) grid.append(h('button', { class: 'ava' + (a === sel ? ' sel' : ''), onclick: () => { sfx.pop(); onPick(a); box.querySelectorAll('.ava').forEach((b) => b.classList.toggle('sel', b.textContent === a)); } }, a));
+    box.append(h('div', { class: 'avsec' }, title), grid);
+  }
+  return box;
 }
 
 const AU = { mode: null, email: '', after: null, canBack: false };

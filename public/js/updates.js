@@ -3,10 +3,23 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.10';
+export const VERSION = '1.2.0';
 export const UPDATES = [
   {
-    v: '1.10', name: 'Würfelfieber', icon: '🎲', date: 'Dezember 2026',
+    v: '1.2.0', name: 'Fotofinish', icon: '📸', date: 'Dezember 2026',
+    intro: 'Eure Vorschläge sind da! Wer hat am meisten Miete kassiert, wer war am häufigsten im Gefängnis? Jetzt seht ihr es schwarz auf weiß.',
+    items: [
+      ['📊', 'Statistik am Spielende', 'Große Tabelle mit allem, was passiert ist: Miete kassiert und gezahlt, Häuser, Hotels, Pasche, Gefängnis, Jackpot, höchstes Bargeld und mehr.'],
+      ['📈', 'Vermögenskurve', 'Ein Diagramm zeigt, wie sich das Vermögen jedes Spielers Runde für Runde entwickelt hat – mit allen Aufholjagden.'],
+      ['🏅', 'Auszeichnungen', 'Mietkönig, Baulöwe, Pasch-Profi, Pechvogel, Knastbruder, Dagobert … Jeder bekommt am Ende seine Ehrung.'],
+      ['📊', 'Statistik auch mitten im Spiel', 'Im Spielmenü unter „Spiel-Statistik“ siehst du jederzeit den aktuellen Stand.'],
+      ['😎', 'Über 180 Profilbilder', 'Gesichter, Tiere, Fantasie & Berufe, Sport, Essen und Natur – übersichtlich sortiert.'],
+      ['📲', 'Als App installieren', 'Neuer Knopf auf dem Startbildschirm mit Anleitung: eigenes Symbol, Vollbild und automatische Updates.'],
+    ],
+    thanks: 'Danke an Fabi für alle drei Vorschläge! 💡',
+  },
+  {
+    v: '1.10', name: 'Würfelfieber', icon: '🎲',
     intro: 'Würfel, Glanz und ganz viel Flex: Der Shop ist riesig geworden – und jeder würfelt jetzt mit seinen eigenen Würfeln.',
     items: [
       ['🎲', 'Eigene Würfel für jeden', 'Wer würfelt, würfelt mit seinen Würfeln – Robin mit Neon, Emil mit Casino-Rot. Alle am Tisch sehen es. Im Spieler-Menü steht, welche Würfel jemand hat.'],
@@ -35,6 +48,7 @@ export function openUpdates() {
     card.append(
       h('div', { class: 'upd-head' }, h('span', { class: 'upd-ver' }, `UPDATE ${cur.v}`), h('h2', {}, `${cur.icon} ${cur.name}`), h('p', { class: 'sub' }, cur.intro)),
       h('div', { class: 'upd-list' }, cur.items.map(([ic, t, d]) => h('div', { class: 'upd-item' }, h('span', { class: 'ic' }, ic), h('div', {}, h('b', {}, t), d ? h('small', {}, d) : null)))),
+      cur.thanks ? h('p', { class: 'sub', style: 'text-align:center;margin:0 0 6px' }, cur.thanks) : null,
       h('details', { class: 'upd-old' }, h('summary', {}, '📜 Frühere Updates'),
         old.map((u) => h('div', {}, h('b', {}, `${u.icon} ${u.v} – ${u.name}`), h('ul', {}, u.items.map(([ic, t]) => h('li', {}, `${ic} ${t}`)))))),
       h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('updates') }, 'Los geht’s! 🎲')));

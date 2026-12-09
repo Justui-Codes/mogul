@@ -188,7 +188,7 @@ function shuffled(n) {
   return a;
 }
 
-export const newStats = () => ({ bought: 0, houses: 0, hotels: 0, rentIn: 0, rentMax: 0, passGo: 0, jail: 0, cards: 0, trades: 0, auctions: 0, doubles: 0 });
+export const newStats = () => ({ bought: 0, houses: 0, hotels: 0, rentIn: 0, rentMax: 0, passGo: 0, jail: 0, cards: 0, trades: 0, auctions: 0, doubles: 0, rentOut: 0, got: 0, paid: 0, maxCash: 0, jackpot: 0, taxes: 0 });
 // Statistik eines Spielers erhöhen (alte Spielstände ohne Statistik werden still ergänzt)
 function stat(p, key, n = 1) { if (!p) return; p.st ||= newStats(); p.st[key] = (p.st[key] || 0) + n; }
 
@@ -251,6 +251,16 @@ function transfer(from, to, amount, why) {
   if (from === 'pot') S.pot -= amount; else if (from !== 'bank') { S.players[from].cash -= amount; cash[from] = S.players[from].cash; }
   if (to === 'pot') S.pot += amount; else if (to !== 'bank') { S.players[to].cash += amount; cash[to] = S.players[to].cash; }
   E.push({ t: 'pay', from, to, amount, why, cash, pot: S.pot });
+  // Statistik fürs Spielende
+  const fp = typeof from === 'number' ? S.players[from] : null, tp = typeof to === 'number' ? S.players[to] : null;
+  if (fp) { stat(fp, 'paid', amount); if (why === 'Miete') stat(fp, 'rentOut', amount); if (to === 'bank' || to === 'pot') stat(fp, 'taxes', amount); }
+  if (tp) { stat(tp, 'got', amount); if (from === 'pot') stat(tp, 'jackpot', amount); if (tp.cash > (tp.st.maxCash || 0)) tp.st.maxCash = tp.cash; }
+}
+// Vermögensverlauf (eine Messung pro Runde) für die Kurve am Spielende
+function snapHist() {
+  S.hist ||= [];
+  S.hist.push(S.players.map((p) => (p.out ? 0 : netWorth(S, p.id))));
+  if (S.hist.length > 400) S.hist = S.hist.filter((_, i) => i % 2 === 0);
 }
 
 // Zahlung; wenn nicht genug Geld da ist, entsteht eine Schuld (Phase "debt").
@@ -306,6 +316,7 @@ function nextTurn() {
   S.cur = i;
   S.dbl = 0; S.again = false; S.phase = 'roll'; S.tile = null; S.turnNo++;
   if (i <= prev) {
+    snapHist();
     S.round++;
     const lim = S.opts.rounds;
     if (lim > 0 && S.round > lim) { endByRounds(); return; }
@@ -317,7 +328,7 @@ function endByRounds() {
   let best = null, bw = -1;
   const scores = {};
   for (const p of active()) { const w = netWorth(S, p.id); scores[p.id] = w; if (w > bw) { bw = w; best = p.id; } }
-  S.winner = best; S.phase = 'gameover';
+  S.winner = best; S.phase = 'gameover'; snapHist();
   log(`Rundenlimit erreicht! ${nm(best)} gewinnt mit einem Vermögen von ${fmt(bw)}.`);
   E.push({ t: 'win', pid: best, reason: 'rounds', scores });
 }
@@ -576,7 +587,7 @@ function bankrupt(p) {
   E.push({ t: 'bankrupt', pid: p.id, to: creditor });
   const left = active();
   if (left.length === 1) {
-    S.winner = left[0].id; S.phase = 'gameover';
+    S.winner = left[0].id; S.phase = 'gameover'; snapHist();
     log(`🏆 ${left[0].name} gewinnt das Spiel!`);
     E.push({ t: 'win', pid: left[0].id, reason: 'bankrupt' });
     return;

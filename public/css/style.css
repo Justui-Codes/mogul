@@ -1016,3 +1016,25 @@ html:has(body[data-table="clouds"]) { background: #9fd2ff; } html:has(body[data-
 .lb-name { display: flex; flex-direction: column; min-width: 0; } .lb-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lb-name small { opacity: .7; }
 .lb-val { font-weight: 800; white-space: nowrap; }
 .lb-sep { text-align: center; opacity: .5; letter-spacing: .3em; }
+/* Spiel-Statistik (Update 1.2.0) */
+.awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.award { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 8px; border-radius: 14px; background: linear-gradient(160deg, rgba(255,204,51,.18), rgba(255,255,255,.05)); box-shadow: inset 0 0 0 1px rgba(255,204,51,.35); }
+.award .aic { font-size: 1.7em; } .award b { font-size: .92em; } .award small { opacity: .8; font-size: .78em; line-height: 1.25; }
+.chart-box { padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.06); margin: 8px 0 12px; }
+.wchart { width: 100%; height: auto; display: block; margin-top: 6px; }
+.wchart .grid { stroke: rgba(255,255,255,.12); stroke-width: 1; } .wchart .lab { fill: rgba(255,255,255,.6); font-size: 11px; font-weight: 700; }
+.chart-box .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .82em; font-weight: 700; margin-top: 4px; }
+.chart-box .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.stable-wrap { overflow-x: auto; border-radius: 12px; background: rgba(255,255,255,.04); }
+.stable { width: 100%; border-collapse: collapse; font-size: .86em; }
+.stable th, .stable td { padding: 6px 8px; text-align: center; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,.07); }
+.stable th { font-size: .9em; line-height: 1.15; } .stable td:first-child { text-align: left; font-weight: 700; opacity: .9; position: sticky; left: 0; background: rgba(30,28,60,.95); }
+.stable tr:nth-child(even) td { background-color: rgba(255,255,255,.025); }
+.avbox { max-height: 46vh; overflow-y: auto; padding: 0 4px 4px; margin: 8px 0; border-radius: 12px; }
+.avbox .avgrid { margin: 6px 0 10px; }
+.avsec { position: sticky; top: 0; z-index: 1; font-weight: 800; font-size: .85em; padding: 6px 4px; background: rgba(30,28,60,.92); backdrop-filter: blur(6px); border-radius: 8px; }
+.inst-head { display: flex; gap: 14px; align-items: center; }
+.inst-head img { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.inst-steps { display: grid; gap: 8px; margin: 14px 0; }
+.inst-step { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.07); }
+.inst-step .n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--gold, #ffcc33); color: #1a1000; }

@@ -772,6 +772,7 @@ function openMenu() {
       tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); })));
     const game = h('div', { class: 'msec' }, h('h5', {}, 'Spiel'),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')),
+      h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📊'), h('span', { class: 'ml' }, 'Spiel-Statistik'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openStats(); } }, 'Ansehen')),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '💡'), h('span', { class: 'ml' }, 'Verbesserung vorschlagen'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openFeedback('Spiel'); } }, 'Schreiben')));
     const v = viewer();
     if (v !== null) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🏗️'), h('span', { class: 'ml' }, 'Bauen & Hypotheken'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openManage(v); } }, 'Öffnen')));
@@ -1038,6 +1039,83 @@ function openPlayer(pid) {
   }, { mw: 600 });
 }
 
+// ───── Spiel-Statistik ─────
+// Auszeichnungen: wer war in welcher Disziplin am besten?
+function awards(st) {
+  const P = st.players, S = (p) => p.st || {};
+  const best = (fn, min = 1) => { let b = null, bv = min - 1; for (const p of P) { const v = fn(p); if (v > bv) { bv = v; b = p; } } return b && bv >= min ? [b, bv] : null; };
+  const list = [
+    ['🏨', 'Mietkönig', (p) => S(p).rentIn || 0, (v) => `${fmt(v)} Miete kassiert`],
+    ['🏗️', 'Baulöwe', (p) => (S(p).houses || 0) + (S(p).hotels || 0) * 5, (v, p) => `${S(p).houses || 0} Häuser, ${S(p).hotels || 0} Hotels gebaut`],
+    ['🗺️', 'Großgrundbesitzer', (p) => S(p).bought || 0, (v) => `${v} Straßen gekauft`],
+    ['💥', 'Teuerste Miete', (p) => S(p).rentMax || 0, (v) => `${fmt(v)} auf einen Schlag`],
+    ['🎲', 'Pasch-Profi', (p) => S(p).doubles || 0, (v) => `${v} Pasche`],
+    ['🤝', 'Händler', (p) => S(p).trades || 0, (v) => `${v} Handel`],
+    ['💸', 'Pechvogel', (p) => S(p).rentOut || 0, (v) => `${fmt(v)} Miete gezahlt`],
+    ['🔒', 'Knastbruder', (p) => S(p).jail || 0, (v) => `${v}× im Gefängnis`],
+    ['🍀', 'Jackpot-Jäger', (p) => S(p).jackpot || 0, (v) => `${fmt(v)} aus Frei Parken`],
+    ['🤑', 'Dagobert', (p) => S(p).maxCash || 0, (v) => `bis zu ${fmt(v)} Bargeld`],
+  ];
+  return list.map(([icon, title, fn, txt]) => { const r = best(fn); return r && { icon, title, name: r[0].name, text: txt(r[1], r[0]) }; }).filter(Boolean);
+}
+
+// Vermögenskurve als SVG
+function worthChart(st) {
+  const hist = [st.players.map(() => st.opts.cash || 1500), ...(st.hist || [])];
+  if (st.phase !== 'gameover') hist.push(st.players.map((p) => (p.out ? 0 : netWorth(st, p.id))));
+  const W = 560, H = 220, pad = 34, n = hist.length;
+  const max = Math.max(1, ...hist.flat());
+  const x = (i) => pad + (n > 1 ? (i / (n - 1)) * (W - pad - 10) : 0), y = (v) => H - 22 - (v / max) * (H - 40);
+  const ns = 'http://www.w3.org/2000/svg', el = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'wchart' });
+  for (let k = 0; k <= 4; k++) { const v = (max * k) / 4, yy = y(v); svg.append(el('line', { x1: pad, x2: W - 10, y1: yy, y2: yy, class: 'grid' })); const t = el('text', { x: pad - 4, y: yy + 4, class: 'lab', 'text-anchor': 'end' }); t.textContent = v >= 1000 ? Math.round(v / 1000) + 'k' : Math.round(v); svg.append(t); }
+  const tl = el('text', { x: W - 10, y: H - 4, class: 'lab', 'text-anchor': 'end' }); tl.textContent = `${n - 1} Runden`; svg.append(tl);
+  st.players.forEach((p, i) => {
+    const d = hist.map((row, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)},${y(row[i] || 0).toFixed(1)}`).join(' ');
+    svg.append(el('path', { d, fill: 'none', stroke: p.color, 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: p.out ? 0.45 : 1 }));
+    const last = hist[n - 1][i] || 0; svg.append(el('circle', { cx: x(n - 1), cy: y(last), r: 4.5, fill: p.color }));
+  });
+  return svg;
+}
+
+function openStats() {
+  const st = G.cur; if (!st) return;
+  sfx.tap();
+  openModal('gstats', (card) => {
+    card.innerHTML = '';
+    const order = ranking(st);
+    card.append(h('h3', {}, '📊 Spiel-Statistik'), h('p', { class: 'sub', style: 'margin-top:-4px' }, `${st.phase === 'gameover' ? 'Endstand nach' : 'Stand in'} Runde ${st.opts.rounds ? Math.min(st.round, st.opts.rounds) : st.round} · ${st.players.length} Spieler`));
+    card.append(h('div', { class: 'chart-box' }, h('b', {}, '📈 Vermögen im Verlauf'), worthChart(st),
+      h('div', { class: 'legend' }, st.players.map((p) => h('span', {}, h('i', { style: `background:${p.color}` }), p.name)))));
+    const rows = [
+      ['💰', 'Vermögen', (p) => (p.out ? '💀 pleite' : fmt(netWorth(st, p.id)))],
+      ['💵', 'Bargeld', (p) => fmt(p.cash)],
+      ['🤑', 'Höchstes Bargeld', (p) => fmt(p.st?.maxCash || 0)],
+      ['🗺️', 'Straßen (jetzt)', (p) => ownedBy(st, p.id).length],
+      ['🛒', 'Straßen gekauft', (p) => p.st?.bought || 0],
+      ['🔨', 'Ersteigert', (p) => p.st?.auctions || 0],
+      ['🏠', 'Häuser gebaut', (p) => p.st?.houses || 0],
+      ['🏨', 'Hotels gebaut', (p) => p.st?.hotels || 0],
+      ['📥', 'Miete kassiert', (p) => fmt(p.st?.rentIn || 0)],
+      ['📤', 'Miete gezahlt', (p) => fmt(p.st?.rentOut || 0)],
+      ['💥', 'Höchste Miete', (p) => fmt(p.st?.rentMax || 0)],
+      ['🏛️', 'An die Bank gezahlt', (p) => fmt(p.st?.taxes || 0)],
+      ['🍀', 'Jackpot gewonnen', (p) => fmt(p.st?.jackpot || 0)],
+      ['🏁', 'Über Los', (p) => p.st?.passGo || 0],
+      ['🎲', 'Pasche', (p) => p.st?.doubles || 0],
+      ['🔒', 'Gefängnis', (p) => p.st?.jail || 0],
+      ['🃏', 'Karten gezogen', (p) => p.st?.cards || 0],
+      ['🤝', 'Handel', (p) => p.st?.trades || 0],
+    ];
+    const tbl = h('table', { class: 'stable' }, h('tr', {}, h('th', {}, ''), order.map((pid) => { const p = st.players[pid]; return h('th', { style: `color:${p.color}` }, `${tokenOf(p.token).emoji}`, h('br'), p.name); })));
+    for (const [ic, label, fn] of rows) tbl.append(h('tr', {}, h('td', {}, `${ic} ${label}`), order.map((pid) => h('td', {}, fn(st.players[pid])))));
+    card.append(h('div', { class: 'stable-wrap' }, tbl));
+    const aw = awards(st);
+    if (aw.length) card.append(h('h4', { style: 'margin:14px 0 6px' }, '🏅 Auszeichnungen'), h('div', { class: 'awards' }, aw.map((a) => h('div', { class: 'award' }, h('span', { class: 'aic' }, a.icon), h('b', {}, a.title), h('small', {}, `${a.name} · ${a.text}`)))));
+    card.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('gstats') }, 'Schließen')));
+  }, { mw: 720 });
+}
+
 // ───── Siegerehrung ─────
 function showWin(force = false) {
   const st = G.cur;
@@ -1065,6 +1143,9 @@ function showWin(force = false) {
       tbl.append(h('tr', {}, h('td', {}, i + 1), h('td', {}, `${tokenOf(p.token).emoji} ${p.name}`), h('td', {}, s.bought || 0), h('td', {}, `${s.houses || 0}🏠 ${s.hotels || 0}🏨`), h('td', {}, fmt(s.rentIn || 0)), h('td', {}, p.out ? '💀' : fmt(netWorth(st, pid)))));
     });
     card.append(h('div', { class: 'wtable-wrap' }, tbl));
+    const aw = awards(st);
+    if (aw.length) card.append(h('div', { class: 'awards' }, aw.map((a) => h('div', { class: 'award' }, h('span', { class: 'aic' }, a.icon), h('b', {}, a.title), h('small', {}, `${a.name} · ${a.text}`)))));
+    card.append(h('button', { class: 'btn blue block', style: 'margin:10px 0 4px', onclick: () => openStats() }, '📊 Alle Statistiken & Vermögenskurve'));
     for (const r of G.rewards.list) {
       const pr = r.profile;
       const coinsBig = h('b', { class: 'rw-coins' }, '+0');
