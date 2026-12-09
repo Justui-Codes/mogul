@@ -42,7 +42,7 @@ Danach startet Mogul im Vollbild ohne Safari-Leiste, im Quer- oder Hochformat.
 
 | Modus | Beschreibung |
 |---|---|
-| **Neues Spiel an diesem iPad** | Hot-Seat: 2–6 Spieler reichen das iPad herum. Mit Computergegnern mischbar. Der Spielstand wird automatisch gespeichert („Spiel fortsetzen“). |
+| **Neues Spiel an diesem iPad** | Hot-Seat: 2–8 Spieler reichen das iPad herum. Mit Computergegnern mischbar. Der Spielstand wird automatisch gespeichert („Spiel fortsetzen“). |
 | **Online-Raum** | Einer erstellt einen Raum und bekommt einen **4-Buchstaben-Code** (oder teilt den Einladungslink). Die anderen geben den Code auf ihrem eigenen Gerät ein. Alle Züge laufen über den Server – er ist die einzige Instanz, die Würfel und Karten kennt, niemand kann schummeln. |
 
 Online-Details:

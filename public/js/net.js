@@ -124,6 +124,7 @@ export class Presence {
       if (m.t === 'status') { this.status.set(m.s.code, m.s); this.emit('status', m.s); return; }
       if (m.t === 'account') { this.emit('account', m); return; }
       if (m.t === 'idea') { this.emit('idea', m); return; }
+      if (m.t === 'ideaReply') { this.emit('ideaReply', m); return; }
       this.emit(m.t, m);
     };
   }

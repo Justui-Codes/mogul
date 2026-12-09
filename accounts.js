@@ -14,7 +14,7 @@ const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || '').toLowerCase().split(
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_SESSIONS = 12;
 
-export const hooks = { changed: () => {}, gift: () => {}, kicked: () => {}, removed: () => {}, idea: () => {} };
+export const hooks = { changed: () => {}, gift: () => {}, kicked: () => {}, removed: () => {}, idea: () => {}, ideaReply: () => {} };
 export const all = () => accounts.values();
 export const byId = (id) => accounts.get(id) || null;
 export const findCode = (code) => accounts.get(byCode.get(code)) || null;
@@ -87,6 +87,15 @@ export function addIdea(b, ip, ua) {
   return { ok: true };
 }
 export const ideasNew = () => ideas.filter((i) => !i.seen).length;
+// Eigene Vorschläge eines Spielers (mit Antworten des Admins); Abruf markiert Antworten als gelesen
+export function myIdeas(token) {
+  const a = auth(token); if (!a) { const e = new Error('Bitte melde dich an.'); e.status = 401; throw e; }
+  const mine = ideas.filter((i) => i.from?.id === a.id).slice(0, 50);
+  const out = mine.map(({ id, at, cat, text, reply, replyAt, replyBy, done, replyRead }) => ({ id, at, cat, text, reply, replyAt, replyBy, done, unread: !!reply && !replyRead }));
+  for (const i of mine) if (i.reply && !i.replyRead) { i.replyRead = true; storeIdea(i); }
+  return { list: out };
+}
+export const unreadReplies = (a) => ideas.filter((i) => i.from?.id === a.id && i.reply && !i.replyRead).length;
 
 function index(a) {
   if (!a?.id || !a.email) return;
@@ -352,7 +361,11 @@ export async function admin(me, b, online) {
     if (op === 'ideaDel') { ideas = ideas.filter((i) => i !== it); storeIdea(it, true); return { ok: true }; }
     if (b.done !== undefined) it.done = !!b.done;
     if (b.seen !== undefined) it.seen = !!b.seen;
-    if (b.reply !== undefined) it.reply = String(b.reply).slice(0, 500);
+    if (b.reply !== undefined) {
+      const r = String(b.reply).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 1000);
+      it.reply = r || undefined; it.replyAt = r ? Date.now() : undefined; it.replyBy = r ? me.name : undefined; it.replyRead = false; it.seen = true;
+      if (r) { const au = accounts.get(it.from?.id); if (au) hooks.ideaReply(au, it); }
+    }
     storeIdea(it); return { ok: true, item: it };
   }
   if (op === 'ideasSeen') { for (const i of ideas) if (!i.seen) { i.seen = true; storeIdea(i); } return { ok: true }; }

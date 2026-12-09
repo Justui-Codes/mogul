@@ -158,7 +158,7 @@ export function sanitizeOp(op) {
       const lines = (Array.isArray(op.lines) ? op.lines : []).slice(0, 12).map((l) => ({ label: String(l?.label || '').slice(0, 40), coins: int(l?.coins, 0, MAX_GAME_COINS) }));
       let coins = Math.min(int(op.coins, 0, MAX_GAME_COINS), lines.reduce((a, l) => a + l.coins, 0));
       return {
-        t: 'settle', gid: String(op.gid || '').slice(0, 40), place: int(op.place, 1, 6), n: int(op.n, 2, 6), coins, xp: int(op.xp, 0, MAX_GAME_XP),
+        t: 'settle', gid: String(op.gid || '').slice(0, 40), place: int(op.place, 1, 8), n: int(op.n, 2, 8), coins, xp: int(op.xp, 0, MAX_GAME_XP),
         lines, rounds: int(op.rounds, 0, 1000), out: !!op.out, worth: int(op.worth, 0, 10_000_000), s, at,
         vs: (Array.isArray(op.vs) ? op.vs : []).slice(0, 5).map((n) => cleanName(n, '?')),
       };

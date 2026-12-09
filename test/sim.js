@@ -38,7 +38,7 @@ function check(st, ctx) {
 }
 
 for (let g = 0; g < N; g++) {
-  const n = 2 + (g % 5);
+  const n = 2 + (g % 7); // 2–8 Spieler
   const defs = Array.from({ length: n }, (_, i) => ({ name: 'Bot' + (i + 1), token: TOKENS[i].id, color: TOKENS[i].color, bot: true }));
   const opts = { cash: [1000, 1500, 2500][g % 3], jackpot: g % 2 === 0, rounds: g % 7 === 0 ? 30 : 0, freeBuild: g % 3 !== 1 };
   let st = createGame(defs, opts, 1000 + g * 7919);

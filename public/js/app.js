@@ -8,7 +8,7 @@ import { sfx, unlock } from './sfx.js';
 import * as fx from './fx.js';
 import * as PF from './profile.js';
 import * as chat from './chat.js';
-import { openFeedback } from './feedback.js';
+import { openFeedback, fb } from './feedback.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
 const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
@@ -59,7 +59,10 @@ function socialChanged() {
 }
 presence.on('status', socialChanged);
 presence.on('up', socialChanged);
-presence.on('account', (m) => { PF.onPush(m.doc, m.seal); if (m.ideas !== undefined) { A.ideas = m.ideas; if (A.screen === 'home') renderHome(); } });
+presence.on('account', (m) => { PF.onPush(m.doc, m.seal); let re = false; if (m.ideas !== undefined) { A.ideas = m.ideas; re = true; } if (m.replies !== undefined && m.replies !== fb.unread) { fb.unread = m.replies; re = true; } if (re && A.screen === 'home') renderHome(); });
+fb.onSeen = () => { if (A.screen === 'home') renderHome(); };
+// Admin hat auf einen eigenen Vorschlag geantwortet
+presence.on('ideaReply', (m) => { fb.unread = m.n; sfx.kaching(); toast(`💬 ${m.by || 'Admin'} hat auf deinen Vorschlag geantwortet: „${m.reply}${m.reply.length >= 120 ? '…' : ''}“`); if (A.screen === 'home') renderHome(); });
 // Neuer Verbesserungsvorschlag (nur Admins bekommen das)
 presence.on('idea', (m) => { A.ideas = m.n; sfx.pop(); toast(`💡 Neuer Vorschlag von ${m.item.from}: ${m.item.text}${m.item.text.length >= 80 ? '…' : ''}`); if (A.screen === 'home') renderHome(); if (isOpen('ideas')) openIdeas(); });
 presence.on('kicked', () => { PF.refreshAll(); });
@@ -168,14 +171,14 @@ function renderHome() {
   if (p) stack.append(h('div', { class: 'duo small' },
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('stats') }, '📊 Statistik'),
     h('button', { class: 'btn ghost sm', onclick: () => renderProfile('profiles') }, '👤 Konten')));
-  stack.append(h('button', { class: 'btn ghost sm fb-home', onclick: () => openFeedback('Start') }, '💡 Verbesserung vorschlagen'));
+  stack.append(h('button', { class: 'btn ghost sm fb-home', onclick: () => openFeedback('Start', fb.unread ? 'mine' : 'new') }, '💡 Verbesserung vorschlagen', fb.unread ? h('em', { class: 'badge' }, `${fb.unread} Antwort${fb.unread > 1 ? 'en' : ''}`) : null));
   hero.append(stack);
   if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume, Freunde und das Speichern deiner Taler brauchen den Mogul-Server.'));
   if (isIOS && !standalone && !ls.get('mogul.hintHidden')) {
     hero.append(h('div', { class: 'hint-card' }, h('b', {}, '📲 Als App installieren: '), 'Tippe in Safari auf ', h('b', {}, 'Teilen ⬆︎'), ' und dann auf ', h('b', {}, '„Zum Home-Bildschirm“'), '.',
       h('button', { class: 'btn ghost sm', style: 'margin-top:10px;width:100%', onclick: () => { ls.set('mogul.hintHidden', true); renderHome(); } }, 'Verstanden')));
   }
-  el.append(floaters(), top, hero, h('div', { class: 'ver' }, 'Mogul · ein Brettspiel für 2–6 Spieler'));
+  el.append(floaters(), top, hero, h('div', { class: 'ver' }, 'Mogul · ein Brettspiel für 2–8 Spieler'));
   show('home');
 }
 
@@ -585,10 +588,10 @@ function renderLocalSetup() {
     const name = bot ? (BOT_NAMES.find((n) => !L.players.some((x) => x.name === n)) || 'Bot') : `Spieler ${L.players.length + 1}`;
     L.players.push({ name, token: TOKENS.find((t) => !used.has(t.id)).id, bot, pid: null }); sfx.pop(); renderLocalSetup();
   };
-  if (L.players.length < 6) sheet.append(h('div', { style: 'display:flex;gap:10px;margin-top:6px' },
+  if (L.players.length < 8) sheet.append(h('div', { style: 'display:flex;gap:10px;margin-top:6px' },
     h('button', { class: 'btn ghost sm', style: 'flex:1', onclick: () => addPlayer(false) }, '＋ 👤 Spieler'),
     h('button', { class: 'btn ghost sm', style: 'flex:1', onclick: () => addPlayer(true) }, '＋ 🤖 Computergegner')));
-  else sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:6px' }, 'Maximal 6 Spieler'));
+  else sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:6px' }, 'Maximal 8 Spieler'));
   sheet.append(optionsBlock(L.opts, (patch) => { Object.assign(L.opts, patch); renderLocalSetup(); }));
   sheet.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn good xl', onclick: () => startLocal() }, h('span', { class: 'ic' }, '🎲'), 'Los geht’s!')));
   el.append(sheet);
@@ -779,9 +782,9 @@ function renderLobby() {
   // Online-Freunde direkt einladen
   if (A.server && p) {
     const on = p.friends.map((f) => ({ f, s: presence.status.get(f.code) })).filter((x) => x.s?.online && !r.seats.some((s) => s.pcode === x.f.code));
-    if (on.length && r.seats.length < 6) {
+    if (on.length && r.seats.length < 8) {
       const box = h('div', { class: 'lb-friends' }, h('h5', {}, 'Freunde online'));
-      for (const { f } of on.slice(0, 6)) box.append(h('button', { class: 'fchip' + (A.invited.has(f.code) ? ' done' : ''), onclick: () => inviteFriend(f) }, h('span', {}, f.avatar || '🙂'), f.name || f.code, h('em', {}, A.invited.has(f.code) ? '✓' : '📨')));
+      for (const { f } of on.slice(0, 12)) box.append(h('button', { class: 'fchip' + (A.invited.has(f.code) ? ' done' : ''), onclick: () => inviteFriend(f) }, h('span', {}, f.avatar || '🙂'), f.name || f.code, h('em', {}, A.invited.has(f.code) ? '✓' : '📨')));
       sheet.append(box);
     }
   }
@@ -789,7 +792,7 @@ function renderLobby() {
   const taken = new Set(r.seats.map((s, i) => (i === meIdx ? null : s.token)));
   const picker = h('div', { class: 'tokrow', style: 'margin:12px 0 4px' }, PF.ownedTokens(p).map((t) => h('button', { class: 'tok' + (t.id === r.seats[meIdx]?.token ? ' sel' : '') + (taken.has(t.id) ? ' taken' : ''), style: `--c:${t.color}`, onclick: () => { sfx.pop(); PF.updateProfile(p.id, { token: t.id }); A.remote.lobby('profile', { token: t.id }).catch(() => {}); } }, t.emoji)));
   sheet.append(h('div', { class: 'field' }, h('label', {}, 'Deine Spielfigur'), picker));
-  if (isHost && r.seats.length < 6) sheet.append(h('button', { class: 'btn ghost sm block', onclick: () => A.remote.lobby('addBot').catch((e) => toast(e.message, 'err')) }, '🤖 Computergegner hinzufügen'));
+  if (isHost && r.seats.length < 8) sheet.append(h('button', { class: 'btn ghost sm block', onclick: () => A.remote.lobby('addBot').catch((e) => toast(e.message, 'err')) }, '🤖 Computergegner hinzufügen'));
   sheet.append(optionsBlock(r.opts, (patch) => A.remote.lobby('opts', { opts: { ...r.opts, ...patch } }).catch((e) => toast(e.message, 'err')), !isHost));
   if (isHost) sheet.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn good xl' + (r.seats.length < 2 ? ' dim' : ''), onclick: async () => {
     try { await A.remote.lobby('start'); } catch (e) { toast(e.message, 'err'); }
@@ -902,7 +905,13 @@ async function openIdeas() {
         h('div', { class: 'ih' }, avatar(it.from?.avatar || '👤'), h('div', { class: 'im' }, h('b', {}, it.from?.name || 'Gast', it.seen ? null : h('span', { class: 'tag on' }, 'neu')),
           h('small', {}, `${IV.cats[it.cat] || it.cat} · ${new Date(it.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${it.where ? ' · ' + it.where : ''}${it.from?.email ? ' · ' + it.from.email : ''}`))),
         h('div', { class: 'it' }, it.text),
+        it.reply ? h('div', { class: 'reply' }, h('small', {}, `💬 Deine Antwort${it.replyBy ? ' (' + it.replyBy + ')' : ''} · ${new Date(it.replyAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${it.from?.id ? (it.replyRead ? ' · ✓ gelesen' : ' · noch nicht gelesen') : ' · Gast – sieht die Antwort nicht'}`), h('div', {}, it.reply)) : null,
+        IV.open === it.id ? h('div', { class: 'rbox' },
+          h('textarea', { class: 'fb-text', rows: 3, maxlength: 1000, placeholder: it.from?.id ? `Antwort an ${it.from.name}…` : 'Gäste ohne Konto sehen Antworten nicht.', oninput: (e) => { IV.draft = e.target.value; } }, IV.draft || ''),
+          h('div', { class: 'ia' }, h('button', { class: 'btn sm ghost', onclick: () => { IV.open = null; draw(card); } }, 'Abbrechen'),
+            h('button', { class: 'btn sm good', onclick: async () => { if (!(IV.draft || '').trim()) { toast('Antwort ist leer.', 'err'); return; } await set({ reply: IV.draft }); IV.open = null; IV.draft = ''; sfx.pop(); toast(it.from?.id ? '💬 Antwort gesendet.' : 'Gespeichert (Gast sieht sie nicht).'); } }, '📨 Antwort senden'))) : null,
         h('div', { class: 'ia' },
+          IV.open !== it.id ? h('button', { class: 'btn sm blue', onclick: () => { IV.open = it.id; IV.draft = it.reply || ''; draw(card); setTimeout(() => card.querySelector('.rbox textarea')?.focus(), 50); } }, it.reply ? '✏️ Antwort ändern' : '💬 Antworten') : null,
           h('button', { class: 'btn sm ' + (it.done ? 'ghost' : 'good'), onclick: () => set({ done: !it.done, seen: true }) }, it.done ? '↩︎ Wieder öffnen' : '✓ Erledigt'),
           h('button', { class: 'btn sm bad', onclick: async () => { if (await adminDo({ op: 'ideaDel', iid: it.id })) { IV.list = IV.list.filter((x) => x !== it); draw(card); } } }, '🗑'))));
     }

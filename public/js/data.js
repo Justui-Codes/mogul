@@ -185,7 +185,8 @@ export const DICE = [
 ];
 export const AVATARS = ['😀', '😎', '🤠', '🥳', '🤓', '😺', '🦊', '🐻', '🐼', '🐯', '🦁', '🐸', '🐵', '🐶', '🐰', '🐨', '🐷', '🦉', '🐙', '🦄', '👸', '🤴', '🧙', '🦸', '🧑‍🚀', '🕵️', '👩‍🍳', '🤖'];
 
-export const BOT_NAMES = ['Robo-Rudi', 'Computer-Carla', 'Bot-Bruno', 'Pixel-Paula', 'Zahlen-Zoe', 'Mogul-Max'];
+export const BOT_NAMES = ['Robo-Rudi', 'Computer-Carla', 'Bot-Bruno', 'Pixel-Paula', 'Zahlen-Zoe', 'Mogul-Max', 'Chip-Charlie', 'Würfel-Wanda'];
+export const MAX_PLAYERS = 8;
 
 export const DEFAULT_OPTS = { cash: 1500, jackpot: true, rounds: 0, freeBuild: true };
 export const BID_STEP = 10; // Versteigerung: mindestens 10 \uE000 und immer um mindestens 10 \uE000 erhöhen

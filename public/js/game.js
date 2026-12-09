@@ -59,6 +59,7 @@ export function layout() {
   }
   size = Math.max(280, Math.floor(size));
   game.classList.toggle('portrait', portrait);
+  game.classList.toggle('many', (G.cur?.players.length || 0) > 6);
   game.style.setProperty('--bs', size + 'px');
   game.style.setProperty('--panel-w', panelW + 'px');
   document.documentElement.style.setProperty('--bs', size + 'px');
@@ -231,6 +232,7 @@ function renderHud() {
 
 function buildPlayers(st) {
   const box = $('#players'); box.innerHTML = ''; G.cards = {};
+  $('#game').classList.toggle('many', st.players.length > 6);
   for (const p of st.players) {
     const tok = tokBadge(p.token, p.color, { avatar: p.avatar && !p.bot ? p.avatar : null });
     const pn = h('div', { class: 'pn' });

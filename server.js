@@ -21,7 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PORT = Number(process.env.PORT || 3000);
-const MAX_SEATS = 6;
+const MAX_SEATS = 8;
 const ROOM_TTL = 1000 * 60 * 60 * 24; // 24 h ohne Aktivität
 
 // Version der App = Prüfsumme aller Dateien in public/ – ändert sich mit jedem Update
@@ -193,6 +193,8 @@ ACC.hooks.gift = (a, coins, note) => pushTo(a.code, { t: 'gift', coins, note });
 ACC.hooks.kicked = (a) => { pushTo(a.code, { t: 'kicked' }); const p = people.get(a.code); if (p) for (const res of p.conns) { try { res.end(); } catch { /* */ } } };
 // Neuer Vorschlag → allen Admins, die gerade online sind, Bescheid geben
 ACC.hooks.idea = (it) => { for (const a of ACC.all()) if (ACC.isAdmin(a) && a.code) pushTo(a.code, { t: 'idea', item: { id: it.id, cat: it.cat, text: it.text.slice(0, 80), from: it.from.name }, n: ACC.ideasNew() }); };
+// Admin hat geantwortet → dem Spieler Bescheid geben (falls online; sonst sieht er es beim nächsten Start)
+ACC.hooks.ideaReply = (a, it) => pushTo(a.code, { t: 'ideaReply', by: it.replyBy, q: it.text.slice(0, 60), reply: it.reply.slice(0, 120), n: ACC.unreadReplies(a) });
 ACC.hooks.removed = (a) => { setWatch(a, true); notifyStatus(a.code); people.delete(a.code); };
 
 // Neue Freunde: Anfrage beim anderen Konto hinterlegen (bleibt gespeichert, bis sie beantwortet ist)
@@ -221,7 +223,7 @@ function presenceStream(req, res, url) {
   const p = person(a.code);
   res.write('retry: 3000\n\n');
   p.conns.add(res); p.seen = Date.now();
-  res.write(`data: ${JSON.stringify({ t: 'hello', doc: ACC.pubDoc(a), seal: ACC.sealOf(a), friends: friendList(a), ideas: ACC.isAdmin(a) ? ACC.ideasNew() : undefined })}\n\n`);
+  res.write(`data: ${JSON.stringify({ t: 'hello', doc: ACC.pubDoc(a), seal: ACC.sealOf(a), friends: friendList(a), ideas: ACC.isAdmin(a) ? ACC.ideasNew() : undefined, replies: ACC.unreadReplies(a) })}\n\n`);
   notifyStatus(a.code);
   const hb = setInterval(() => { try { res.write(': ♥\n\n'); } catch { /* */ } }, 20000);
   req.on('close', () => {
@@ -404,6 +406,10 @@ async function handleApi(req, res, url) {
   }
 
   // Verbesserungsvorschlag (auch ohne Konto)
+  if (route === '/api/idea/mine') {
+    if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
+    try { return json(res, 200, ACC.myIdeas(body.token)); } catch (e) { return fail(res, e.message, e.status || 400); }
+  }
   if (route === '/api/idea') {
     if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
     try { return json(res, 200, ACC.addIdea(body, ip, req.headers['user-agent'])); } catch (e) { return fail(res, e.message, 429); }

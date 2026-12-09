@@ -872,3 +872,16 @@ body[data-dice="gold"], .dice-gold { --dface: linear-gradient(145deg, #fff0a8, #
 .idea .it { margin: 8px 0; white-space: pre-wrap; line-height: 1.4; font-size: 16px; }
 .idea .ia { display: flex; gap: 8px; justify-content: flex-end; }
 .btn.gold { background: linear-gradient(180deg, #ffe066, #f0a400); color: #3b2300; }
+
+/* 7–8 Spieler: kompaktere Spielerkarten */
+#game.many:not(.portrait) .pcard { padding: 3px 10px 3px 4px; gap: 8px; border-radius: 14px; }
+#game.many:not(.portrait) .pcard .tok { width: 32px; height: 32px; font-size: 18px; }
+#game.many:not(.portrait) .pcard .pn { font-size: 14px; } #game.many:not(.portrait) .pcard .cash { font-size: 16px; }
+#game.many #players { gap: 4px; }
+
+/* Antworten auf Vorschläge */
+.idea .reply { margin: 6px 0 8px 18px; padding: 8px 12px; border-radius: 12px 12px 12px 4px; background: rgba(76,175,80,.18); border: 1px solid rgba(76,175,80,.45); white-space: pre-wrap; line-height: 1.4; }
+.idea .reply small { display: flex; gap: 6px; align-items: center; opacity: .8; font-weight: 700; margin-bottom: 3px; white-space: normal; }
+.idea .noreply { opacity: .5; font-weight: 600; } .idea.mine .im { opacity: .7; font-weight: 700; }
+.idea .rbox { margin: 6px 0; display: flex; flex-direction: column; gap: 6px; } .idea .rbox .fb-text { min-height: 80px; font-size: 16px; }
+.fb-home .badge { position: static; margin-left: 8px; background: var(--gold); color: #3b2300; }
