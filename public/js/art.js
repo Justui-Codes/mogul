@@ -1,24 +1,51 @@
 // Zeichnungen (SVG): Häuser & Hotels in 3D, Feld-Symbole, Karten
 // Die Häuser sind isometrisch gezeichnet – grünes Haus mit Giebel vorn, langes rotes Hotel.
 
-export const HOUSE3D = `<svg class="b3d house3d" viewBox="0 0 24 24" aria-hidden="true">
-<polygon points="11,22 20,18 20,11.5 11,15.5" fill="#1a7431"/>
-<polygon points="11,15.5 20,11.5 15.5,4.5 6.5,8.5" fill="#3ccc60"/>
-<polygon points="2,22 11,22 11,15.5 6.5,8.5 2,15.5" fill="#2aa847"/>
-<polygon points="14,19.5 16.5,18.4 16.5,14.6 14,15.7" fill="#155f28"/>
-<rect x="5.3" y="17" width="2.4" height="5" rx=".4" fill="#14592a"/>
-<path d="M6.5 8.5 L15.5 4.5" stroke="#9cf5b2" stroke-width=".9" stroke-linecap="round"/>
-<path d="M2 22 L11 22 L20 18 L20 11.5 L15.5 4.5 L6.5 8.5 L2 15.5 Z M11 22 L11 15.5 L6.5 8.5 M11 15.5 L20 11.5" fill="none" stroke="#0a3f17" stroke-width=".7" stroke-linejoin="round"/>
+export const HOUSE3D = `<svg class="b3d house3d" viewBox="0 0 32 36" aria-hidden="true">
+<defs>
+<linearGradient id="hsF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ee07f"/><stop offset="1" stop-color="#23a447"/></linearGradient>
+<linearGradient id="hsS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1b8238"/><stop offset="1" stop-color="#11602a"/></linearGradient>
+<linearGradient id="hsR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f9a52"/><stop offset=".5" stop-color="#1f6e33"/><stop offset="1" stop-color="#134d23"/></linearGradient>
+</defs>
+<ellipse cx="17" cy="33.2" rx="14.5" ry="2.6" fill="rgba(0,0,0,.32)"/>
+<polygon points="16,33 28.5,28 28.5,17.2 16,22" fill="url(#hsS)"/>
+<polygon points="3,33 16,33 16,22 9.5,13.6 3,22" fill="url(#hsF)"/>
+<polygon points="9.5,13.6 16,22 28.5,17.2 22,8.8" fill="url(#hsR)"/>
+<path d="M11.1 15.7 L23.6 10.9 M12.7 17.8 L25.2 13 M14.4 19.9 L26.9 15.1" stroke="rgba(0,0,0,.22)" stroke-width=".7"/>
+<rect x="21.6" y="7.6" width="2.6" height="5.2" fill="#8a3b22" stroke="#4d1d0e" stroke-width=".5"/><rect x="21.3" y="7" width="3.2" height="1.1" fill="#a9492b"/>
+<polygon points="19,27.6 21.6,26.6 21.6,23.4 19,24.4" fill="#ffe9a0" stroke="#0b4a1c" stroke-width=".5"/>
+<polygon points="23.6,25.9 26.2,24.9 26.2,21.7 23.6,22.7" fill="#ffd66b" stroke="#0b4a1c" stroke-width=".5"/>
+<rect x="8" y="26.2" width="3.4" height="6.8" rx="1.6" fill="#7a3d1c" stroke="#3a1a08" stroke-width=".5"/><circle cx="10.6" cy="29.8" r=".35" fill="#ffd34d"/>
+<circle cx="9.6" cy="20.4" r="1.7" fill="#ffe9a0" stroke="#0b4a1c" stroke-width=".6"/><path d="M9.6 18.7 V22.1 M7.9 20.4 H11.3" stroke="#0b4a1c" stroke-width=".4"/>
+<path d="M3 33 H16 L28.5 28 V17.2 L22 8.8 L9.5 13.6 L3 22 Z M16 33 V22 L9.5 13.6 M16 22 L28.5 17.2" fill="none" stroke="#0a3f17" stroke-width=".75" stroke-linejoin="round"/>
+<path d="M9.8 14 L21.8 9.3" stroke="#c9ffd6" stroke-width=".8" stroke-linecap="round" opacity=".9"/>
+<path d="M3.4 22.2 L9.4 14.4" stroke="#d4ffe0" stroke-width=".6" opacity=".7"/>
 </svg>`;
 
-export const HOTEL3D = `<svg class="b3d hotel3d" viewBox="0 0 40 24" aria-hidden="true">
-<polygon points="27,22 36,18 36,10 31.5,4.5 27,13" fill="#9c1915"/>
-<polygon points="2,13 27,13 31.5,4.5 6.5,4.5" fill="#ff5146"/>
-<polygon points="2,22 27,22 27,13 2,13" fill="#e0302a"/>
-<g fill="#c2231e"><rect x="4.5" y="15" width="3" height="2.6" rx=".3"/><rect x="9.5" y="15" width="3" height="2.6" rx=".3"/><rect x="16.5" y="15" width="3" height="2.6" rx=".3"/><rect x="21.5" y="15" width="3" height="2.6" rx=".3"/></g>
-<rect x="13" y="17" width="2.6" height="5" rx=".4" fill="#8d1511"/>
-<path d="M6.5 4.5 L31.5 4.5" stroke="#ffb0aa" stroke-width=".9" stroke-linecap="round"/>
-<path d="M2 22 L27 22 L36 18 L36 10 L31.5 4.5 L6.5 4.5 L2 13 Z M27 22 L27 13 L31.5 4.5 M2 13 L27 13" fill="none" stroke="#5e0b08" stroke-width=".7" stroke-linejoin="round"/>
+export const HOTEL3D = `<svg class="b3d hotel3d" viewBox="0 0 52 44" aria-hidden="true">
+<defs>
+<linearGradient id="htF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a5c"/><stop offset="1" stop-color="#d0251e"/></linearGradient>
+<linearGradient id="htS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9c1915"/><stop offset="1" stop-color="#6e0f0c"/></linearGradient>
+<linearGradient id="htT" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff9d93"/><stop offset="1" stop-color="#e2463c"/></linearGradient>
+</defs>
+<ellipse cx="25" cy="41.6" rx="24" ry="2.6" fill="rgba(0,0,0,.32)"/>
+<polygon points="34,41.5 48,36 48,10 34,15.5" fill="url(#htS)"/>
+<polygon points="3,41.5 34,41.5 34,15.5 3,15.5" fill="url(#htF)"/>
+<polygon points="3,15.5 34,15.5 48,10 17,10" fill="url(#htT)"/>
+<rect x="15" y="4.6" width="13" height="5.4" rx="1" fill="#1d1d2b" stroke="#ffd34d" stroke-width=".6"/>
+<text x="21.5" y="8.9" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="4.2" fill="#ffd34d">HOTEL</text>
+<g fill="#ffe7a1" stroke="#7a110d" stroke-width=".4">
+<rect x="5.5" y="18" width="3.6" height="3.4" rx=".4"/><rect x="11.5" y="18" width="3.6" height="3.4" rx=".4" fill="#8fd3ff"/><rect x="17.5" y="18" width="3.6" height="3.4" rx=".4"/><rect x="23.5" y="18" width="3.6" height="3.4" rx=".4" fill="#8fd3ff"/><rect x="29" y="18" width="3.2" height="3.4" rx=".4"/>
+<rect x="5.5" y="24.4" width="3.6" height="3.4" rx=".4" fill="#8fd3ff"/><rect x="11.5" y="24.4" width="3.6" height="3.4" rx=".4"/><rect x="17.5" y="24.4" width="3.6" height="3.4" rx=".4"/><rect x="23.5" y="24.4" width="3.6" height="3.4" rx=".4"/><rect x="29" y="24.4" width="3.2" height="3.4" rx=".4" fill="#8fd3ff"/>
+<rect x="5.5" y="30.8" width="3.6" height="3.4" rx=".4"/><rect x="11.5" y="30.8" width="3.6" height="3.4" rx=".4" fill="#8fd3ff"/><rect x="23.5" y="30.8" width="3.6" height="3.4" rx=".4"/><rect x="29" y="30.8" width="3.2" height="3.4" rx=".4"/>
+<polygon points="37,21.4 40,20.2 40,17 37,18.2"/><polygon points="42.5,19.2 45.5,18 45.5,14.8 42.5,16"/>
+<polygon points="37,27.6 40,26.4 40,23.2 37,24.4" fill="#8fd3ff"/><polygon points="42.5,25.4 45.5,24.2 45.5,21 42.5,22.2"/>
+<polygon points="37,33.8 40,32.6 40,29.4 37,30.6"/><polygon points="42.5,31.6 45.5,30.4 45.5,27.2 42.5,28.4" fill="#8fd3ff"/>
+</g>
+<rect x="16.6" y="33" width="5.2" height="8.5" rx=".6" fill="#3a0a08" stroke="#ffd34d" stroke-width=".5"/>
+<path d="M14.5 32.6 H23.9 L22.9 30.8 H15.5 Z" fill="#ffd34d" stroke="#7a5300" stroke-width=".4"/>
+<path d="M3 41.5 H34 L48 36 V10 L17 10 L3 15.5 Z M34 41.5 V15.5 L48 10 M3 15.5 H34" fill="none" stroke="#5e0b08" stroke-width=".8" stroke-linejoin="round"/>
+<path d="M17.4 10.4 H47" stroke="#ffd1cc" stroke-width=".7" opacity=".9"/>
 </svg>`;
 
 // Frei Parken: das rote Auto

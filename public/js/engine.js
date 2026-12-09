@@ -10,7 +10,23 @@ const GO_SALARY = 200;
 // ───────────────────────── Zustandsabfragen (für UI, Bots und Engine) ─────────────────────────
 
 export const ownedBy = (st, pid) => OWNABLE.filter((id) => st.props[id].o === pid);
-export const ownsAll = (st, pid, group) => GROUP_TILES[group].every((id) => st.props[id].o === pid);
+
+// ───────── Teams ─────────
+export const TEAMS = [
+  { name: 'Team Rot', color: '#e5484d', emoji: '🔴' },
+  { name: 'Team Blau', color: '#3e7bfa', emoji: '🔵' },
+  { name: 'Team Grün', color: '#22a55b', emoji: '🟢' },
+  { name: 'Team Gelb', color: '#f2b705', emoji: '🟡' },
+];
+export const teamsOn = (st) => (st?.opts?.teams || 0) >= 2;
+export const teamOf = (st, pid) => (teamsOn(st) && st.players[pid] ? st.players[pid].team : null);
+// Gehören zwei Spieler zum selben Team (oder sind es dieselben)?
+export const allied = (st, a, b) => a !== null && b !== null && (a === b || (teamsOn(st) && st.players[a]?.team === st.players[b]?.team));
+export const mates = (st, a, b) => a !== b && allied(st, a, b);
+export const sideOf = (st, pid) => (teamsOn(st) ? 't' + st.players[pid].team : 'p' + pid);
+export const teamMembers = (st, team) => st.players.filter((p) => p.team === team);
+// Eine Farbgruppe zählt als komplett, wenn sie dem Spieler bzw. seinem Team gehört
+export const ownsAll = (st, pid, group) => GROUP_TILES[group].every((id) => allied(st, st.props[id].o, pid));
 export const unmortgageCost = (t) => Math.ceil((t.price / 2) * 1.1);
 
 export function houseSupply(st) {
@@ -37,11 +53,11 @@ export function rentFor(st, id, diceSum = 0) {
     return t.rent[0] * (ownsAll(st, pr.o, t.group) ? 2 : 1);
   }
   if (t.type === 'rail') {
-    const n = GROUP_TILES.rail.filter((i) => st.props[i].o === pr.o).length;
+    const n = GROUP_TILES.rail.filter((i) => allied(st, st.props[i].o, pr.o)).length;
     return t.rent[n - 1];
   }
   if (t.type === 'util') {
-    const n = GROUP_TILES.util.filter((i) => st.props[i].o === pr.o).length;
+    const n = GROUP_TILES.util.filter((i) => allied(st, st.props[i].o, pr.o)).length;
     return (n === 2 ? 10 : 4) * diceSum;
   }
   return 0;
@@ -131,7 +147,38 @@ export function tradable(st, pid, id) {
 }
 
 // Endplatzierung: Sieger, dann Vermögen der Übrigen, dann wer später pleiteging
+export function teamWorth(st, team) {
+  return teamMembers(st, team).reduce((s, p) => s + (p.out ? 0 : netWorth(st, p.id)), 0);
+}
+// Reihenfolge der Teams: Siegerteam, dann noch aktive Teams nach Vermögen, dann ausgeschiedene
+export function teamRanking(st) {
+  const teams = [...new Set(st.players.map((p) => p.team))];
+  const alive = (t) => teamMembers(st, t).some((p) => !p.out);
+  const lastOut = (t) => Math.max(...teamMembers(st, t).map((p) => p.outAt || 0));
+  return teams.sort((a, b) => {
+    if (a === st.winTeam) return -1; if (b === st.winTeam) return 1;
+    if (alive(a) !== alive(b)) return alive(a) ? -1 : 1;
+    if (!alive(a)) return lastOut(b) - lastOut(a);
+    return teamWorth(st, b) - teamWorth(st, a);
+  });
+}
+// Platzierung fürs Belohnen: im Teammodus zählt der Platz des Teams
+export function placeOf(st, pid) {
+  if (!teamsOn(st)) return ranking(st).indexOf(pid) + 1;
+  return teamRanking(st).indexOf(st.players[pid].team) + 1;
+}
+
 export function ranking(st) {
+  if (teamsOn(st)) {
+    const tr = teamRanking(st);
+    return st.players.map((p) => p.id).sort((a, b) => {
+      const A = st.players[a], B = st.players[b];
+      if (A.team !== B.team) return tr.indexOf(A.team) - tr.indexOf(B.team);
+      if (a === st.winner) return -1; if (b === st.winner) return 1;
+      if (A.out !== B.out) return A.out ? 1 : -1;
+      return netWorth(st, b) - netWorth(st, a);
+    });
+  }
   return st.players.map((p) => p.id).sort((a, b) => {
     const A = st.players[a], B = st.players[b];
     if (a === st.winner) return -1; if (b === st.winner) return 1;
@@ -164,6 +211,8 @@ export function eventDuration(e) {
     case 'debt': return 700;
     case 'group': return 1800;
     case 'double': return 700;
+    case 'teamfree': return 1100;
+    case 'gift': return 900;
     default: return 0;
   }
 }
@@ -195,22 +244,32 @@ function stat(p, key, n = 1) { if (!p) return; p.st ||= newStats(); p.st[key] = 
 export function createGame(defs, opts = {}, seed = (Math.random() * 4294967296) >>> 0) {
   const o = { ...DEFAULT_OPTS, ...opts };
   o.freeBuild = o.freeBuild !== false;
+  // Teams: jede*r bekommt ein Team (0…n-1); fehlt es, wird abwechselnd verteilt
+  const nt = [2, 3, 4].includes(o.teams) ? Math.min(o.teams, defs.length) : 0;
+  const teamIx = defs.map((d, i) => (Number.isInteger(d.team) && d.team >= 0 && d.team < nt ? d.team : i % Math.max(1, nt)));
+  o.teams = nt >= 2 && new Set(teamIx).size >= 2 ? nt : 0;
+  const size = (t) => teamIx.filter((x) => x === t).length;
+  const biggest = o.teams ? Math.max(...teamIx.map(size)) : 1;
+  // Kleinere Teams bekommen mehr Startgeld, damit jedes Team gleich viel hat
+  const startCash = (i) => (o.teams ? Math.round((o.cash * biggest) / size(teamIx[i]) / 10) * 10 : o.cash);
   const st = {
     v: 1, seq: 0, opts: o, gid: (seed >>> 0).toString(36) + Date.now().toString(36),
     players: defs.map((d, i) => ({
       id: i, name: d.name, token: d.token, color: d.color, bot: !!d.bot,
       skin: d.skin || 'silver', dice: d.dice || 'white', avatar: d.avatar || null, pid: d.pid || null, lvl: d.lvl || 0, admin: !!d.admin,
-      cash: o.cash, pos: 0, jail: 0, jc: [], out: false, tt: -99, st: newStats(),
+      cash: startCash(i), pos: 0, jail: 0, jc: [], out: false, tt: -99, st: newStats(),
+      ...(o.teams ? { team: teamIx[i] } : {}),
     })),
     props: {}, cur: 0, first: 0, phase: 'roll', dbl: 0, again: false, dice: [0, 0],
     pot: 0, tile: null, auction: null, trade: null, debt: null,
-    log: [], winner: null, round: 1, turnNo: 1,
+    log: [], winner: null, winTeam: null, round: 1, turnNo: 1,
     _s: { rng: seed | 0, chest: [], chance: [] },
   };
   for (const id of OWNABLE) st.props[id] = { o: null, h: 0, m: false };
   S = st; E = [];
   st._s.chest = shuffled(CARDS.chest.length);
   st._s.chance = shuffled(CARDS.chance.length);
+  st._s.special = shuffled(CARDS.special.length);
   // Offizielle Regel: Jeder würfelt, wer die höchste Augenzahl hat, beginnt (bei Gleichstand erneut).
   let cand = defs.map((_, i) => i), rolls = [];
   for (let guard = 0; guard < 20 && cand.length > 1; guard++) {
@@ -222,6 +281,12 @@ export function createGame(defs, opts = {}, seed = (Math.random() * 4294967296) 
   st.cur = st.first = cand[0];
   for (const r of rolls) log('Wer beginnt? ' + r.map((x) => `${defs[x.i].name} ${x.d[0] + x.d[1]}`).join(' · '));
   log(`${defs[cand[0]].name} hat die höchste Augenzahl und beginnt.`);
+  if (o.teams) {
+    for (let t = 0; t < o.teams; t++) {
+      const m = st.players.filter((p) => p.team === t);
+      if (m.length) log(`${TEAMS[t].emoji} ${TEAMS[t].name}: ${m.map((p) => p.name).join(' & ')} (${m.length > 1 ? 'je ' : ''}${fmt(m[0].cash)} Startgeld)`);
+    }
+  }
   S = null; E = null;
   return st;
 }
@@ -242,7 +307,7 @@ function log(msg) {
 function transfer(from, to, amount, why) {
   if (amount <= 0) return;
   if (to === 'each') {
-    const others = active().filter((p) => p.id !== from);
+    const others = active().filter((p) => !allied(S, p.id, from));
     const per = Math.floor(amount / others.length);
     for (const o of others) transfer(from, o.id, per, why);
     return;
@@ -325,6 +390,14 @@ function nextTurn() {
 }
 
 function endByRounds() {
+  if (teamsOn(S)) {
+    const tr = teamRanking(S), t = tr[0];
+    const best = teamMembers(S, t).filter((p) => !p.out).sort((a, b) => netWorth(S, b.id) - netWorth(S, a.id))[0];
+    S.winTeam = t; S.winner = best.id; S.phase = 'gameover'; snapHist();
+    log(`Rundenlimit erreicht! ${TEAMS[t].emoji} ${TEAMS[t].name} gewinnt mit einem Teamvermögen von ${fmt(teamWorth(S, t))}.`);
+    E.push({ t: 'win', pid: best.id, team: t, reason: 'rounds' });
+    return;
+  }
   let best = null, bw = -1;
   const scores = {};
   for (const p of active()) { const w = netWorth(S, p.id); scores[p.id] = w; if (w > bw) { bw = w; best = p.id; } }
@@ -402,10 +475,14 @@ function land(p, ctx = {}) {
     return;
   }
   if (pr.o === p.id) { log(`${p.name} besucht die eigene Straße ${t.name}.`); return endAction(); }
+  if (mates(S, pr.o, p.id)) { log(`${p.name} wohnt mietfrei bei Teamkollege ${nm(pr.o)} (${t.name}).`); E.push({ t: 'teamfree', pid: p.id, tile: p.pos, owner: pr.o }); return endAction(); }
   if (pr.m) { log(`${t.name} ist verpfändet – keine Miete für ${nm(pr.o)}.`); return endAction(); }
   let rent;
   if (t.type === 'util') rent = ctx.utilMult ? ctx.utilMult * (ctx.sum || 0) : rentFor(S, p.pos, ctx.sum || (S.dice[0] + S.dice[1]));
   else rent = rentFor(S, p.pos) * (ctx.rentMult || 1);
+  if (p.shield > 0) { p.shield--; log(`🛡️ ${p.name}s Mietschutz-Schild hält – keine Miete an ${nm(pr.o)}!`); E.push({ t: 'shield', pid: p.id, tile: p.pos }); return endAction(); }
+  const owner0 = S.players[pr.o];
+  if (owner0.boost > 0 && rent > 0) { owner0.boost--; rent *= 2; log(`⚡ Mietverdoppler: ${owner0.name} kassiert doppelt!`); }
   const dbl = t.type === 'prop' && pr.h === 0 && ownsAll(S, pr.o, t.group);
   if (dbl) E.push({ t: 'double', tile: p.pos, pid: pr.o });
   log(`${p.name} zahlt ${fmt(rent)} Miete an ${nm(pr.o)} (${t.name})${dbl ? ' – doppelte Miete, ganze Farbgruppe!' : ''}.`);
@@ -421,6 +498,8 @@ function nearest(pos, type) {
 }
 
 function drawCard(p, deck) {
+  // Sonderkarten: etwa jede dritte Karte, wenn eingeschaltet
+  if (S.opts.special && rnd() < 0.34) return drawSpecial(p, deck);
   const arr = S._s[deck];
   const idx = arr.shift();
   const c = CARDS[deck][idx];
@@ -452,14 +531,14 @@ function drawCard(p, deck) {
     case 'jailcard': p.jc.push({ deck, idx }); return endAction();
     case 'collect': {
       for (const o of active()) {
-        if (o.id === p.id) continue;
+        if (allied(S, o.id, p.id)) continue; // im Teammodus zahlen nur die Gegner
         const n = Math.min(o.cash, c.n);
         transfer(o.id, p.id, n, 'Geburtstag');
       }
       return endAction();
     }
     case 'payEach': {
-      const total = c.n * (active().length - 1);
+      const total = c.n * active().filter((o) => !allied(S, o.id, p.id)).length;
       if (!charge(p, total, 'each', 'Vorsitzender')) return;
       return endAction();
     }
@@ -469,6 +548,81 @@ function drawCard(p, deck) {
       const cost = hs * c.house + hos * c.hotel;
       log(`${p.name}: ${hs} Häuser und ${hos} Hotels – Reparaturkosten ${fmt(cost)}.`);
       if (cost > 0 && !charge(p, cost, jackpotOrBank(), 'Reparaturen')) return;
+      return endAction();
+    }
+    default: return endAction();
+  }
+}
+
+const opponents = (p) => active().filter((o) => !allied(S, o.id, p.id));
+const richestOpp = (p, filter = () => true) => opponents(p).filter(filter).sort((a, b) => netWorth(S, b.id) - netWorth(S, a.id))[0] || null;
+
+function drawSpecial(p, from) {
+  if (!S._s.special?.length) S._s.special = shuffled(CARDS.special.length);
+  const idx = S._s.special.shift(); S._s.special.push(idx);
+  const c = CARDS.special[idx];
+  E.push({ t: 'card', deck: from, special: true, idx, icon: c.icon, title: c.title, text: c.text, pid: p.id }); stat(p, 'cards');
+  log(`⭐ ${p.name} zieht eine Sonderkarte: „${c.text}“`);
+  switch (c.a) {
+    case 'again':
+      if (p.jail > 0) return endAction();
+      S.again = true; log(`${p.name} darf gleich noch einmal würfeln.`); return endAction();
+    case 'halfPot': {
+      const half = S.opts.jackpot ? Math.floor(S.pot / 2) : 0;
+      if (half >= 100) { transfer('pot', p.id, half, 'Sonderkarte'); log(`${p.name} knackt den halben Jackpot: ${fmt(half)}!`); }
+      else { transfer('bank', p.id, 100, 'Sonderkarte'); log(`${p.name} bekommt ${fmt(100)}.`); }
+      return endAction();
+    }
+    case 'steal': {
+      let sum = 0;
+      for (const o of opponents(p)) { const n = Math.min(100, Math.floor(o.cash / 10)); if (n > 0) { transfer(o.id, p.id, n, 'Taschendieb'); sum += n; } }
+      log(`${p.name} erbeutet insgesamt ${fmt(sum)}.`);
+      return endAction();
+    }
+    case 'robin': {
+      const r = richestOpp(p);
+      if (r && netWorth(S, r.id) > netWorth(S, p.id)) { const n = Math.min(r.cash, c.n); transfer(r.id, p.id, n, 'Robin Hood'); log(`${r.name} muss ${fmt(n)} an ${p.name} abgeben.`); }
+      else { transfer('bank', p.id, 50, 'Robin Hood'); log(`${p.name} ist schon am reichsten – die Bank gibt ${fmt(50)} Trostgeld.`); }
+      return endAction();
+    }
+    case 'swap': {
+      const r = richestOpp(p, (o) => !o.jail);
+      if (!r || p.jail) { log('Niemand zum Tauschen da.'); return endAction(); }
+      const a = p.pos, b = r.pos;
+      p.pos = b; r.pos = a;
+      E.push({ t: 'warp', pid: p.id, to: b }); E.push({ t: 'warp', pid: r.id, to: a });
+      log(`${p.name} und ${r.name} tauschen die Plätze.`);
+      return endAction();
+    }
+    case 'shield': p.shield = (p.shield || 0) + 1; log(`${p.name} hat jetzt einen Mietschutz-Schild 🛡️.`); return endAction();
+    case 'boost': p.boost = (p.boost || 0) + 1; log(`${p.name}s nächste Mieteinnahme zählt doppelt ⚡.`); return endAction();
+    case 'freeHouse': {
+      const cash = p.cash; p.cash = 1e9;
+      const cand = ownedBy(S, p.id).filter((id) => TILES[id].type === 'prop' && canBuild(S, p.id, id) === null)
+        .sort((x, y) => (TILES[y].rent[S.props[y].h + 1] - TILES[y].rent[S.props[y].h]) - (TILES[x].rent[S.props[x].h + 1] - TILES[x].rent[S.props[x].h])); 
+      p.cash = cash;
+      if (!cand.length) { transfer('bank', p.id, 100, 'Bauamt'); log(`${p.name} kann nirgends bauen und bekommt ${fmt(100)}.`); return endAction(); }
+      const id = cand[0], pr = S.props[id];
+      pr.h++; stat(p, pr.h === 5 ? 'hotels' : 'houses');
+      E.push({ t: 'build', tile: id, h: pr.h, pid: p.id });
+      log(`${p.name} bekommt ${pr.h === 5 ? 'ein Gratis-Hotel' : 'ein Gratis-Haus'} auf ${TILES[id].name}.`);
+      return endAction();
+    }
+    case 'teleport': {
+      if (p.jail) return endAction();
+      const free = OWNABLE.filter((id) => S.props[id].o === null).sort((x, y) => TILES[y].price - TILES[x].price);
+      const target = free.length ? free[0] : 0;
+      stepForward(p, (target - p.pos + 40) % 40);
+      return land(p, { sum: S.dice[0] + S.dice[1] });
+    }
+    case 'crash': {
+      for (const o of active()) { const n = Math.floor(o.cash / 10); if (n > 0) transfer(o.id, jackpotOrBank(), n, 'Börsencrash'); }
+      log('Alle verlieren 10 % ihres Bargelds.');
+      return endAction();
+    }
+    case 'freeze': {
+      const r = richestOpp(p, (o) => !o.jail);
+      if (r) sendToJail(r, 'Eiszeit-Karte'); else log('Alle Gegner sitzen schon.');
       return endAction();
     }
     default: return endAction();
@@ -562,14 +716,20 @@ function finishAuction(sold) {
 
 function bankrupt(p) {
   const d = S.debt;
-  const creditor = d && typeof d.to === 'number' ? d.to : null;
+  let creditor = d && typeof d.to === 'number' ? d.to : null;
+  // Teammodus: Schulden bei der Bank → der Besitz bleibt im Team (geht an den reichsten Teamkollegen)
+  const heir = creditor === null && teamsOn(S) ? active().filter((q) => mates(S, q.id, p.id)).sort((a, b) => b.cash - a.cash)[0] : null;
   // Gebäude gehen zurück an die Bank (halber Preis)
   for (const id of ownedBy(S, p.id)) {
     const pr = S.props[id], t = TILES[id];
     if (pr.h > 0) { p.cash += Math.floor((pr.h * t.house) / 2); pr.h = 0; E.push({ t: 'build', tile: id, h: 0, pid: p.id, sold: true }); }
   }
   const props = ownedBy(S, p.id);
-  if (creditor !== null) {
+  if (heir) {
+    for (const id of props) setOwner(id, heir.id);
+    heir.jc.push(...p.jc);
+    log(`${p.name} ist pleite! Die Straßen bleiben im Team und gehen an ${heir.name}.`);
+  } else if (creditor !== null) {
     const c = S.players[creditor];
     const cash = p.cash;
     if (cash > 0) { c.cash += cash; E.push({ t: 'pay', from: p.id, to: creditor, amount: cash, why: 'Insolvenz', cash: { [creditor]: c.cash, [p.id]: 0 }, pot: S.pot }); }
@@ -586,13 +746,20 @@ function bankrupt(p) {
   S.debt = null;
   E.push({ t: 'bankrupt', pid: p.id, to: creditor });
   const left = active();
+  if (teamsOn(S) && new Set(left.map((q) => q.team)).size === 1) {
+    const t = left[0].team, best = [...left].sort((a, b) => netWorth(S, b.id) - netWorth(S, a.id))[0];
+    S.winTeam = t; S.winner = best.id; S.phase = 'gameover'; snapHist();
+    log(`🏆 ${TEAMS[t].emoji} ${TEAMS[t].name} gewinnt das Spiel! (${teamMembers(S, t).map((q) => q.name).join(' & ')})`);
+    E.push({ t: 'win', pid: best.id, team: t, reason: 'bankrupt' });
+    return;
+  }
   if (left.length === 1) {
     S.winner = left[0].id; S.phase = 'gameover'; snapHist();
     log(`🏆 ${left[0].name} gewinnt das Spiel!`);
     E.push({ t: 'win', pid: left[0].id, reason: 'bankrupt' });
     return;
   }
-  if (creditor === null && props.length) {
+  if (creditor === null && !heir && props.length) {
     // Offizielle Regel: Die Bank versteigert jede Straße an die übrigen Spieler
     if (S.cur === p.id) { nextTurn(); if (S.phase === 'gameover') return; S.afterQueue = 'resume'; }
     else S.afterQueue = 'end';
@@ -754,6 +921,20 @@ function dispatch(a) {
       if (S.phase !== 'debt' || by !== S.debt.pid) return 'Nicht möglich.';
       bankrupt(p); return null;
     }
+    case 'gift': {
+      if (!teamsOn(S)) return 'Geld verschenken geht nur im Teammodus.';
+      if (S.phase === 'auction') return 'Während einer Versteigerung nicht möglich.';
+      const q = S.players[a.to];
+      if (!q || q.out || !mates(S, by, a.to)) return 'Nur an Teamkollegen.';
+      const amt = a.amount;
+      if (!Number.isInteger(amt) || amt <= 0) return 'Ungültiger Betrag.';
+      if (amt > p.cash) return 'So viel Bargeld hast du nicht.';
+      if (S.phase === 'debt' && S.debt.pid === by) return 'Erst deine eigenen Schulden begleichen.';
+      transfer(by, a.to, amt, 'Teamhilfe');
+      E.push({ t: 'gift', from: by, to: a.to, amount: amt });
+      log(`🤝 ${p.name} schickt Teamkollege ${q.name} ${fmt(amt)}.`);
+      tryResolveDebt(); return null;
+    }
     case 'tradePropose': {
       if (!['roll', 'end', 'debt'].includes(S.phase)) return 'Jetzt kann nicht gehandelt werden.';
       const q = S.players[a.to];
@@ -811,7 +992,7 @@ function completeGroups(st) {
   for (const g of Object.keys(GROUP_TILES)) {
     if (g === 'rail' || g === 'util') continue;
     const o = st.props[GROUP_TILES[g][0]].o;
-    if (o !== null && ownsAll(st, o, g)) r[g] = o;
+    if (o !== null && ownsAll(st, o, g)) r[g] = sideOf(st, o);
   }
   return r;
 }
@@ -823,10 +1004,13 @@ export function apply(state, action) {
     const before = completeGroups(S);
     const err = dispatch(action);
     if (err) return { error: err };
-    for (const [group, pid] of Object.entries(completeGroups(S))) {
-      if (before[group] === pid || S.players[pid]?.out) continue;
+    for (const [group, side] of Object.entries(completeGroups(S))) {
+      const pid = S.props[GROUP_TILES[group][0]].o;
+      if (before[group] === side || S.players[pid]?.out) continue;
       E.push({ t: 'group', group, pid });
-      log(`🎉 ${S.players[pid].name} besitzt jetzt alle ${GROUPS[group].name}-Straßen – die Miete verdoppelt sich!`);
+      const solo = GROUP_TILES[group].every((id) => S.props[id].o === pid);
+      if (teamsOn(S) && !solo) { const T = TEAMS[S.players[pid].team]; log(`🎉 ${T.emoji} ${T.name} besitzt jetzt gemeinsam alle ${GROUPS[group].name}-Straßen – doppelte Miete, und das Team darf bauen!`); }
+      else log(`🎉 ${S.players[pid].name} besitzt jetzt alle ${GROUPS[group].name}-Straßen – die Miete verdoppelt sich!`);
     }
     S.seq++;
     return { state: S, events: E };

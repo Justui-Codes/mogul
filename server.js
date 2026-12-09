@@ -72,6 +72,8 @@ function seatFromAccount(s) {
 function addSeat(room, { name, token, bot = false, ...extra }) {
   const tk = freeToken(room, token);
   const seat = { name, token: tk, color: tokenColor(tk), bot, secret: bot ? null : secret(), online: 0, ...(bot ? { avatar: '🤖', skin: 'silver', dice: BOT_DICE[Math.floor(Math.random() * BOT_DICE.length)], lvl: 0, pcode: null } : profileBits(extra)) };
+  const nt = room.opts?.teams || 0;
+  if (nt >= 2) { const cnt = (t) => room.seats.filter((x) => x.team === t).length; seat.team = [...Array(nt).keys()].sort((x, y) => cnt(x) - cnt(y))[0]; }
   room.seats.push(seat);
   return seat;
 }
@@ -79,7 +81,7 @@ function addSeat(room, { name, token, bot = false, ...extra }) {
 function roomView(room) {
   return {
     code: room.code, host: room.host, started: room.started, opts: room.opts,
-    seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', dice: s.dice || 'white', lvl: s.lvl || 0, pcode: s.pcode || null, admin: !!s.admin })),
+    seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', dice: s.dice || 'white', lvl: s.lvl || 0, pcode: s.pcode || null, admin: !!s.admin, team: Number.isInteger(s.team) ? s.team : null })),
   };
 }
 
@@ -95,12 +97,14 @@ const roomData = (r) => ({ code: r.code, created: r.created, touched: r.touched,
 const roomSeal = (r) => (r._seal ||= ACC.seal({ k: 'room', r: roomData(r), at: Date.now() }));
 
 function sendTo(client, room, events = [], first = false) {
+  const you = seatIndex(room, client.secret);
   const msg = {
-    seal: roomSeal(room),
+    ...(you >= 0 ? { seal: roomSeal(room) } : {}), // Zuschauer bekommen keine Raum-Sicherung
+
     ...(first ? { chat: (room.chat || []).slice(-40) } : {}),
     t: 'sync',
     room: roomView(room),
-    you: seatIndex(room, client.secret),
+    you,
     state: room.state ? publicState(room.state) : null,
     events,
   };
@@ -148,6 +152,7 @@ function statusFor(code, viewer) {
   }
   if (best) {
     out.playing = best.started;
+    if (best.started && acc.friends.some((f) => f.code === viewer)) out.watch = best.code; // Freunde dürfen zuschauen
     if (!best.started && acc.friends.some((f) => f.code === viewer)) { out.room = best.code; out.joinable = best.seats.length < MAX_SEATS; }
   }
   return out;
@@ -195,6 +200,7 @@ ACC.hooks.kicked = (a) => { pushTo(a.code, { t: 'kicked' }); const p = people.ge
 ACC.hooks.idea = (it) => { for (const a of ACC.all()) if (ACC.isAdmin(a) && a.code) pushTo(a.code, { t: 'idea', item: { id: it.id, cat: it.cat, text: it.text.slice(0, 80), from: it.from.name }, n: ACC.ideasNew() }); };
 // Admin hat geantwortet → dem Spieler Bescheid geben (falls online; sonst sieht er es beim nächsten Start)
 ACC.hooks.ideaReply = (a, it) => pushTo(a.code, { t: 'ideaReply', by: it.replyBy, q: it.text.slice(0, 60), reply: it.reply.slice(0, 120), n: ACC.unreadReplies(a) });
+ACC.hooks.poll = (pl) => { for (const code of people.keys()) pushTo(code, { t: 'poll', q: pl.q, by: pl.by }); };
 ACC.hooks.removed = (a) => { setWatch(a, true); notifyStatus(a.code); people.delete(a.code); };
 
 // Neue Freunde: Anfrage beim anderen Konto hinterlegen (bleibt gespeichert, bis sie beantwortet ist)
@@ -360,7 +366,8 @@ async function handleApi(req, res, url) {
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 
   // ── Konten ──
-  if (route.startsWith('/api/auth/') || route.startsWith('/api/me') || route.startsWith('/api/dm/') || route === '/api/admin' || route === '/api/invite') {
+  if (route === '/api/polls') { try { return json(res, 200, ACC.pollList(body.token)); } catch (e) { return fail(res, e.message); } }
+  if (route.startsWith('/api/auth/') || route.startsWith('/api/me') || route.startsWith('/api/dm/') || route === '/api/polls/vote' || route === '/api/admin' || route === '/api/invite') {
     if (!ACC.isReady()) return fail(res, 'Der Server startet gerade – versuch es gleich noch einmal.', 503);
     const ua = req.headers['user-agent'];
     try {
@@ -376,6 +383,7 @@ async function handleApi(req, res, url) {
       if (route === '/api/auth/password') { await ACC.changePassword(a, body.old, body.password); return json(res, 200, { ok: true }); }
       if (route === '/api/me') return json(res, 200, { doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
       if (route === '/api/dm/list') return json(res, 200, ACC.dmOverview(a));
+      if (route === '/api/polls/vote') return json(res, 200, ACC.pollVote(a, body));
       if (route === '/api/dm/thread') return json(res, 200, { list: ACC.dmThread(a, body.with) });
       if (route === '/api/dm/send') {
         const { m, target } = ACC.dmSend(a, body);
@@ -526,13 +534,28 @@ async function handleApi(req, res, url) {
         if (typeof o.jackpot === 'boolean') room.opts.jackpot = o.jackpot;
         if ([0, 20, 40].includes(o.rounds)) room.opts.rounds = o.rounds;
         if (typeof o.freeBuild === 'boolean') room.opts.freeBuild = o.freeBuild;
+        if (typeof o.special === 'boolean') room.opts.special = o.special;
+        if ([0, 2, 3, 4].includes(o.teams)) { room.opts.teams = o.teams; room.seats.forEach((s, k) => { if (!Number.isInteger(s.team) || s.team >= o.teams) s.team = o.teams ? k % o.teams : null; }); }
+        break;
+      }
+      case 'team': { // Team wechseln: jeder für sich selbst, der Gastgeber für alle
+        if (room.started) return fail(res, 'Das Spiel läuft schon.');
+        const n = room.opts.teams || 0;
+        if (n < 2) return fail(res, 'Teams sind aus.');
+        const i = body.index === undefined ? me : Number(body.index);
+        if (!room.seats[i]) return fail(res, 'Ungültig.');
+        if (i !== me && !isHost) return fail(res, 'Nur der Gastgeber kann andere Spieler einteilen.');
+        const t = Number(body.team);
+        if (!Number.isInteger(t) || t < 0 || t >= n) return fail(res, 'Ungültiges Team.');
+        room.seats[i].team = t;
         break;
       }
       case 'start': {
         if (!isHost || room.started) return fail(res, 'Nur der Gastgeber kann das.');
         if (room.seats.length < 2) return fail(res, 'Mindestens 2 Spieler nötig (Computergegner zählen mit).');
+        if ((room.opts.teams || 0) >= 2 && new Set(room.seats.map((s, k) => (Number.isInteger(s.team) ? s.team : k % room.opts.teams))).size < 2) return fail(res, 'Im Teammodus braucht es mindestens zwei Teams mit Spielern.');
         for (const s of room.seats) seatFromAccount(s);
-        room.state = createGame(room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, skin: s.skin, dice: s.dice, avatar: s.avatar, lvl: s.lvl, admin: !!s.admin })), room.opts);
+        room.state = createGame(room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, skin: s.skin, dice: s.dice, avatar: s.avatar, lvl: s.lvl, admin: !!s.admin, team: s.team })), room.opts);
         room.started = true;
         broadcast(room, [{ t: 'start' }, { t: 'turn', pid: room.state.cur, round: 1 }]);
         scheduleBot(room, [{ t: 'start' }]);
@@ -630,10 +653,30 @@ function serveStatic(req, res, url) {
   });
 }
 
+// Umzug: Steht MOVED_TO (z. B. https://mogul.dein-tailnet.ts.net) in den Einstellungen, zeigt die
+// Startseite nur noch einen Hinweis und leitet weiter. Die Schnittstellen laufen weiter, damit der
+// Besitzer mit »/?bleiben« noch hineinkommt (z. B. um den Umzug erneut herunterzuladen).
+const MOVED_TO = /^https:\/\/[a-z0-9.-]+(:\d{2,5})?\/?$/i.test(process.env.MOVED_TO || '') ? process.env.MOVED_TO.replace(/\/$/, '') : '';
+if (process.env.MOVED_TO && !MOVED_TO) console.warn('⚠️  MOVED_TO ist keine gültige https-Adresse – Umleitung ist aus.');
+if (MOVED_TO) console.log(`🚚 Umzugsmodus: Startseite leitet weiter nach ${MOVED_TO}`);
+const movedPage = () => `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mogul ist umgezogen</title><meta http-equiv="refresh" content="6;url=${MOVED_TO}/">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:-apple-system,system-ui,sans-serif;background:radial-gradient(#3b2a6e,#160f2e);color:#fff;text-align:center}
+.c{max-width:460px;padding:32px}h1{font-size:30px;margin:.2em 0}p{opacity:.85;line-height:1.5}a.b{display:inline-block;margin-top:14px;padding:14px 26px;border-radius:14px;background:linear-gradient(#34d399,#059669);color:#04231a;font-weight:800;text-decoration:none;font-size:18px}small{display:block;margin-top:18px;opacity:.6}</style></head>
+<body><div class="c"><div style="font-size:64px">🚚🎲</div><h1>Mogul ist umgezogen!</h1>
+<p>Das Spiel läuft jetzt auf einem neuen Server. Dein Konto ist schon dort – melde dich einfach mit deiner E-Mail und deinem Passwort an.</p>
+<a class="b" href="${MOVED_TO}/">Zum neuen Mogul ➜</a>
+<small>Tipp fürs iPad: Öffne die neue Seite in Safari und tippe auf »Teilen → Zum Home-Bildschirm«, damit Mogul wieder als App startet.</small></div>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})});</script></body></html>`;
+
 const server = http.createServer((req, res) => {
   try {
     // Führende Mehrfach-Slashes ("//") würde new URL() als Host deuten → auf einen Slash reduzieren
     const url = new URL((req.url || '/').replace(/^\/{2,}/, '/'), 'http://x');
+    if (MOVED_TO && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html') && !url.searchParams.has('bleiben')) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(movedPage()); return;
+    }
     if (url.pathname.startsWith('/api/')) {
       handleApi(req, res, url).catch((e) => { console.error(e); if (!res.headersSent) fail(res, 'Serverfehler', 500); });
     } else serveStatic(req, res, url);

@@ -5,6 +5,13 @@ import { sfx } from './sfx.js';
 
 import { HOUSE3D, HOTEL3D, CAR_SVG, COP_SVG, PRISONER_SVG, CHEST_SVG, TRAIN_SVG, BULB_SVG, TAP_SVG, GEM_SVG, RING_SVG, qmark } from './art.js';
 
+// Wie bewegt sich welche Figur? (alles andere hüpft)
+const MOVE = {
+  car: 'drive', moto: 'drive', train: 'drive',
+  ship: 'sail', sail: 'sail', yacht: 'sail', shark: 'sail', octo: 'sail',
+  plane: 'fly', heli: 'fly', rakete: 'fly', ufo: 'fly', dragon: 'fly', eagle: 'fly', bee: 'fly', ghost: 'fly', unicorn: 'fly',
+};
+
 const sideOf = (id) => (id % 10 === 0 ? 'corner' : id < 10 ? 'bottom' : id < 20 ? 'left' : id < 30 ? 'top' : 'right');
 function gridPos(id) {
   if (id <= 10) return [11 - id, 11];
@@ -190,7 +197,8 @@ export const board = {
     el.style.setProperty('--c', p.color);
     el.innerHTML = `<div class="shadow"></div><div class="base"></div><div class="pawn"><i class="tfx"></i><span>${tokenOf(p.token).emoji}</span></div>`;
     this.layer.appendChild(el);
-    const rec = { el, pawn: el.querySelector('.pawn'), x: 0, y: 0, s: 1 };
+    const rec = { el, pawn: el.querySelector('.pawn'), shadow: el.querySelector('.shadow'), token: p.token, x: 0, y: 0, s: 1 };
+    el.dataset.move = MOVE[p.token] || 'hop';
     el.style.transform = 'translate(0,0)';
     this.tokens.set(p.id, rec);
     return rec;
@@ -223,9 +231,11 @@ export const board = {
     setTimeout(() => { rec.el.style.display = 'none'; }, 1000);
   },
 
-  // Feld für Feld hüpfen
+  // Feld für Feld hüpfen – Fahrzeuge fahren, Flieger fliegen, Schiffe schippern
   async hop(pid, path, { back = false } = {}) {
     const rec = this.tokens.get(pid); if (!rec) return;
+    const mode = MOVE[rec.token];
+    if (mode && !back && path.length > 1) return this.glide(rec, path, mode);
     const per = Math.max(110, 250 - path.length * 6) / speed.f;
     rec.el.style.zIndex = 20;
     let i = 0;
@@ -240,6 +250,7 @@ export const board = {
         { transform: 'translateY(0) scale(1.18,.82)', offset: 0.88 },
         { transform: 'translateY(0) scale(1,1)' },
       ], { duration: per, easing: 'ease-out' });
+      rec.shadow?.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.55)', opacity: .45, offset: 0.45 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.88 }, { transform: 'scale(1)', opacity: 1 }], { duration: per, easing: 'ease-out' });
       sfx.hop(i++);
       await a.finished.catch(() => {});
       rec.x = tx; rec.y = ty;
@@ -249,6 +260,69 @@ export const board = {
     }
     sfx.land();
     rec.el.style.zIndex = '';
+  },
+
+  // Durchgehende Fahrt über alle Felder (ein einziger, flüssiger Weg)
+  async glide(rec, path, mode) {
+    const n = path.length;
+    const per = Math.max(mode === 'fly' ? 120 : 105, 230 - n * 7) / speed.f;
+    const dur = per * n + (mode === 'fly' ? 260 / speed.f : 0);
+    const cell = parseFloat(getComputedStyle(this.grid).getPropertyValue('--cell')) || 50;
+    const pts = [[rec.x, rec.y], ...path.map((tid) => { const r = this.tileRect(tid); return [r.x + r.w / 2, r.y + r.h / 2]; })];
+    rec.el.style.zIndex = 20;
+    rec.el.classList.add('moving', 'mv-' + mode);
+    const a = rec.el.animate(pts.map(([x, y], k) => ({ transform: `translate(${x}px, ${y}px) scale(1)`, offset: k / n })), { duration: dur, easing: mode === 'fly' ? 'cubic-bezier(.45,0,.4,1)' : 'cubic-bezier(.35,0,.45,1)', fill: 'forwards' });
+    const anims = [a];
+    if (mode === 'drive') {
+      sfx.vroom();
+      anims.push(rec.pawn.animate([
+        { transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${-cell * 0.035}px) rotate(-2.5deg)` },
+        { transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${-cell * 0.02}px) rotate(1.5deg)` }, { transform: 'translateY(0) rotate(0deg)' },
+      ], { duration: 170, iterations: Infinity }));
+    } else if (mode === 'sail') {
+      sfx.splash();
+      anims.push(rec.pawn.animate([
+        { transform: 'translateY(0) rotate(-6deg)' }, { transform: `translateY(${-cell * 0.06}px) rotate(5deg)` }, { transform: 'translateY(0) rotate(-6deg)' },
+      ], { duration: 520, iterations: Infinity, easing: 'ease-in-out' }));
+    } else {
+      sfx.wings();
+      const up = -cell * 0.62;
+      anims.push(rec.pawn.animate([
+        { transform: 'translateY(0) scale(1)' },
+        { transform: `translateY(${up}px) scale(1.16) rotate(-6deg)`, offset: 0.16 },
+        { transform: `translateY(${up * 0.82}px) scale(1.16) rotate(3deg)`, offset: 0.4 },
+        { transform: `translateY(${up}px) scale(1.16) rotate(-3deg)`, offset: 0.65 },
+        { transform: `translateY(${up * 0.9}px) scale(1.14) rotate(2deg)`, offset: 0.84 },
+        { transform: 'translateY(0) scale(1.15,.85)', offset: 0.95 },
+        { transform: 'translateY(0) scale(1)' },
+      ], { duration: dur, easing: 'ease-in-out' }));
+      anims.push(rec.shadow?.animate([
+        { transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.45)', opacity: .35, offset: 0.16 },
+        { transform: 'scale(.5)', opacity: .4, offset: 0.84 }, { transform: 'scale(1)', opacity: 1, offset: 0.95 }, { transform: 'scale(1)', opacity: 1 },
+      ], { duration: dur, easing: 'ease-in-out' }));
+    }
+    // Felder beim Überfahren aufleuchten lassen, Spuren hinterlassen
+    const timers = path.map((tid, k) => setTimeout(() => {
+      this.pulse(tid);
+      if (mode !== 'fly') this.trail(pts[k + 1], mode, cell);
+      if (mode === 'drive' && k % 2) sfx.hop(k);
+    }, (dur * (k + 1)) / n - 20));
+    await a.finished.catch(() => {});
+    timers.forEach(clearTimeout);
+    const [tx, ty] = pts[n];
+    rec.x = tx; rec.y = ty;
+    rec.el.style.transform = `translate(${tx}px, ${ty}px) scale(1)`;
+    anims.forEach((x) => x?.cancel());
+    rec.el.classList.remove('moving', 'mv-' + mode);
+    sfx.land();
+    rec.el.style.zIndex = '';
+  },
+  trail([x, y], mode, cell) {
+    const d = document.createElement('div');
+    d.className = 'trail ' + mode;
+    d.style.transform = `translate(${x + (Math.random() - 0.5) * cell * 0.2}px, ${y + cell * 0.12}px)`;
+    this.layer.appendChild(d);
+    setTimeout(() => d.remove(), 800);
   },
 
   // Direkter Flug im Bogen (z. B. ins Gefängnis)

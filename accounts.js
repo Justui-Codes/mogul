@@ -45,6 +45,8 @@ export async function init(dataDir) {
         await db.query('CREATE TABLE IF NOT EXISTS dms (id text PRIMARY KEY, pair text NOT NULL, data jsonb NOT NULL, created timestamptz NOT NULL DEFAULT now())');
         dms.clear();
         for (const row of (await db.query('SELECT data FROM (SELECT data, created FROM dms ORDER BY created DESC LIMIT 30000) t ORDER BY created ASC')).rows) dmIndex(row.data);
+        await db.query('CREATE TABLE IF NOT EXISTS polls (id text PRIMARY KEY, data jsonb NOT NULL, created timestamptz NOT NULL DEFAULT now())');
+        polls = (await db.query('SELECT data FROM polls ORDER BY created DESC LIMIT 300')).rows.map((x) => x.data);
         break;
       } catch (e) {
         loadErr = e.message; console.warn(`Datenbank nicht erreichbar (${e.message}) – neuer Versuch in 5 s`);
@@ -60,6 +62,8 @@ export async function init(dataDir) {
     try { ideas = JSON.parse(fs.readFileSync(ideaFile, 'utf8')); } catch { /* noch keine */ }
     dmFile = path.join(dataDir, 'dms.json');
     try { for (const m of JSON.parse(fs.readFileSync(dmFile, 'utf8'))) dmIndex(m); } catch { /* noch keine */ }
+    pollFile = path.join(dataDir, 'polls.json');
+    try { polls = JSON.parse(fs.readFileSync(pollFile, 'utf8')); } catch { /* noch keine */ }
     console.log(`👤 ${accounts.size} Konten aus ${file} geladen.` + (process.env.RENDER ? ' ⚠️  Ohne DATABASE_URL gehen Konten beim Neustart verloren!' : ''));
   }
   loaded = true; loadErr = null;
@@ -72,6 +76,48 @@ export const readyError = () => loadErr;
 
 // ───────── Verbesserungsvorschläge ─────────
 let ideas = [], ideaFile = null;
+
+// ── Abstimmungen: Admins stellen Fragen, alle angemeldeten Spieler stimmen ab ──
+let polls = [], pollFile = null;
+async function storePoll(pl, del = false) {
+  try {
+    if (db) { if (del) await db.query('DELETE FROM polls WHERE id = $1', [pl.id]); else await db.query('INSERT INTO polls (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data', [pl.id, pl]); }
+    else if (pollFile) { fs.mkdirSync(path.dirname(pollFile), { recursive: true }); fs.writeFileSync(pollFile + '.tmp', JSON.stringify(polls)); fs.renameSync(pollFile + '.tmp', pollFile); }
+  } catch (e) { console.warn('Abstimmung speichern:', e.message); }
+}
+const pollView = (pl, a) => {
+  const counts = pl.opts.map(() => 0);
+  for (const v of Object.values(pl.votes || {})) if (counts[v] !== undefined) counts[v]++;
+  return { id: pl.id, q: pl.q, opts: pl.opts, counts, total: Object.keys(pl.votes || {}).length, mine: a ? (pl.votes?.[a.id] ?? null) : null, closed: !!pl.closed, at: pl.at, by: pl.by };
+};
+export function pollList(token) {
+  const a = token ? auth(token) : null;
+  const list = polls.filter((pl) => !pl.closed || Date.now() - (pl.closedAt || 0) < 30 * 864e5).slice(0, 30).map((pl) => pollView(pl, a));
+  return { list, open: a ? list.filter((p) => !p.closed && p.mine === null).length : list.filter((p) => !p.closed).length, admin: !!(a && isAdmin(a)) };
+}
+export function pollVote(a, b) {
+  const pl = polls.find((x) => x.id === b.id); if (!pl) throw new Error('Abstimmung nicht gefunden.');
+  if (pl.closed) throw new Error('Diese Abstimmung ist schon beendet.');
+  const o = Number(b.opt); if (!Number.isInteger(o) || o < 0 || o >= pl.opts.length) throw new Error('Ungültige Antwort.');
+  pl.votes = { ...(pl.votes || {}), [a.id]: o }; storePoll(pl);
+  return pollView(pl, a);
+}
+function pollAdmin(me, b) {
+  const clean = (x, n) => String(x || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  if (b.op === 'pollCreate') {
+    const q = clean(b.q, 200); const opts = (Array.isArray(b.opts) ? b.opts : []).map((x) => clean(x, 80)).filter(Boolean).slice(0, 8);
+    if (q.length < 3) throw new Error('Bitte eine Frage eingeben.');
+    if (opts.length < 2) throw new Error('Mindestens zwei Antworten.');
+    const pl = { id: 'p' + crypto.randomBytes(6).toString('hex'), q, opts, votes: {}, at: Date.now(), by: me.name, closed: false };
+    polls.unshift(pl); storePoll(pl); hooks.poll?.(pl);
+    console.log(`🗳️ Abstimmung von ${me.name}: ${q}`);
+    return { ok: true, poll: pollView(pl, me) };
+  }
+  const pl = polls.find((x) => x.id === b.id); if (!pl) throw new Error('Abstimmung nicht gefunden.');
+  if (b.op === 'pollClose') { pl.closed = !pl.closed; pl.closedAt = pl.closed ? Date.now() : undefined; storePoll(pl); return { ok: true }; }
+  if (b.op === 'pollDelete') { polls = polls.filter((x) => x !== pl); storePoll(pl, true); return { ok: true }; }
+  throw new Error('Unbekannt.');
+}
 
 // ── Direktnachrichten zwischen Freunden ──
 const dms = new Map(); // "CODE1|CODE2" → [{ id, from, to, text, at }]
@@ -505,24 +551,56 @@ export async function admin(me, b, online) {
   const op = b.op;
   if (op === 'list') return { persistent: !!db, list: [...accounts.values()].map((a) => summary(a, online)).sort((x, y) => (y.seen || 0) - (x.seen || 0)) };
   if (op === 'export') return { at: Date.now(), accounts: [...accounts.values()].map((a) => { const { pw, sessions, ...r } = a; return r; }) };
-  // Umzug auf einen anderen Server: vollständige Konten (mit Passwort-Prüfwert, ohne Sitzungen)
-  if (op === 'transferExport') return { kind: 'mogul-umzug', v: 1, at: Date.now(), accounts: [...accounts.values()].map((a) => { const { sessions, ...r } = a; return r; }) };
+  // Umzug auf einen anderen Server: alles in einer Datei – Konten (mit Passwort-Prüfwert, ohne Sitzungen),
+  // Vorschläge und Nachrichten. Nur der Besitzer darf das, weil die Datei die Passwort-Prüfwerte enthält.
+  if (op === 'transferExport') {
+    if (ownerOf()?.id !== me.id) throw new Error('Nur der Besitzer kann den Umzug herunterladen.');
+    console.log(`📦 Umzug: Datei erstellt von ${me.name} (${accounts.size} Konten, ${ideas.length} Vorschläge).`);
+    return { kind: 'mogul-umzug', v: 2, at: Date.now(), accounts: [...accounts.values()].map((a) => { const { sessions, ...r } = a; return r; }), ideas, dms: [...dms.values()].flat(), polls };
+  }
   if (op === 'transferImport') {
+    if (ownerOf()?.id !== me.id) throw new Error('Nur der Besitzer kann einen Umzug einspielen.');
     const d = b.data;
     if (!d || d.kind !== 'mogul-umzug' || !Array.isArray(d.accounts)) throw new Error('Das ist keine Umzugsdatei.');
-    let added = 0, skipped = 0;
+    let added = 0, skipped = 0, merged = false, oldMe = null;
     for (const src of d.accounts.slice(0, 20000)) {
       if (!src?.id || !src.email || !src.pw?.s || !src.pw?.h) { skipped++; continue; }
       const email = normEmail(src.email);
+      if (email === me.email) {
+        // Dein eigenes altes Konto: Fortschritt übernehmen, Anmeldung und Besitzer-Rechte bleiben
+        oldMe = src.id;
+        if (me.code && byCode.get(me.code) === me.id) byCode.delete(me.code);
+        const { id, sessions, email: _e, admin, ...rest } = src;
+        Object.assign(me, rest, { admin: true });
+        if (me.code && byCode.has(me.code) && byCode.get(me.code) !== me.id) me.code = newCode();
+        index(me); save(me); merged = true; continue;
+      }
       if (accounts.has(src.id) || byEmail.has(email)) { skipped++; continue; }
-      const a = { ...src, email, sessions: [] };
-      if (a.admin && a.id !== me.id && [...accounts.values()].some(isAdmin)) a.admin = false;
+      const a = { ...src, email, sessions: [], admin: false }; // Admin-Rechte vergibt danach nur der Besitzer
       if (a.code && byCode.has(a.code)) a.code = newCode();
       index(a); save(a); added++;
     }
-    console.log(`📦 Umzug: ${added} Konten übernommen, ${skipped} übersprungen.`);
-    return { ok: true, added, skipped };
+    let ni = 0, nd = 0, np = 0;
+    const haveIdea = new Set(ideas.map((i) => i.id));
+    for (const it of (Array.isArray(d.ideas) ? d.ideas : []).slice(0, 5000)) {
+      if (!it?.id || haveIdea.has(it.id)) continue;
+      if (oldMe && it.from?.id === oldMe) it.from.id = me.id;
+      ideas.push(it); storeIdea(it); ni++;
+    }
+    ideas.sort((x, y) => (y.at || 0) - (x.at || 0));
+    const haveDm = new Set([...dms.values()].flat().map((m) => m.id));
+    for (const m of (Array.isArray(d.dms) ? d.dms : []).slice(0, 50000)) {
+      if (!m?.id || !m.from || !m.to || haveDm.has(m.id)) continue;
+      dmIndex(m); dmStore(m); nd++;
+    }
+    for (const pl of (Array.isArray(d.polls) ? d.polls : []).slice(0, 500)) {
+      if (!pl?.id || polls.some((x) => x.id === pl.id)) continue;
+      polls.push(pl); storePoll(pl); np++;
+    }
+    console.log(`📦 Umzug: ${added} Konten übernommen, ${skipped} übersprungen, eigenes Konto ${merged ? 'übernommen' : 'nicht gefunden'}, ${ni} Vorschläge, ${nd} Nachrichten, ${np} Abstimmungen.`);
+    return { ok: true, added, skipped, merged, ideas: ni, dms: nd, polls: np };
   }
+  if (op === 'pollCreate' || op === 'pollClose' || op === 'pollDelete') return pollAdmin(me, b);
   if (op === 'ideas') return { list: ideas.slice(0, 500), cats: IDEA_CATS, canQueue: canQueue() };
   if (op === 'ghCheck') { const r = await ghCheck(); console.log(`🤖 GitHub-Test vom Admin: ${r.ok ? 'OK' : 'FEHLER'} – ${r.msg}`); return r; }
   if (op === 'ideaQueue') {

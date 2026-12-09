@@ -1,7 +1,7 @@
 // Computergegner: entscheidet immer genau EINE Aktion für den Spieler, der gerade handeln muss.
 import { TILES, GROUP_TILES, OWNABLE } from './data.js';
 import {
-  expectedActor, ownedBy, ownsAll, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, tradable,
+  expectedActor, ownedBy, ownsAll, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, tradable, allied, mates, teamsOn,
 } from './engine.js';
 
 const BUILD_ORDER = ['orange', 'red', 'yellow', 'pink', 'lightblue', 'green', 'darkblue', 'brown'];
@@ -11,10 +11,10 @@ function worth(st, pid, id, ownerAfter = (i) => st.props[i].o) {
   const t = TILES[id];
   let v = st.props[id].m ? t.price / 2 : t.price;
   const grp = GROUP_TILES[t.group];
-  const mine = grp.filter((i) => ownerAfter(i) === pid).length;
+  const mine = grp.filter((i) => allied(st, ownerAfter(i), pid)).length;
   if (t.type === 'prop') {
     if (mine === grp.length) v *= 2.2;
-    else if (mine === grp.length - 1 && grp.every((i) => ownerAfter(i) === pid || ownerAfter(i) === null)) v *= 1.35;
+    else if (mine === grp.length - 1 && grp.every((i) => allied(st, ownerAfter(i), pid) || ownerAfter(i) === null)) v *= 1.35;
   } else if (t.type === 'rail') v *= 1 + 0.25 * mine;
   return v;
 }
@@ -63,7 +63,7 @@ function proposeTrade(st, p) {
     const missing = ids.filter((i) => st.props[i].o !== p.id);
     if (mine.length !== ids.length - 1 || missing.length !== 1) continue;
     const id = missing[0], q = st.props[id].o;
-    if (q === null || st.players[q].out || !tradable(st, q, id)) continue;
+    if (q === null || st.players[q].out || mates(st, p.id, q) || !tradable(st, q, id)) continue;
     if (!best || TILES[id].price > TILES[best.id].price) best = { id, q };
   }
   if (!best) return null;
@@ -88,6 +88,7 @@ function proposeTrade(st, p) {
 
 function auctionAction(st, p) {
   const a = st.auction, t = TILES[a.tile];
+  if (a.bidder !== null && a.bidder !== undefined && mates(st, p.id, a.bidder)) return { type: 'fold' }; // Teamkollegen nicht überbieten
   const maxBid = Math.min(p.cash - 20, Math.floor(worth(st, p.id, a.tile) * 0.95));
   const min = a.bid + 10;
   if (min > maxBid) return { type: 'fold' };
@@ -108,6 +109,14 @@ function debtAction(st, p) {
   return { type: 'bankrupt' };
 }
 
+// Teamkollegen mit wenig Geld unterstützen
+function teamGift(st, p) {
+  if (!teamsOn(st) || p.cash < 700) return null;
+  const poor = st.players.filter((q) => !q.out && mates(st, p.id, q.id) && q.cash < 150).sort((a, b) => a.cash - b.cash)[0];
+  if (!poor) return null;
+  return { type: 'gift', to: poor.id, amount: Math.min(300, Math.floor((p.cash - 400) / 10) * 10) };
+}
+
 function decide(st, p) {
   if (st.trade) return { type: evalTrade(st, p) ? 'tradeAccept' : 'tradeDecline' };
   switch (st.phase) {
@@ -117,6 +126,8 @@ function decide(st, p) {
         const unowned = OWNABLE.filter((id) => st.props[id].o === null).length;
         if (p.cash >= 350 && unowned > 6) return { type: 'jailPay' };
       }
+      const tg = teamGift(st, p);
+      if (tg) return tg;
       const tp = proposeTrade(st, p);
       if (tp) return tp;
       const b = bestBuild(st, p, 150);

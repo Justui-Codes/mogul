@@ -118,7 +118,22 @@ export const CHANCE = [
   { text: 'Ihr Bausparvertrag wird fällig. Sie erhalten 150 \uE000.', a: 'cash', n: 150 },
 ];
 
-export const CARDS = { chest: CHEST, chance: CHANCE };
+// Sonderkarten (in der Lobby einschaltbar): mischen sich unter Gemeinschafts- und Ereigniskarten
+export const SPECIAL = [
+  { icon: '🚀', title: 'Turbo-Boost', text: 'Turbo-Boost! Du darfst sofort noch einmal würfeln.', a: 'again' },
+  { icon: '🍀', title: 'Jackpot-Knacker', text: 'Jackpot-Knacker! Du bekommst die Hälfte des Topfes von Frei Parken (mindestens 100 \uE000).', a: 'halfPot' },
+  { icon: '🦹', title: 'Taschendieb', text: 'Taschendieb! Nimm jedem Gegner 10 % seines Bargelds ab – höchstens 100 \uE000 pro Person.', a: 'steal' },
+  { icon: '🏹', title: 'Robin Hood', text: 'Robin Hood! Der reichste Gegner zahlt dir 150 \uE000.', a: 'robin', n: 150 },
+  { icon: '🔀', title: 'Platztausch', text: 'Platztausch! Du tauschst den Platz mit dem Gegner, der am meisten besitzt.', a: 'swap' },
+  { icon: '🛡️', title: 'Mietschutz', text: 'Mietschutz-Schild! Die nächste Miete, die du zahlen müsstest, entfällt.', a: 'shield' },
+  { icon: '⚡', title: 'Mietverdoppler', text: 'Mietverdoppler! Die nächste Miete, die du kassierst, zählt doppelt.', a: 'boost' },
+  { icon: '🏗️', title: 'Bauamt-Bonus', text: 'Bauamt-Bonus! Du bekommst ein Gratis-Haus auf deiner besten Straße. Kannst du nirgends bauen, gibt es 100 \uE000.', a: 'freeHouse' },
+  { icon: '🌀', title: 'Teleporter', text: 'Teleporter! Du springst zur teuersten freien Straße und darfst sie kaufen.', a: 'teleport' },
+  { icon: '📉', title: 'Börsencrash', text: 'Börsencrash! Alle Spieler zahlen 10 % ihres Bargelds in den Topf.', a: 'crash' },
+  { icon: '🧊', title: 'Eiszeit', text: 'Eiszeit! Der reichste Gegner muss ins Gefängnis.', a: 'freeze' },
+];
+
+export const CARDS = { chest: CHEST, chance: CHANCE, special: SPECIAL };
 
 // Spielfiguren – die ersten acht hat jeder, die übrigen gibt es im Shop (price in Talern)
 export const TOKENS = [
@@ -259,7 +274,7 @@ export const AVATARS = [...new Set([...AV_OLD, ...AVATAR_GROUPS.flatMap((g) => g
 export const BOT_NAMES = ['Robo-Rudi', 'Computer-Carla', 'Bot-Bruno', 'Pixel-Paula', 'Zahlen-Zoe', 'Mogul-Max', 'Chip-Charlie', 'Würfel-Wanda'];
 export const MAX_PLAYERS = 8;
 
-export const DEFAULT_OPTS = { cash: 1500, jackpot: true, rounds: 0, freeBuild: true };
+export const DEFAULT_OPTS = { cash: 1500, jackpot: true, rounds: 0, freeBuild: true, teams: 0, special: false };
 export const BID_STEP = 10; // Versteigerung: mindestens 10 \uE000 und immer um mindestens 10 \uE000 erhöhen
 
 // Spielgeld: Mogul-Dollar

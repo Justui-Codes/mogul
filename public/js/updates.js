@@ -3,8 +3,22 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.2.6';
+export const VERSION = '1.3.0';
 export const UPDATES = [
+  {
+    v: '1.3.0', name: 'Community Update', icon: '🤝', date: 'Dezember 2026',
+    intro: 'Dieses Update kommt von euch: Eure Vorschläge sind drin – dazu Teams, Sonderkarten, Zuschauen bei Freunden und Abstimmungen, bei denen ihr mitentscheidet.',
+    items: [
+      ['👥', 'Teammodus', 'Beim Erstellen eines Spiels unter „Modus“ 2, 3 oder 4 Teams wählen. Bei Teamkollegen zahlst du keine Miete, Farbgruppen zählen fürs ganze Team und mit „Teamhilfe“ schickst du Geld. Kleinere Teams bekommen mehr Startgeld, damit es fair bleibt.'],
+      ['⭐', 'Sonderkarten', 'In der Lobby einschaltbar: Auf Gemeinschafts- und Ereignisfeldern tauchen manchmal goldene Sonderkarten auf – Turbo-Boost, Mietschutz, Mietverdoppler, Bauamt-Bonus, Teleporter, Robin Hood, Börsencrash und mehr.'],
+      ['👀', 'Zuschauermodus', 'Spielt ein Freund gerade? In der Freundesliste auf „Zuschauen“ tippen und live mitverfolgen – ohne das Spiel zu stören.'],
+      ['🗳️', 'Abstimmungen', 'Im Hauptmenü unter „Abstimmungen“ entscheidet ihr mit, wie es mit Mogul weitergeht. Neue Umfragen kommen sofort als Hinweis an.'],
+      ['🏡', 'Häuser in 3D', 'Euer Vorschlag: Häuser und Hotels sind jetzt kleine 3D-Gebäude mit Dach, Schornstein, beleuchteten Fenstern und Schatten.'],
+      ['🏎️', 'Figuren fahren, fliegen & hüpfen', 'Euer Vorschlag: Autos, Motorräder und die Lok fahren übers Brett, Schiffe schaukeln über die Felder, Flieger und Fabelwesen heben ab – alle anderen hüpfen. Dazu ein dickerer Sockel mit mehr Tiefe.'],
+      ['👑', 'Imperial-Würfel neu', 'Abgerundete Ecken, echte 3D-Tiefe, Gold-Augen auf Obsidian und eine Krone auf der Eins – und beim Würfeln sehen sie endlich aus wie richtige Würfel.'],
+      ['🚚', 'Bald ein neues Zuhause', 'Mogul zieht bald auf einen eigenen Server. Dein Konto kommt mit – du meldest dich danach einfach mit E-Mail und Passwort an.'],
+    ],
+  },
   {
     v: '1.2.6', name: 'Plauderpost', icon: '💬', date: 'Dezember 2026',
     intro: 'Schreib deinen Freunden direkt aus dem Hauptmenü – und finde heraus, ob du noch ein Armer Schlucker bist.',

@@ -1,7 +1,7 @@
 // Fortschritt eines Kontos: Level, Shop, Belohnungen, Freunde.
 // Dieselben Regeln laufen im Browser (sofort sichtbar) und auf dem Server (verbindlich).
 import { TOKENS, SKINS, BOARDS, TABLES, DICE, AVATARS } from './data.js';
-import { ranking, netWorth } from './engine.js';
+import { placeOf, teamsOn, netWorth } from './engine.js';
 
 export const CATALOG = {
   token: { title: 'Spielfiguren', icon: '♟️', items: TOKENS },
@@ -59,13 +59,13 @@ export const allPaidItems = () => Object.entries(CATALOG).flatMap(([cat, c]) => 
 export const MAX_GAME_COINS = 50, MAX_GAME_XP = 400; // höchstens 50 Taler pro Partie
 export function rewardFor(st, pid) {
   const p = st.players[pid], s = p.st || {};
-  const order = ranking(st), place = order.indexOf(pid) + 1, n = st.players.length;
+  const place = placeOf(st, pid), n = teamsOn(st) ? new Set(st.players.map((q) => q.team)).size : st.players.length;
   const humans = st.players.filter((q) => !q.bot).length;
   const rounds = st.opts?.rounds ? Math.min(st.round, st.opts.rounds) : st.round;
   const lines = [];
   const add = (label, coins) => { if (coins > 0) lines.push({ label, coins }); };
   add('Mitgespielt', Math.min(8, 2 + Math.floor(rounds / 4)));
-  if (place === 1) add('🏆 Sieg', 18 + n * 2);
+  if (place === 1) add(teamsOn(st) ? '🏆 Teamsieg' : '🏆 Sieg', 18 + st.players.length * 2);
   else if (place === 2) add('🥈 2. Platz', 9);
   else if (place === 3 && n >= 4) add('🥉 3. Platz', 4);
   add(`${s.bought || 0} Straßen gekauft`, Math.floor((s.bought || 0) / 2));

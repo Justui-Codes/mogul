@@ -2,7 +2,7 @@
 import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES, DICE } from './data.js';
 import {
   expectedActor, rentFor, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, ownedBy, ownsAll,
-  houseSupply, netWorth, liquidValue, tradable, ranking,
+  houseSupply, netWorth, liquidValue, tradable, ranking, TEAMS, teamsOn, mates, teamWorth,
 } from './engine.js';
 import { botAction } from './bot.js';
 import { board, tokenOf, CHEST_SVG } from './board.js';
@@ -27,8 +27,12 @@ const DECK = { chest: { c1: '#ffe27a', c2: '#f2b705', title: 'Gemeinschaftsfeld'
 
 // ═════════════════════════ Start / Stop ═════════════════════════
 
-function start({ session, onExit, onRematch, credits, social }) {
+function start({ session, onExit, onRematch, credits, social, spectator = false }) {
   stop();
+  G.spectator = spectator;
+  $('#game').classList.toggle('spectating', spectator);
+  $('#game .spec-badge')?.remove();
+  if (spectator) $('#game').append(h('div', { class: 'spec-badge' }, h('span', {}, '👀 Zuschauermodus'), h('button', { class: 'btn sm ghost', onclick: () => { const ex = G.exit; ex && ex(); } }, 'Verlassen')));
   G.session = session; G.exit = onExit; G.rematch = onRematch;
   G.credits = credits || (() => []); G.social = social || null; G.rewards = null;
   G.me = null; G.cur = null; G.lastSeq = -1; G.queue = []; G.playing = false; G.lock = false; G.focus = false; G.winShown = false; G.room = null;
@@ -43,6 +47,7 @@ function stop(keepSession = false) {
   clearTimeout(G.botT);
   if (G.session && !keepSession) G.session.close();
   G.session = null; G.cur = null; G.queue = []; G.playing = false; G.focus = false; clearTimeout(G.focusT); applyFocus();
+  if (!keepSession) { G.spectator = false; $('#game')?.classList.remove('spectating'); $('#game .spec-badge')?.remove(); }
   closeAllModals();
 }
 
@@ -260,7 +265,9 @@ function buildPlayers(st) {
     const pips = h('div', { class: 'pips' });
     const cash = h('div', { class: 'cash' }, fmt(p.cash));
     const jb = h('span', { class: 'jb' });
-    const el = h('div', { class: 'pcard', style: `--c:${p.color}`, onclick: () => openPlayer(p.id) }, tok, h('div', { class: 'mid' }, pn, pips), jb, cash);
+    const T = teamsOn(st) ? TEAMS[p.team] : null;
+    const el = h('div', { class: 'pcard' + (T ? ' teamed' : ''), style: `--c:${p.color}${T ? `;--tc:${T.color}` : ''}`, onclick: () => openPlayer(p.id) }, tok, h('div', { class: 'mid' }, pn, pips), jb, cash);
+    if (T) el.append(h('span', { class: 'tmark', title: T.name }, T.emoji));
     box.append(el);
     G.cards[p.id] = { el, pn, pips, cash, jb };
   }
@@ -279,7 +286,7 @@ function renderPlayers() {
     c.el.classList.toggle('offline', G.session.mode === 'remote' && seat && !seat.bot && !seat.online);
     c.pn.textContent = p.name + (p.bot ? ' 🤖' : '');
     if (p.admin) c.pn.append(h('span', { class: 'admintag' }, '🛠 Admin'));
-    c.jb.textContent = (p.jail > 0 ? '🔒' : '') + (p.jc.length ? '🃏' : '');
+    c.jb.textContent = (p.jail > 0 ? '🔒' : '') + (p.jc.length ? '🃏' : '') + (p.shield > 0 ? '🛡️' : '') + (p.boost > 0 ? '⚡' : '');
     const shown = Number(c.cash.dataset.v ?? p.cash);
     const want = G.disp.cash[p.id];
     if (shown !== want) setCashView(p.id, want);
@@ -329,7 +336,8 @@ function renderBar() {
   const name = (i) => P[i].name;
 
   if (st.phase === 'gameover') {
-    bar.append(msg(`🏆 ${name(st.winner)} gewinnt!`), h('button', { class: 'btn good', onclick: () => showWin(true) }, 'Ergebnis ansehen'));
+    const wt = teamsOn(st) && st.winTeam !== null && st.winTeam !== undefined ? TEAMS[st.winTeam] : null;
+    bar.append(msg(wt ? `🏆 ${wt.emoji} ${wt.name} gewinnt!` : `🏆 ${name(st.winner)} gewinnt!`), h('button', { class: 'btn good', onclick: () => showWin(true) }, 'Ergebnis ansehen'));
     return;
   }
   if (st.trade) {
@@ -344,6 +352,9 @@ function renderBar() {
     const bot = actor !== null && P[actor].bot;
     const label = st.phase === 'auction' ? `${who} ist beim Bieten dran` : st.phase === 'buy' ? `${who} überlegt…` : bot ? `${who} denkt nach…` : `${who} ist am Zug`;
     bar.append(msg([h('span', { class: 'spinner' }), label]));
+    if (v !== null && st.phase === 'debt' && mates(st, v, st.debt.pid) && P[v].cash > 0) {
+      bar.append(h('button', { class: 'btn good pulse', onclick: () => openGift(v, st.debt.pid) }, h('span', { class: 'ic' }, '💸'), `${name(st.debt.pid)} aus der Patsche helfen`));
+    }
     if (v !== null && st.phase !== 'auction') bar.append(manageBtns(v));
     return;
   }
@@ -371,10 +382,12 @@ function renderBar() {
     case 'debt': {
       const d = st.debt, short = d.amount - me.cash, creditor = typeof d.to === 'number' ? name(d.to) : 'die Bank';
       const can = liquidValue(st, v) >= d.amount;
+      const helpers = teamsOn(st) ? P.filter((q) => !q.out && mates(st, v, q.id) && q.cash > 0) : [];
       bar.append(
-        h('div', { class: 'msg alert' }, `Du schuldest ${fmt(d.amount)} an ${creditor}`, h('small', {}, `${d.why} · dir fehlen noch ${fmt(short)}${can ? '' : ' – auch mit Verkäufen reicht es nicht!'}`)),
+        h('div', { class: 'msg alert' }, `Du schuldest ${fmt(d.amount)} an ${creditor}`, h('small', {}, `${d.why} · dir fehlen noch ${fmt(short)}${can ? '' : ' – auch mit Verkäufen reicht es nicht!'}${helpers.length ? ` · 🤝 Dein Team (${helpers.map((q) => q.name).join(', ')}) kann dir Geld schicken` : ''}`)),
         h('div', { class: 'row' },
           h('button', { class: 'btn sm blue', onclick: () => openManage(v) }, '🏠 Geld beschaffen'),
+          ...(G.session.mode === 'local' ? helpers.filter((q) => !q.bot).map((q) => h('button', { class: 'btn sm good', onclick: () => openGift(q.id, v) }, `💸 ${q.name} hilft`)) : []),
           h('button', { class: 'btn sm bad' + (can ? ' dim' : ''), onclick: () => confirmBankrupt() }, '💀 Pleite')));
       break;
     }
@@ -629,7 +642,8 @@ const H = {
     sfx.kaching(); banner(`${g.name} komplett!`, hexA(g.color, 0.94), '👑', 1700);
     const r = $('#stage').getBoundingClientRect();
     fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 70, speed: 11, spread: Math.PI * 1.3, life: 2.2, size: 11, colors: [g.color, '#ffcc33', '#fff'] });
-    toast(`${p.name || 'Jemand'} kassiert ab jetzt doppelte Miete auf ${g.name}!`);
+    const T = teamsOn(G.cur) && p.team !== undefined ? TEAMS[p.team] : null;
+    toast(T && !GROUP_TILES[e.group].every((id) => G.cur.props[id].o === e.pid) ? `${T.emoji} ${T.name} kassiert ab jetzt gemeinsam doppelte Miete auf ${g.name}!` : `${p.name || 'Jemand'} kassiert ab jetzt doppelte Miete auf ${g.name}!`);
     await fx.sleep(1500);
   },
 
@@ -637,6 +651,26 @@ const H = {
     const pos = board.tileScreen(e.tile);
     board.pulse(e.tile); fx.floatText(pos.x, pos.y - 20, '×2 Miete!', 'big'); fx.sparkle(pos.x, pos.y, 16, ['#ffcc33', '#fff']);
     await fx.sleep(600);
+  },
+
+  async shield(e) {
+    const pos = board.tileScreen(e.tile);
+    board.pulse(e.tile); sfx.pop();
+    fx.floatText(pos.x, pos.y - 20, '🛡️ Geschützt!', 'big'); fx.sparkle(pos.x, pos.y, 16, ['#7fd3ff', '#fff']);
+    await fx.sleep(800);
+  },
+
+  async teamfree(e) {
+    const pos = board.tileScreen(e.tile), T = TEAMS[G.cur.players[e.pid]?.team];
+    board.pulse(e.tile); sfx.pop();
+    fx.floatText(pos.x, pos.y - 20, 'Mietfrei – Team!', 'big'); fx.sparkle(pos.x, pos.y, 14, [T?.color || '#19b86a', '#fff']);
+    await fx.sleep(800);
+  },
+
+  async gift(e) {
+    const T = TEAMS[G.cur.players[e.from]?.team];
+    sfx.kaching(); banner(`${P(e.from)?.name} hilft ${P(e.to)?.name}`, hexA(T?.color || '#19b86a', 0.92), '🤝', 1300);
+    await fx.sleep(500);
   },
 
   async debt() { sfx.error(); banner('Schulden!', 'rgba(143,20,40,.92)', '💸', 1400); await fx.sleep(500); },
@@ -689,9 +723,13 @@ const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const ORIENT = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
 
+// Krone für die Eins des Mogul-Imperial-Würfels
+const CROWN = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c4"/><stop offset=".45" stop-color="#f2c230"/><stop offset="1" stop-color="#8a5a00"/></linearGradient></defs><path d="M8 46 4 18l15 12 13-20 13 20 15-12-4 28z" fill="url(#cg)" stroke="#5a3a00" stroke-width="2" stroke-linejoin="round"/><rect x="8" y="46" width="48" height="8" rx="2" fill="url(#cg)" stroke="#5a3a00" stroke-width="2"/><circle cx="32" cy="36" r="4.5" fill="#e0263c" stroke="#5a0010" stroke-width="1.5"/><circle cx="18" cy="40" r="3" fill="#2a7bff" stroke="#00225a" stroke-width="1.2"/><circle cx="46" cy="40" r="3" fill="#2a7bff" stroke="#00225a" stroke-width="1.2"/><circle cx="4" cy="18" r="3" fill="#fff6c4"/><circle cx="32" cy="10" r="3.4" fill="#fff6c4"/><circle cx="60" cy="18" r="3" fill="#fff6c4"/></svg>';
+// Ein innerer Kern (etwas kleinerer Würfel) füllt die abgerundeten Kanten, damit der Würfel massiv wirkt
 function makeDie(i, n) {
-  const faces = [1, 2, 3, 4, 5, 6].map((k) => h('div', { class: `face f${k}` + (k === 1 || k === 4 ? ' r' : '') }, PIPS[k].map((c) => h('b', { style: `grid-area:${Math.ceil(c / 3)}/${((c - 1) % 3) + 1}` }))));
-  const die = h('div', { class: 'die' }, faces);
+  const faces = [1, 2, 3, 4, 5, 6].map((k) => h('div', { class: `face f${k}` + (k === 1 || k === 4 ? ' r' : '') }, PIPS[k].map((c) => h('b', { style: `grid-area:${Math.ceil(c / 3)}/${((c - 1) % 3) + 1}` })), k === 1 ? h('i', { class: 'emb', html: CROWN }) : null));
+  const core = [1, 2, 3, 4, 5, 6].map((k) => h('i', { class: `core c${k}` }));
+  const die = h('div', { class: 'die' }, core, faces);
   const shadow = h('div', { class: 'die-shadow' });
   const wrap = h('div', { class: 'die-wrap', style: `--dx:calc(var(--ds) * ${((i - (n - 1) / 2) * 1.3).toFixed(2)});--dy:0px` }, shadow, die);
   return { wrap, die, shadow };
@@ -732,6 +770,10 @@ async function rollDice(d, extra = false, skin = 'white') {
   await Promise.all(anims).catch(() => {});
   const sum = d[0] + d[1], dbl = d[0] === d[1];
   const r = $('#grid').getBoundingClientRect();
+  if (skin === 'mogul') { // Imperial: goldener Funkenregen beim Aufsetzen
+    for (const x of dice) { const b = x.die.getBoundingClientRect(); fx.sparkle(b.left + b.width / 2, b.top + b.height / 2, 8, ['#ffe27a', '#fff6c4', '#e8b923']); }
+    zone.classList.add('landed');
+  }
   fx.floatText(r.left + r.width / 2, r.top + r.height / 2 - ds * 1.1, extra ? `${sum}× 10` : String(sum), 'big');
   if (dbl && !extra) { fx.sparkle(r.left + r.width / 2, r.top + r.height / 2, 24); banner('PASCH!', 'rgba(150,60,200,.92)', '🎉', 1200); }
   await fx.sleep(dbl ? 650 : 450);
@@ -744,10 +786,12 @@ async function showCard(e) {
   const deckEl = $(`.deck.${e.deck}`), dr = deckEl.getBoundingClientRect(), or = ov.getBoundingClientRect();
   const dx = dr.left + dr.width / 2 - (or.left + or.width / 2), dy = dr.top + dr.height / 2 - (or.top + or.height / 2);
   const art = D.icon === 'chest' ? CHEST_SVG : qmark('#f07c1a');
-  const card = h('div', { class: 'cardfly ' + e.deck, style: `--c1:${D.c1};--c2:${D.c2}` },
+  const card = h('div', { class: 'cardfly ' + e.deck + (e.special ? ' special' : ''), style: `--c1:${D.c1};--c2:${D.c2}` },
     h('div', { class: 'in' },
       h('div', { class: 'side back', html: `<div class="cb-frame"><div class="cb-art">${art}</div><span>${D.icon === 'chest' ? 'Gemeinschafts&shy;karte' : 'Ereignis&shy;karte'}</span></div>` }),
-      h('div', { class: 'side front' }, h('div', { class: 'cf-head' }, h('i', { html: art }), h('h4', {}, D.icon === 'chest' ? 'Gemeinschaftskarte' : 'Ereigniskarte')), h('p', {}, e.text), h('div', { class: 'cf-foot' }, 'MOGUL'))));
+      e.special
+        ? h('div', { class: 'side front' }, h('div', { class: 'sp-badge' }, '⭐ SONDERKARTE ⭐'), h('div', { class: 'sp-icon' }, e.icon), h('h4', { class: 'sp-title' }, e.title), h('p', {}, e.text.replace(/^[^!]*! /, '')), h('div', { class: 'cf-foot' }, 'MOGUL'))
+        : h('div', { class: 'side front' }, h('div', { class: 'cf-head' }, h('i', { html: art }), h('h4', {}, D.icon === 'chest' ? 'Gemeinschaftskarte' : 'Ereigniskarte')), h('p', {}, e.text), h('div', { class: 'cf-foot' }, 'MOGUL'))));
   ov.append(card);
   const inner = card.firstChild;
   sfx.card();
@@ -755,6 +799,7 @@ async function showCard(e) {
   await card.animate([{ transform: `translate(${dx}px,${dy}px) scale(.3) rotate(-24deg)`, opacity: 0.4 }, { transform: 'translate(0,0) scale(1.05) rotate(0)', opacity: 1, offset: 0.8 }, { transform: 'translate(0,0) scale(1) rotate(0)' }], { duration: T, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' }).finished.catch(() => {});
   await inner.animate([{ transform: 'rotateY(0deg) scale(1)' }, { transform: 'rotateY(90deg) scale(1.12)', offset: 0.5 }, { transform: 'rotateY(180deg) scale(1)' }], { duration: 650 / fx.speed.f, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
   sfx.pop();
+  if (e.special) { const r = card.getBoundingClientRect(); fx.sparkle(r.left + r.width / 2, r.top + r.height / 2, 26, ['#ffd54a', '#c86bff', '#fff']); sfx.kaching(); }
   const hold = Math.max(1700, e.text.length * 42) / fx.speed.f;
   await new Promise((res) => { const t = setTimeout(res, hold); card.addEventListener('click', () => { clearTimeout(t); res(); }, { once: true }); });
   await card.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(0,-60px) scale(.7) rotate(8deg)`, opacity: 0 }], { duration: 380 / fx.speed.f, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
@@ -887,6 +932,7 @@ function openMenu() {
 }
 
 function confirmLeave() {
+  if (G.spectator) { const ex = G.exit; ex && ex(); return; }
   openModal('leave', (card) => card.append(
     h('h3', {}, 'Spiel verlassen?'),
     h('p', { class: 'sub' }, G.session.mode === 'remote' ? 'Ein Computerspieler übernimmt deinen Platz. Du kannst später nicht zurückkehren.' : 'Dein Spielstand bleibt gespeichert – du kannst ihn später fortsetzen.'),
@@ -904,7 +950,15 @@ function openRules() {
     <li>Die Bank hat nur 32 Häuser und 12 Hotels.</li></ul>
     <h4>Geld knapp?</h4><ul><li><b>Hypothek:</b> Verpfände Straßen für die Hälfte des Preises (keine Miete mehr dafür). Auslösen kostet 10 % extra.</li><li>Gebäude kannst du für den halben Preis zurückverkaufen.</li><li>Kannst du nicht zahlen, bist du <b>pleite</b>.</li></ul>
     <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 \uE000 Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
-    <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>` })), { mw: 560 });
+    <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>
+    <h4>⭐ Sonderkarten</h4><ul><li>Wenn in der Lobby eingeschaltet, ist etwa jede dritte Gemeinschafts- oder Ereigniskarte eine Sonderkarte: Turbo-Boost (nochmal würfeln), Jackpot-Knacker, Taschendieb, Robin Hood, Platztausch, Mietschutz-Schild 🛡️, Mietverdoppler ⚡, Bauamt-Bonus, Teleporter, Börsencrash und Eiszeit.</li></ul>
+    <h4>👥 Teammodus</h4><ul><li><b>Gewinnen:</b> Ein Team gewinnt, wenn alle Gegner pleite sind – alle aus dem Siegerteam bekommen den Sieg.</li>
+    <li><b>Mietfrei:</b> Bei Teamkollegen zahlst du keine Miete.</li>
+    <li><b>Gemeinsame Farbgruppen:</b> Gehört eurem Team zusammen eine ganze Farbgruppe, gibt es doppelte Miete und ihr dürft bauen. Bahnhöfe und Werke zählen auch zusammen.</li>
+    <li><b>Teamhilfe:</b> Schicke Teamkollegen jederzeit Geld (auf ihren Namen tippen → „Geld schicken“).</li>
+    <li><b>Team-Erbe:</b> Geht jemand bei der Bank pleite, bleiben die Straßen im Team.</li>
+    <li><b>Faire Teams:</b> Kleinere Teams bekommen mehr Startgeld – jedes Team startet mit gleich viel Geld.</li>
+    <li>Karten wie „Geburtstag“ oder „Zahle jedem Spieler“ gelten nur für die Gegner.</li></ul>` })), { mw: 560 });
 }
 
 // ───── Bauen & Verwalten ─────
@@ -1150,6 +1204,10 @@ function openPlayer(pid) {
         h('div', { class: 'sub', style: 'margin:0' }, p.out ? '💀 ausgeschieden' : `${p.jail ? '🔒 im Gefängnis · ' : ''}${p.lvl ? `Level ${p.lvl} · ${titleOf(p.lvl)}` : p.bot ? 'Computergegner' : 'Gast'}`),
         h('div', { class: 'sub', style: 'margin:2px 0 0' }, h('span', { class: 'pdice dice-' + (p.dice || 'white') }, h('div', { class: 'face' }, [1, 5, 9].map((c) => h('b', { style: `grid-area:${Math.ceil(c / 3)}/${((c - 1) % 3) + 1}` })))), ` ${(DICE.find((d) => d.id === (p.dice || 'white')) || DICE[0]).name}-Würfel`))));
     const chip = (ic, label, val) => h('div', { class: 'stat' }, h('i', {}, ic), h('b', {}, val), h('small', {}, label));
+    if (teamsOn(st)) {
+      const T = TEAMS[p.team], m = st.players.filter((q) => q.team === p.team);
+      card.append(h('div', { class: 'teamline', style: `--tc:${T.color}` }, h('b', {}, `${T.emoji} ${T.name}`), h('span', {}, m.map((q) => q.name + (q.out ? ' 💀' : '')).join(' & ')), h('small', {}, `Teamvermögen ${fmt(teamWorth(st, p.team))}`)));
+    }
     const own = ownedBy(st, pid), hs = own.reduce((a, id) => a + (st.props[id].h < 5 ? st.props[id].h : 0), 0), ht = own.filter((id) => st.props[id].h === 5).length;
     card.append(h('div', { class: 'stats' },
       chip('💶', 'Bargeld', fmt(p.cash)), chip('🏦', 'Vermögen', fmt(p.out ? 0 : netWorth(st, pid))), chip('🏘️', 'Straßen', own.length),
@@ -1163,9 +1221,35 @@ function openPlayer(pid) {
     if (!any) card.append(h('div', { class: 'empty' }, 'Noch keine Straßen.'));
     const actions = h('div', { class: 'row-actions' });
     if (v !== null && v !== pid && !p.out && !st.trade && ['roll', 'end', 'debt'].includes(st.phase)) actions.append(h('button', { class: 'btn blue', onclick: () => { closeModal('player'); openTrade(v, pid); } }, '🤝 Handel anbieten'));
+    if (v !== null && !p.out && !st.players[v].out && mates(st, v, pid) && !st.trade && st.phase !== 'auction') actions.append(h('button', { class: 'btn good', onclick: () => { closeModal('player'); openGift(v, pid); } }, '💸 Geld schicken'));
     if (G.social && seat?.pcode && !seat.bot && pid !== G.me && !G.social.isFriend(seat.pcode)) actions.append(h('button', { class: 'btn ghost', onclick: async () => { await G.social.addFriend(seat); refreshModals(); } }, '➕ Als Freund hinzufügen'));
     if (actions.children.length) card.append(actions);
   }, { mw: 600 });
+}
+
+// ───── Teamhilfe: Geld an Teamkollegen schicken ─────
+function openGift(v, to) {
+  const st = G.cur; if (!st) return;
+  sfx.tap();
+  let amt = 0;
+  openModal('gift', (card) => {
+    card.innerHTML = '';
+    const me = G.cur.players[v], q = G.cur.players[to], T = TEAMS[q.team];
+    const need = G.cur.phase === 'debt' && G.cur.debt?.pid === to ? Math.max(0, G.cur.debt.amount - q.cash) : 0;
+    const out = h('b', { class: 'gift-amt' }, fmt(amt));
+    const set = (n) => { amt = Math.max(0, Math.min(me.cash, n)); out.textContent = fmt(amt); };
+    card.append(h('h3', {}, `💸 Geld an ${q.name}`),
+      h('p', { class: 'sub' }, `${T.emoji} Teamhilfe – geschenkt, kein Handel. Du hast ${fmt(me.cash)}, ${q.name} hat ${fmt(q.cash)}.`),
+      need ? h('div', { class: 'msg alert', style: 'margin-bottom:10px' }, `${q.name} fehlen gerade ${fmt(need)}!`) : null,
+      h('div', { class: 'gift-box' }, out),
+      h('div', { class: 'row', style: 'flex-wrap:wrap;justify-content:center' },
+        [50, 100, 200, 500].map((n) => h('button', { class: 'btn ghost sm', onclick: () => set(amt + n) }, `+${n}`)),
+        need ? h('button', { class: 'btn blue sm', onclick: () => set(need) }, `Genau ${fmt(need)}`) : null,
+        h('button', { class: 'btn ghost sm', onclick: () => set(0) }, '↺')),
+      h('div', { class: 'row-actions' },
+        h('button', { class: 'btn ghost', onclick: () => closeModal('gift') }, 'Abbrechen'),
+        h('button', { class: 'btn good', onclick: () => { if (!amt) { toast('Wähle erst einen Betrag.', 'err'); return; } closeModal('gift'); act({ type: 'gift', to, amount: amt, by: v }); } }, '💸 Schicken')));
+  }, { mw: 460 });
 }
 
 // ───── Spiel-Statistik ─────
@@ -1265,11 +1349,13 @@ function showWin(force = false) {
       const p = st.players[pid];
       podium.append(h('div', { class: `pod p${place}` }, tokBadge(p.token, p.color, { avatar: p.avatar && !p.bot ? p.avatar : null }), h('b', {}, p.name), h('small', {}, p.out ? 'pleite' : fmt(netWorth(st, pid))), h('div', { class: 'step' }, place === 1 ? '🏆' : place)));
     }
-    card.append(h('div', { class: 'winbox' }, h('h3', { class: 'wt' }, `${w.name} gewinnt!`), h('p', { class: 'sub' }, `nach ${st.opts.rounds ? Math.min(st.round, st.opts.rounds) : st.round} Runden · ${st.players.length} Spieler`), podium));
+    const WT = teamsOn(st) && st.winTeam !== null && st.winTeam !== undefined ? TEAMS[st.winTeam] : null;
+    const winners = WT ? st.players.filter((q) => q.team === st.winTeam).map((q) => q.name).join(' & ') : '';
+    card.append(h('div', { class: 'winbox' + (WT ? ' teamwin' : ''), style: WT ? `--tc:${WT.color}` : '' }, h('h3', { class: 'wt' }, WT ? `${WT.emoji} ${WT.name} gewinnt!` : `${w.name} gewinnt!`), h('p', { class: 'sub' }, WT ? `${winners} · nach ${st.opts.rounds ? Math.min(st.round, st.opts.rounds) : st.round} Runden` : `nach ${st.opts.rounds ? Math.min(st.round, st.opts.rounds) : st.round} Runden · ${st.players.length} Spieler`), podium));
     const tbl = h('table', { class: 'wtable' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Spieler'), h('th', {}, 'Straßen'), h('th', {}, 'Gebaut'), h('th', {}, 'Miete'), h('th', {}, 'Vermögen')));
     order.forEach((pid, i) => {
       const p = st.players[pid], s = p.st || {};
-      tbl.append(h('tr', {}, h('td', {}, i + 1), h('td', {}, `${tokenOf(p.token).emoji} ${p.name}`), h('td', {}, s.bought || 0), h('td', {}, `${s.houses || 0}🏠 ${s.hotels || 0}🏨`), h('td', {}, fmt(s.rentIn || 0)), h('td', {}, p.out ? '💀' : fmt(netWorth(st, pid)))));
+      tbl.append(h('tr', {}, h('td', {}, i + 1), h('td', {}, `${tokenOf(p.token).emoji} ${p.name}${teamsOn(st) ? ' ' + TEAMS[p.team].emoji : ''}`), h('td', {}, s.bought || 0), h('td', {}, `${s.houses || 0}🏠 ${s.hotels || 0}🏨`), h('td', {}, fmt(s.rentIn || 0)), h('td', {}, p.out ? '💀' : fmt(netWorth(st, pid)))));
     });
     card.append(h('div', { class: 'wtable-wrap' }, tbl));
     const aw = awards(st);

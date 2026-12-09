@@ -211,6 +211,31 @@ dauerhaft in `/opt/mogul-data`. Ein zweiter Aufruf aktualisiert nur.
 als erstes Konto registrieren (wird Admin) und **📦 Umzug → Importieren**. Alle melden sich danach mit
 ihrer E-Mail und ihrem Passwort an.
 
+Ohne Proxmox (normaler Debian/Ubuntu-Server) funktioniert derselbe Befehl – dann wird Mogul direkt auf dem
+Server installiert.
+
+### Ohne Portfreigabe ins Internet (Tailscale Funnel)
+
+Bei Glasfaser/DS-Lite gibt es oft keine Portfreigabe. Tailscale Funnel gibt Mogul trotzdem eine feste
+`https://…ts.net`-Adresse, die alle öffnen können (auch ohne Tailscale):
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Justui-Codes/mogul/main/scripts/tailscale-funnel.sh)"
+```
+
+Beim ersten Mal erscheint ein Link zur Tailscale-Anmeldung und evtl. einer zum Freischalten von Funnel.
+
+### Von Render wegziehen
+
+1. Auf Render als Besitzer anmelden → Admin → **📦 Umzug → Exportieren** (Datei gut aufbewahren, sie enthält alle Konten).
+2. Neuen Server installieren (siehe oben) und **im Heimnetz** unter `http://IP:3000` sofort als Erstes
+   mit deiner E-Mail registrieren – das erste Konto wird Besitzer.
+3. Admin → **📦 Umzug → Importieren**. Dein altes Konto wird mit deinem neuen zusammengeführt.
+4. `tailscale-funnel.sh` ausführen – es zeigt die neue Adresse.
+5. In Render unter **Environment** `MOVED_TO=https://…ts.net` setzen. Die alte Adresse zeigt dann
+   „Mogul ist umgezogen“ und leitet weiter. (Mit `/?bleiben` kommst du weiterhin ins alte Spiel.)
+6. Wenn alles läuft: Render-Dienst und Datenbank löschen – dann fallen keine Kosten an.
+
 ## Vorschläge automatisch umsetzen lassen
 
 1. Spieler schicken Vorschläge über **💡 Verbesserung vorschlagen**.
