@@ -3,7 +3,7 @@ import { TOKENS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS, AVATARS, AVATAR_GROUPS, fmt,
 import { createGame, TEAMS } from './engine.js';
 import { h, $, toast, closeAllModals, openModal, closeModal, isOpen } from './dom.js';
 import { ls, api, serverAvailable, LocalSession, RemoteSession, Presence } from './net.js';
-import { game } from './game.js';
+import { game, _debug as GS } from './game.js';
 import { sfx, unlock } from './sfx.js';
 import * as fx from './fx.js';
 import * as PF from './profile.js';
@@ -1191,7 +1191,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ═════════════════════════ Automatische Updates ═════════════════════════
 // Die App fragt regelmäßig und beim Zurückkehren (auch als Home-Bildschirm-App) nach der Server-Version.
 // Gibt es eine neue, lädt sie sich neu – mitten im Spiel erst auf Knopfdruck oder danach, und es geht genau dort weiter.
-const UP = { ver: null, pending: false, el: null, last: 0, reg: null, wait: 0 };
+const UP = { ver: null, pending: false, el: null, last: 0, reg: null, wait: 0, round: null };
 async function checkUpdate(force = false) {
   if (!force && Date.now() - UP.last < 20000) return;
   UP.last = Date.now();
@@ -1202,19 +1202,26 @@ async function checkUpdate(force = false) {
   if (!UP.ver) { UP.ver = v; return; }
   if (v !== UP.ver) updateReady();
 }
+// Im Spiel wird ein Update erst nach dem Ende einer Runde installiert – jedes Gerät für sich.
+const roundNow = () => GS.cur?.round ?? null;
+const roundDone = () => !A.inGame || !GS.cur || GS.cur.phase === 'gameover' || (UP.round !== null && roundNow() !== UP.round);
 function updateReady() {
   if (UP.pending && !A.inGame) return reloadNow();
+  if (!UP.pending) {
+    UP.round = A.inGame ? roundNow() : null;
+    if (A.inGame && GS.cur && GS.cur.phase !== 'gameover') toast('✨ Neue Version bereit – wird nach dieser Runde automatisch installiert.');
+  }
   UP.pending = true;
-  if (safeToReload()) return reloadNow();
+  if (roundDone() && safeToReload()) return reloadNow();
   // Sonst still warten, bis gerade nichts passiert (keine Animation, kein Fenster, kein Tippen) – dann automatisch installieren.
   clearInterval(UP.wait);
-  UP.wait = setInterval(() => { if (safeToReload()) { clearInterval(UP.wait); reloadNow(); } }, 1500);
+  UP.wait = setInterval(() => { if (roundDone() && safeToReload()) { clearInterval(UP.wait); reloadNow(); } }, 1500);
 }
 // Ein Neuladen ist ungefährlich, wenn niemand tippt und nichts Offenes verloren geht. Im Spiel geht es danach genau dort weiter.
 function safeToReload() {
   const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   if (typing || document.querySelector('#modals .modal:not(.closing)')) return false;
-  if (A.inGame && document.querySelector('#bar.busy, #overlay .auction, #overlay .tradedone')) return false;
+  if (A.inGame && (GS.playing || document.querySelector('#bar.busy, #overlay .auction, #overlay .tradedone'))) return false;
   return true;
 }
 async function reloadNow() {
