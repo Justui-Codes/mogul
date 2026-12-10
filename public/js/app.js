@@ -1031,6 +1031,20 @@ function giveAll() {
 
 // ───── Verbesserungsvorschläge lesen (Admin) ─────
 const IV = { list: null, cats: {}, filter: 'open' };
+async function copyIdeas(list) {
+  const text = `${list.length} offene Mogul-Vorschläge\n` + [...list].reverse().map((i) => `---\n${i.id} | ${IV.cats[i.cat] || i.cat} | ${new Date(i.at).toLocaleDateString('de-DE')}${i.queued ? ' | schon an GitHub übergeben' : ''}\n${i.text}`).join('\n');
+  try { await navigator.clipboard.writeText(text); toast('📋 Kopiert! Jetzt einfach im Chat einfügen.'); sfx.pop(); }
+  catch {
+    // Falls das Kopieren nicht erlaubt ist: Text zum Markieren anzeigen
+    openModal('ideaCopy', (card) => {
+      const ta = h('textarea', { class: 'fb-text', rows: 14, readonly: true }, text);
+      card.append(h('h3', {}, '📋 Vorschläge'), h('p', { class: 'sub' }, 'Text gedrückt halten → „Alles auswählen“ → „Kopieren“.'), ta,
+        h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('ideaCopy') }, 'Schließen')));
+      setTimeout(() => { ta.focus(); ta.select(); }, 50);
+    }, { mw: 640 });
+  }
+}
+
 async function openIdeas() {
   const r = await adminDo({ op: 'ideas' }); if (!r) return;
   IV.list = r.list; IV.cats = r.cats; IV.canQueue = !!r.canQueue;
@@ -1040,6 +1054,8 @@ async function openIdeas() {
     const shown = IV.filter === 'open' ? open : IV.filter === 'done' ? done : IV.list;
     card.append(h('h3', {}, '💡 Verbesserungsvorschläge'),
       tabs([['open', `Offen (${open.length})`], ['done', `Erledigt (${done.length})`], ['all', 'Alle']], IV.filter, (t) => { IV.filter = t; draw(card); }));
+    // Offene Vorschläge als Text kopieren (ohne Namen/E-Mails), z. B. um sie mit Claude durchzugehen
+    if (open.length) card.append(h('button', { class: 'btn sm blue', style: 'margin:0 auto 10px;display:block', onclick: () => copyIdeas(open) }, `📋 Offene Vorschläge kopieren (${open.length})`));
     const list = h('div', { class: 'ideas' });
     if (!shown.length) list.append(h('div', { class: 'empty' }, IV.filter === 'open' ? 'Keine offenen Vorschläge 🎉' : 'Nichts da.'));
     for (const it of shown) {
