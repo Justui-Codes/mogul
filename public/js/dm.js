@@ -1,5 +1,5 @@
 // Nachrichten an Freunde (Hauptmenü): Liste der Unterhaltungen + Chatverlauf.
-import { h, openModal, closeModal, isOpen, toast } from './dom.js';
+import { h, openModal, closeModal, isOpen, toast, notify } from './dom.js';
 import { api } from './net.js';
 import * as PF from './profile.js';
 import { sfx } from './sfx.js';
@@ -30,7 +30,7 @@ export function onIncoming(msg) {
   }
   setUnread(msg.n ?? DM.unread + 1);
   sfx.pop();
-  toast(`💬 ${msg.from?.name || 'Freund'}: ${m.text.slice(0, 80)}${m.text.length > 80 ? '…' : ''}`);
+  notify({ icon: msg.from?.avatar ? avatar(msg.from.avatar) : '💬', title: msg.from?.name || 'Freund', text: m.text.slice(0, 90) + (m.text.length > 90 ? '…' : ''), onclick: () => openMessages(m.from) });
   if (isOpen('dm')) loadList().then(redraw);
 }
 

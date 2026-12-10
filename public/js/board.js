@@ -1,4 +1,5 @@
 // Spielbrett: DOM-Aufbau, Besitzer-Marken, Häuser, Spielfiguren und deren Hüpf-Animationen
+import { mountCity } from './city.js';
 import { TILES, GROUPS, TOKENS, fmt } from './data.js';
 import { speed, sleep, rand } from './fx.js';
 import { sfx } from './sfx.js';
@@ -75,6 +76,7 @@ export const board = {
       <div class="pot" id="pot"></div>`;
     grid.appendChild(center);
     this.centerEl = center;
+    mountCity(center);
     const bld = this.bld = document.createElement('div');
     bld.className = 'buildings';
     grid.appendChild(bld);

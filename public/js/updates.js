@@ -3,8 +3,19 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.3.5';
+export const VERSION = '1.4.0';
 export const UPDATES = [
+  {
+    v: '1.4.0', name: 'Stadt-Update', icon: '🏙️', date: 'Dezember 2026',
+    intro: 'Eure Vorschläge sind drin: Das Brett ist jetzt eine lebendige Stadt – mit echten Häusern, mehr Details und Nachrichten, die du nicht mehr verpasst.',
+    items: [
+      ['🏡', 'Echte Häuser & Hotels', 'Häuser haben jetzt Ziegeldach, Schornstein, Fensterläden und einen kleinen Vorgarten. Hotels sind mehrstöckige Gebäude mit Leuchtschild, Eingang und Fahne.'],
+      ['🏙️', 'Lebendige Stadt', 'In der Brettmitte gibt es eine Ringstraße mit fahrenden Autos, Fußgänger, einen Park mit Teich und einen Platz mit Brunnen. Ab und zu fliegt ein Vogelschwarm übers Brett. Abschaltbar im Menü unter „Stadtleben“.'],
+      ['💎', 'Mehr Details', 'Bahnhöfe, Steuer-Diamant, Ring, Glühbirne und Gemeinschaftstruhe sind plastischer gezeichnet, die Figuren haben mehr Tiefe und einen dickeren Sockel.'],
+      ['💬', 'Nachrichten-Hinweis', 'Schreibt dir ein Freund oder jemand im Spiel-Chat, erscheint oben rechts eine kleine Karte. Antippen öffnet die Nachricht direkt.'],
+      ['⏳', 'Updates nach der Runde', 'Neue Versionen werden während einer Partie erst installiert, wenn die aktuelle Runde vorbei ist.'],
+    ],
+  },
   {
     v: '1.3.5', name: '', icon: '⚡', date: 'Dezember 2026',
     intro: 'Zwei Ideen aus euren Vorschlägen: flüssigeres Handeln und schnelleres Bauen.',

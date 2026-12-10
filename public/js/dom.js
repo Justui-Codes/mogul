@@ -25,6 +25,23 @@ export function toast(msg, kind = '') {
   setTimeout(() => el.remove(), 3300);
 }
 
+// Kleine anklickbare Nachrichten-Karte oben (z. B. neue Nachricht von einem Freund)
+export function notify({ icon = '💬', title = '', text = '', onclick = null, ms = 6000 }) {
+  let box = document.getElementById('mnotes');
+  if (!box) { box = h('div', { id: 'mnotes' }); document.body.append(box); }
+  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+  const el = h('div', { class: 'mnote' + (onclick ? ' click' : ''), role: 'button', onclick: (e) => { if (e.target.closest('.mnote-x')) return close(); close(); onclick?.(); } },
+    h('div', { class: 'mnote-ic' }, icon), h('div', { class: 'mnote-tx' }, h('b', {}, title), h('span', {}, text)),
+    onclick ? h('small', { class: 'mnote-go' }, 'Öffnen ›') : null, h('button', { class: 'mnote-x', 'aria-label': 'Schließen' }, '✕'));
+  let sx = null;
+  el.addEventListener('touchstart', (e) => { sx = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchmove', (e) => { if (sx !== null && sx - e.touches[0].clientY > 30) { sx = null; close(); } }, { passive: true });
+  while (box.children.length >= 3) box.firstChild.remove();
+  box.append(el);
+  setTimeout(close, ms);
+  return el;
+}
+
 // ───────── Modals ─────────
 const modals = new Map();
 

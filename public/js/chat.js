@@ -1,5 +1,5 @@
 // Chat im Online-Raum: im Warteraum und während des Spiels. Schwebender Knopf mit Zähler, ausklappbares Fenster.
-import { h, toast } from './dom.js';
+import { h, toast, notify } from './dom.js';
 import { TOKENS } from './data.js';
 import { sfx } from './sfx.js';
 
@@ -84,7 +84,7 @@ export function attach(session) {
       if (C.msgs.length > 80) C.msgs.shift();
       if (!C.open && !inlineShown() && m.i !== C.me) {
         C.unread++; sfx.pop();
-        toast(`💬 ${m.name}: ${m.text.length > 60 ? m.text.slice(0, 60) + '…' : m.text}`);
+        notify({ icon: '💬', title: `${m.name} im Spiel-Chat`, text: m.text.length > 80 ? m.text.slice(0, 80) + '…' : m.text, onclick: () => toggle(true) });
       }
     }
     if (inlineShown()) { const last = list[list.length - 1]; if (last && last.i !== C.me) sfx.pop(); }
