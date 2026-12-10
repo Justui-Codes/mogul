@@ -13,7 +13,7 @@ export const UPDATES = [
       ['🏙️', 'Lebendige Stadt', 'In der Brettmitte gibt es eine Ringstraße mit fahrenden Autos, Fußgänger, einen Park mit Teich und einen Platz mit Brunnen. Ab und zu fliegt ein Vogelschwarm übers Brett. Abschaltbar im Menü unter „Stadtleben“.'],
       ['💎', 'Mehr Details', 'Bahnhöfe, Steuer-Diamant, Ring, Glühbirne und Gemeinschaftstruhe sind plastischer gezeichnet, die Figuren haben mehr Tiefe und einen dickeren Sockel.'],
       ['💬', 'Nachrichten-Hinweis', 'Schreibt dir ein Freund oder jemand im Spiel-Chat, erscheint oben rechts eine kleine Karte. Antippen öffnet die Nachricht direkt.'],
-      ['⏳', 'Updates nach der Runde', 'Neue Versionen werden während einer Partie erst installiert, wenn die aktuelle Runde vorbei ist.'],
+      ['⏳', 'Updates nach der Partie', 'Neue Versionen werden erst installiert, wenn deine laufende Partie vorbei ist – nie mitten im Spiel.'],
     ],
   },
   {

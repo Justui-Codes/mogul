@@ -1191,7 +1191,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ═════════════════════════ Automatische Updates ═════════════════════════
 // Die App fragt regelmäßig und beim Zurückkehren (auch als Home-Bildschirm-App) nach der Server-Version.
 // Gibt es eine neue, lädt sie sich neu – mitten im Spiel erst auf Knopfdruck oder danach, und es geht genau dort weiter.
-const UP = { ver: null, pending: false, el: null, last: 0, reg: null, wait: 0, round: null };
+const UP = { ver: null, pending: false, el: null, last: 0, reg: null, wait: 0 };
 async function checkUpdate(force = false) {
   if (!force && Date.now() - UP.last < 20000) return;
   UP.last = Date.now();
@@ -1202,14 +1202,12 @@ async function checkUpdate(force = false) {
   if (!UP.ver) { UP.ver = v; return; }
   if (v !== UP.ver) updateReady();
 }
-// Im Spiel wird ein Update erst nach dem Ende einer Runde installiert – jedes Gerät für sich.
-const roundNow = () => GS.cur?.round ?? null;
-const roundDone = () => !A.inGame || !GS.cur || GS.cur.phase === 'gameover' || (UP.round !== null && roundNow() !== UP.round);
+// Im Spiel wird ein Update erst installiert, wenn die ganze Partie vorbei ist – jedes Gerät für sich.
+const roundDone = () => !A.inGame || !GS.cur || GS.cur.phase === 'gameover';
 function updateReady() {
   if (UP.pending && !A.inGame) return reloadNow();
   if (!UP.pending) {
-    UP.round = A.inGame ? roundNow() : null;
-    if (A.inGame && GS.cur && GS.cur.phase !== 'gameover') toast('✨ Neue Version bereit – wird nach dieser Runde automatisch installiert.');
+    if (A.inGame && GS.cur && GS.cur.phase !== 'gameover') toast('✨ Neue Version bereit – wird nach dem Ende dieser Partie automatisch installiert.');
   }
   UP.pending = true;
   if (roundDone() && safeToReload()) return reloadNow();
