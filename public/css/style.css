@@ -1424,3 +1424,32 @@ body[data-board="diamond"] .center::before {
 .trail.sail::before { background: radial-gradient(transparent 35%, rgba(255,255,255,.9) 45%, rgba(120,200,255,.0) 70%); animation-name: trailRipple; }
 @keyframes trailPuff { from { transform: scale(.4); opacity: .9; } to { transform: scale(1.6) translateY(calc(var(--cell) * -.12)); opacity: 0; } }
 @keyframes trailRipple { from { transform: scale(.3); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+
+/* ═══════════ Startbildschirm aufgeräumt + Menü ═══════════ */
+.stack.main3 { gap: 14px; }
+.stack.main3 > .btn.xl { min-height: 84px; font-size: 22px; }
+.stack.main3 > .btn.xl small { display: block; font-size: 13px; font-weight: 600; opacity: .8; margin-top: 2px; }
+.chipbtn.static { cursor: default; pointer-events: none; }
+.chipbtn.menubtn { position: relative; padding-inline: 16px; font-weight: 800; }
+.chipbtn.menubtn .ci { font-size: 20px; }
+.menu-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.menu-head h3 { margin: 0; }
+.mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 560px) { .mgrid { grid-template-columns: repeat(2, 1fr); } }
+.mtile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 96px; padding: 12px 8px; border-radius: 18px; border: 1px solid rgba(255,255,255,.12); background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); color: inherit; font: inherit; cursor: pointer; transition: transform .12s, background .2s; }
+.mtile:active { transform: scale(.96); }
+.mtile:hover { background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.07)); }
+.mtile i { font-style: normal; font-size: 32px; line-height: 1; }
+.mtile b { font-size: 14px; text-align: center; line-height: 1.2; }
+.mtile .badge { position: absolute; top: 8px; right: 8px; }
+.mtile .badge.dot { width: 12px; height: 12px; min-width: 0; padding: 0; font-size: 0; border-radius: 50%; }
+.mtile.hl { background: linear-gradient(180deg, #34d399, #059669); color: #04231a; border-color: transparent; }
+.mtile.admin { border-color: rgba(255,200,80,.45); }
+.stack.main3 > .btn.xl { justify-content: flex-start; gap: 16px; padding-inline: 26px; text-align: left; }
+.stack.main3 > .btn.xl .ic { font-size: 34px; }
+.stack.main3 .lbl { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.stack.main3 .lbl b { font-size: 22px; }
+.stack.main3 .lbl small { margin-top: 4px; }
+.menu-head { justify-content: flex-start; padding-right: 52px; }
+.menu-coins { margin-left: auto; }
+.mtile .badge.dot { background: var(--bad); box-shadow: 0 0 0 3px rgba(255,77,90,.25); }

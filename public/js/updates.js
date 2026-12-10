@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 export const UPDATES = [
+  {
+    v: '1.3.1', name: '', icon: '🧹', date: 'Dezember 2026',
+    intro: 'Aufgeräumt: Der Startbildschirm zeigt jetzt nur noch das Wichtigste – losspielen.',
+    items: [
+      ['🎯', 'Drei große Knöpfe', 'Raum erstellen, Raum beitreten oder an diesem iPad spielen – mehr braucht der Startbildschirm nicht.'],
+      ['☰', 'Alles andere im Menü', 'Freunde, Nachrichten, Shop, Truhe, Abstimmungen, Rangliste, Statistik und Vorschläge findest du oben rechts unter „Menü“. Eine Zahl am Menü zeigt, wenn dort etwas Neues wartet.'],
+    ],
+  },
   {
     v: '1.3.0', name: 'Community Update', icon: '🤝', date: 'Dezember 2026',
     intro: 'Dieses Update kommt von euch: Eure Vorschläge sind drin – dazu Teams, Sonderkarten, Zuschauen bei Freunden und Abstimmungen, bei denen ihr mitentscheidet.',
@@ -114,11 +122,11 @@ export function openUpdates() {
   openModal('updates', (card) => {
     card.innerHTML = '';
     card.append(
-      h('div', { class: 'upd-head' }, h('span', { class: 'upd-ver' }, `UPDATE ${cur.v}`), h('h2', {}, `${cur.icon} ${cur.name}`), h('p', { class: 'sub' }, cur.intro)),
+      h('div', { class: 'upd-head' }, h('span', { class: 'upd-ver' }, `UPDATE ${cur.v}`), h('h2', {}, `${cur.icon} ${cur.name || 'Kleines Update'}`), h('p', { class: 'sub' }, cur.intro)),
       h('div', { class: 'upd-list' }, cur.items.map(([ic, t, d]) => h('div', { class: 'upd-item' }, h('span', { class: 'ic' }, ic), h('div', {}, h('b', {}, t), d ? h('small', {}, d) : null)))),
       cur.thanks ? h('p', { class: 'sub', style: 'text-align:center;margin:0 0 6px' }, cur.thanks) : null,
       h('details', { class: 'upd-old' }, h('summary', {}, '📜 Frühere Updates'),
-        old.map((u) => h('div', {}, h('b', {}, `${u.icon} ${u.v} – ${u.name}`), h('ul', {}, u.items.map(([ic, t]) => h('li', {}, `${ic} ${t}`)))))),
+        old.map((u) => h('div', {}, h('b', {}, `${u.icon} ${u.v}${u.name ? ' – ' + u.name : ''}`), h('ul', {}, u.items.map(([ic, t]) => h('li', {}, `${ic} ${t}`)))))),
       h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('updates') }, 'Los geht’s! 🎲')));
   }, { mw: 560 });
 }

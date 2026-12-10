@@ -165,18 +165,13 @@ function renderHome() {
   const el = $('#home'); el.innerHTML = '';
   const saved = ls.get('mogul.local');
   const online = ls.get('mogul.online');
-  const onlineFriends = p ? [...presence.status.values()].filter((s) => s.online && isFriend(s.code)).length : 0;
-  const news = (p ? PF.requests(p).length : 0) + A.invites.length;
   const top = p ? h('div', { class: 'topbar' },
     h('button', { class: 'pchip', onclick: () => renderProfile() }, avatar(p.avatar), h('div', { class: 'pc-txt' }, h('b', {}, p.name), xpBar(p.xp))),
     h('div', { class: 'tb-right' },
-      p.admin ? h('button', { class: 'chipbtn admin', onclick: () => renderAdmin() }, h('span', { class: 'ci' }, '🛠'), h('span', { class: 'cl' }, 'Admin'), A.ideas ? h('em', { class: 'badge' }, A.ideas) : null) : null,
-      h('button', { class: 'chipbtn coinsbtn', onclick: () => renderShop() }, coinsEl(p.coins)),
-      h('button', { class: 'chipbtn', onclick: () => renderShop() }, h('span', { class: 'ci' }, '🛒'), h('span', { class: 'cl' }, 'Shop')),
-      h('button', { class: 'chipbtn', onclick: () => renderFriends() }, h('span', { class: 'ci' }, '👥'), h('span', { class: 'cl' }, 'Freunde'),
-        news ? h('em', { class: 'badge' }, news) : onlineFriends ? h('em', { class: 'badge on' }, onlineFriends) : null)))
+      h('div', { class: 'chipbtn coinsbtn static' }, coinsEl(p.coins)),
+      menuButton()))
     : h('div', { class: 'topbar' }, h('div', { class: 'pchip guest' }, avatar('👤'), h('div', { class: 'pc-txt' }, h('b', {}, 'Gast'), h('small', {}, 'ohne Konto'))),
-      h('div', { class: 'tb-right' }, h('button', { class: 'chipbtn', onclick: () => { A.guest = false; renderAuth(); } }, h('span', { class: 'ci' }, '🔑'), h('span', { class: 'cl' }, 'Anmelden'))));
+      h('div', { class: 'tb-right' }, menuButton()));
   const hero = h('div', { class: 'hero' },
     h('h1', { class: 'logo' }, [...'MOGUL'].map((c, i) => h('span', { style: `--i:${i}` }, c))),
     h('p', { class: 'tagline' }, 'Kaufen · Bauen · Kassieren'));
@@ -192,31 +187,68 @@ function renderHome() {
     stack.append(h('button', { class: 'btn good', onclick: () => launchLocal(saved.state) }, h('span', { class: 'ic' }, '▶️'), 'Spiel fortsetzen', h('small', {}, `${st.players.filter((q) => !q.out).length} Spieler · Runde ${st.round}`)));
   }
   const onl = (fn) => () => (!p ? needAccount() : A.server ? fn() : needServer());
+  stack.classList.add('main3');
   stack.append(
-    h('button', { class: 'btn', onclick: () => renderLocalSetup() }, h('span', { class: 'ic' }, '🎲'), 'Neues Spiel an diesem iPad'),
-    h('div', { class: 'duo' },
-      h('button', { class: 'btn blue' + (A.server && p ? '' : ' dim'), onclick: onl(renderCreate) }, h('span', { class: 'ic' }, '🌐'), 'Raum erstellen'),
-      h('button', { class: 'btn ghost' + (A.server && p ? '' : ' dim'), onclick: onl(() => renderJoin()) }, h('span', { class: 'ic' }, '🔑'), 'Beitreten')));
-  if (p && !PF.isExpired(p.id)) stack.append(chestButton(p));
-  stack.append(h('button', { class: 'btn sm poll-home', onclick: () => openPolls() }, '🗳️ Abstimmungen', h('em', { class: 'badge poll-count', hidden: !POLLS.open }, String(POLLS.open))));
-  if (p && !PF.isExpired(p.id)) stack.append(h('button', { class: 'btn blue sm dm-home', onclick: () => (A.server ? openMessages() : needServer()) }, '💬 Nachrichten an Freunde', h('em', { class: 'badge dm-count', hidden: !DM.unread }, String(DM.unread))));
-  stack.append(h('div', { class: 'duo small' },
-    h('button', { class: 'btn ghost sm', onclick: () => (A.server ? openLeaderboard() : needServer()) }, '🏆 Rangliste'),
-    h('button', { class: 'btn ghost sm', onclick: () => { openUpdates(); setTimeout(renderHome, 50); } }, `🆕 Update ${VERSION}`, hasNew() ? h('span', { class: 'newdot' }) : null)));
-  if (p) stack.append(h('div', { class: 'duo small' },
-    h('button', { class: 'btn ghost sm', onclick: () => renderProfile('stats') }, '📊 Statistik'),
-    h('button', { class: 'btn ghost sm', onclick: () => renderProfile('profiles') }, '👤 Konten')));
-  if (!standalone) stack.append(h('button', { class: 'btn blue sm', onclick: openInstall }, '📲 Als App installieren'));
-  stack.append(h('button', { class: 'btn ghost sm fb-home', onclick: () => openFeedback('Start', fb.unread ? 'mine' : 'new') }, '💡 Verbesserung vorschlagen', fb.unread ? h('em', { class: 'badge' }, `${fb.unread} Antwort${fb.unread > 1 ? 'en' : ''}`) : null));
+    h('button', { class: 'btn blue xl' + (A.server && p ? '' : ' dim'), onclick: onl(renderCreate) }, h('span', { class: 'ic' }, '🌐'), h('span', { class: 'lbl' }, h('b', {}, 'Raum erstellen'), h('small', {}, 'Online mit Freunden spielen'))),
+    h('button', { class: 'btn good xl' + (A.server && p ? '' : ' dim'), onclick: onl(() => renderJoin()) }, h('span', { class: 'ic' }, '🔑'), h('span', { class: 'lbl' }, h('b', {}, 'Raum beitreten'), h('small', {}, 'Mit Raum-Code mitspielen'))),
+    h('button', { class: 'btn xl', onclick: () => renderLocalSetup() }, h('span', { class: 'ic' }, '🎲'), h('span', { class: 'lbl' }, h('b', {}, 'An diesem iPad spielen'), h('small', {}, 'Zusammen an einem Gerät oder gegen Computer'))));
   hero.append(stack);
   if (hasNew() && !A.updShown && !A.inGame) { A.updShown = true; setTimeout(() => { if (A.screen === 'home') { openUpdates(); renderHome(); } }, 700); }
   if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume, Freunde und das Speichern deiner Taler brauchen den Mogul-Server.'));
-  if (isIOS && !standalone && !ls.get('mogul.hintHidden')) {
+  if (false) {
     hero.append(h('div', { class: 'hint-card' }, h('b', {}, '📲 Als App installieren: '), 'Tippe in Safari auf ', h('b', {}, 'Teilen ⬆︎'), ' und dann auf ', h('b', {}, '„Zum Home-Bildschirm“'), '.',
       h('button', { class: 'btn ghost sm', style: 'margin-top:10px;width:100%', onclick: () => { ls.set('mogul.hintHidden', true); renderHome(); } }, 'Verstanden')));
   }
-  el.append(floaters(), top, hero, h('button', { class: 'ver verlink', onclick: () => openUpdates() }, `Mogul ${VERSION} „${UPDATES[0].name}“ · ein Brettspiel für 2–8 Spieler`));
+  el.append(floaters(), top, hero, h('div', { class: 'ver' }, `Mogul ${VERSION} „${UPDATES.find((u) => u.name)?.name}“ · ein Brettspiel für 2–8 Spieler`));
   show('home');
+}
+
+// ═════════════════════════ Menü: alles außer Spielen ═════════════════════════
+function menuCounts() {
+  const p = me(), ok = p && !PF.isExpired(p.id);
+  const news = ok ? PF.requests(p).length + A.invites.length : 0;
+  return {
+    friends: news, dm: ok ? DM.unread : 0, polls: POLLS.open, fb: fb.unread || 0, ideas: p?.admin ? A.ideas || 0 : 0,
+    chest: ok && PF.chestReady(p) ? 1 : 0, upd: hasNew() ? 1 : 0,
+  };
+}
+function menuBadgeCount() { const c = menuCounts(); return c.friends + c.dm + c.polls + c.fb + c.ideas + c.chest + c.upd; }
+function menuButton() {
+  const n = menuBadgeCount();
+  return h('button', { class: 'chipbtn menubtn', onclick: () => openMenu() }, h('span', { class: 'ci' }, '☰'), h('span', { class: 'cl' }, 'Menü'), h('em', { class: 'badge menu-count', hidden: !n }, String(n)));
+}
+function updateMenuBadges() {
+  const n = menuBadgeCount();
+  for (const b of document.querySelectorAll('.menu-count')) { b.textContent = String(n); b.hidden = !n; }
+  if (isOpen('menu')) openMenu();
+}
+function openMenu() {
+  const p = me(), ok = p && !PF.isExpired(p.id), c = menuCounts();
+  const onlineFriends = ok ? [...presence.status.values()].filter((s) => s.online && isFriend(s.code)).length : 0;
+  const go = (fn) => () => { closeModal('menu'); fn(); };
+  const srv = (fn) => () => (A.server ? fn() : needServer());
+  const acc = (fn) => () => (ok ? fn() : p ? renderAuth({ mode: 'login', email: p.email }) : needAccount());
+  const tile = (ic, label, fn, badge, cls = '') => h('button', { class: 'mtile ' + cls, onclick: go(fn) }, h('i', {}, ic), h('b', {}, label), badge ? h('em', { class: 'badge' + (badge === '•' ? ' dot' : String(badge).startsWith('🟢') ? ' on' : '') }, String(badge)) : null);
+  const tiles = [
+    !p ? tile('🔑', 'Anmelden', () => { A.guest = false; renderAuth(); }, 0, 'hl') : null,
+    p && !ok ? tile('🔑', 'Neu anmelden', () => renderAuth({ mode: 'login', email: p.email }), 0, 'hl') : null,
+    tile('👥', 'Freunde', acc(renderFriends), c.friends || (onlineFriends ? '🟢 ' + onlineFriends : 0)),
+    tile('💬', 'Nachrichten', acc(srv(openMessages)), c.dm),
+    tile('🛒', 'Shop', acc(() => renderShop())),
+    tile('🎁', 'Tägliche Truhe', acc(() => chestButton(p).click()), c.chest ? '•' : 0),
+    tile('🗳️', 'Abstimmungen', () => openPolls(), c.polls),
+    tile('🏆', 'Rangliste', srv(openLeaderboard)),
+    tile('📊', 'Statistik', acc(() => renderProfile('stats'))),
+    tile('👤', 'Profil & Konten', acc(() => renderProfile('profiles'))),
+    tile('💡', 'Vorschlag machen', () => openFeedback('Start', fb.unread ? 'mine' : 'new'), c.fb),
+    tile('🆕', `Neu in ${VERSION}`, () => { openUpdates(); setTimeout(() => { if (A.screen === 'home') renderHome(); }, 50); }, c.upd ? '•' : 0),
+    !standalone ? tile('📲', 'Als App installieren', openInstall) : null,
+    p?.admin ? tile('🛠', 'Admin', () => renderAdmin(), c.ideas, 'admin') : null,
+  ].filter(Boolean);
+  openModal('menu', (card) => card.append(
+    h('div', { class: 'menu-head' }, h('h3', {}, '☰ Menü'), p ? h('div', { class: 'menu-coins' }, coinsEl(p.coins)) : null),
+    h('div', { class: 'mgrid' }, tiles),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('menu') }, 'Schließen'))), { mw: 640 });
 }
 
 // ═════════════════════════ Anmelden & Registrieren ═════════════════════════
@@ -1186,9 +1218,9 @@ addEventListener('pageshow', () => checkUpdate());
 presence.on('up', (on) => { if (on) checkUpdate(); });
 presence.on('dm', (m) => onIncoming(m));
 presence.on('poll', (m) => onPoll(m));
-POLLS.onCount = (n) => { for (const b of document.querySelectorAll('.poll-count')) { b.textContent = String(n); b.hidden = !n; } };
+POLLS.onCount = (n) => { for (const b of document.querySelectorAll('.poll-count')) { b.textContent = String(n); b.hidden = !n; } updateMenuBadges(); };
 presence.on('up', (on) => { if (on) { refreshUnread(); refreshPolls(); } });
-DM.onUnread = (n) => { for (const b of document.querySelectorAll('.dm-count')) { b.textContent = String(n); b.hidden = !n; } };
+DM.onUnread = (n) => { for (const b of document.querySelectorAll('.dm-count')) { b.textContent = String(n); b.hidden = !n; } updateMenuBadges(); };
 
 async function boot() {
   applyLook();
