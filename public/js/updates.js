@@ -3,8 +3,15 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.4.1';
+export const VERSION = '1.4.2';
 export const UPDATES = [
+  {
+    v: '1.4.2', name: '', icon: '🏦', date: 'Dezember 2026',
+    intro: 'Die Figur „Die Bank“ ist jetzt deutlich ruhiger.',
+    items: [
+      ['🪙', 'Ruhigere Bank-Aura', 'Der Münzkranz dreht sich ganz langsam und leuchtet sanfter. Nur ab und zu steigt noch eine Münze auf, und wenn die Bank nicht am Zug ist, steht alles still.'],
+    ],
+  },
   {
     v: '1.4.1', name: '', icon: '✨', date: 'Dezember 2026',
     intro: 'Feinschliff: flüssigere Animationen und eine aufgeräumtere Oberfläche.',
