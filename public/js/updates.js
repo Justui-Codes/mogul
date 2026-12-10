@@ -3,8 +3,17 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.3.4';
+export const VERSION = '1.3.5';
 export const UPDATES = [
+  {
+    v: '1.3.5', name: '', icon: '⚡', date: 'Dezember 2026',
+    intro: 'Zwei Ideen aus euren Vorschlägen: flüssigeres Handeln und schnelleres Bauen.',
+    items: [
+      ['🤝', 'Handeln ohne Pause', 'Während ein Handelsangebot offen ist, läuft das Spiel jetzt weiter. Mit „Später“ legst du ein Angebot beiseite und schaust es dir an, wann du willst.'],
+      ['↔️', 'Gegenangebote', 'Gefällt dir ein Angebot nicht ganz? Mit „Gegenangebot“ änderst du Geld und Straßen und schickst es direkt zurück.'],
+      ['⚡', 'Schneller bauen', 'Häuser erscheinen sofort, das Geld wird direkt abgebucht und das Bau-Menü aktualisiert sich ohne Wartezeit.'],
+    ],
+  },
   {
     v: '1.3.4', name: '', icon: '🤝', date: 'Dezember 2026',
     intro: 'Im Teammodus zählen die Straßen jetzt auch beim Handeln zusammen.',

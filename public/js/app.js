@@ -1057,7 +1057,7 @@ async function openIdeas() {
         h('div', { class: 'ia' },
           IV.open !== it.id ? h('button', { class: 'btn sm blue', onclick: () => { IV.open = it.id; IV.draft = it.reply || ''; draw(card); setTimeout(() => card.querySelector('.rbox textarea')?.focus(), 50); } }, it.reply ? '✏️ Antwort ändern' : '💬 Antworten') : null,
           !it.done && !it.queued ? h('button', { class: 'btn sm good', title: 'Wird beim nächsten automatischen Lauf umgesetzt', onclick: async () => {
-            if (!IV.canQueue) { toast('Auf dem Server fehlt noch GITHUB_TOKEN (Render → Environment).', 'err'); return; }
+            if (!IV.canQueue) { toast('Auf dem Server fehlt noch GITHUB_TOKEN (in /etc/mogul.env eintragen, dann Mogul neu starten).', 'err'); return; }
             const ck = await adminDo({ op: 'ghCheck' }); if (!ck) return;
             if (!ck.ok) { sfx.error(); toast('🤖 ' + ck.msg, 'err'); return; }
             confirmAdmin('Automatisch umsetzen lassen?', 'Der Vorschlag wird als Aufgabe ins GitHub-Projekt gestellt (ohne Namen und E-Mail – das Projekt ist öffentlich) und beim nächsten automatischen Lauf umgesetzt. Der Spieler bekommt danach automatisch eine Antwort.', async () => {

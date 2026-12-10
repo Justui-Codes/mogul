@@ -353,6 +353,9 @@ button.tok:active { transform: scale(.9) rotate(-8deg); }
 .bar .msg small { display: block; opacity: .7; font-weight: 600; font-size: 13px; margin-top: 2px; }
 .bar .row { display: flex; gap: 10px; }
 .bar .row .btn { flex: 1; }
+.bar .tradestrip { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: rgba(77,163,255,.18); border: 1px solid rgba(77,163,255,.5); border-radius: 14px; padding: 6px 8px 6px 12px; font-weight: 700; font-size: 14px; }
+.bar .tradestrip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.bar .tradestrip .btn { flex: none; min-height: 36px; }
 .bar .alert { background: rgba(255,84,104,.22); border: 1px solid rgba(255,84,104,.6); border-radius: 14px; padding: 8px 10px; }
 .spinner { display: inline-block; width: 1em; height: 1em; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
 @keyframes spin { to { transform: rotate(360deg); } }

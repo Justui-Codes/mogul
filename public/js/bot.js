@@ -55,7 +55,7 @@ function evalTrade(st, p) {
 
 // Der Bot versucht, ein Monopol zu vervollständigen, indem er die fehlende Straße kauft.
 function proposeTrade(st, p) {
-  if (st.turnNo - p.tt < 10) return null;
+  if (st.trade || st.turnNo - p.tt < 10) return null;
   let best = null;
   for (const [g, ids] of Object.entries(GROUP_TILES)) {
     if (g === 'rail' || g === 'util') continue;
@@ -118,7 +118,6 @@ function teamGift(st, p) {
 }
 
 function decide(st, p) {
-  if (st.trade) return { type: evalTrade(st, p) ? 'tradeAccept' : 'tradeDecline' };
   switch (st.phase) {
     case 'roll': {
       if (p.jail > 0) {
@@ -159,6 +158,11 @@ function decide(st, p) {
 }
 
 export function botAction(st) {
+  // Offenes Angebot an einen Computergegner: sofort beantworten (das Spiel läuft nebenbei weiter)
+  if (st.trade && st.phase !== 'gameover') {
+    const q = st.players[st.trade.to];
+    if (q && q.bot && !q.out) return { type: evalTrade(st, q) ? 'tradeAccept' : 'tradeDecline', by: q.id };
+  }
   const who = expectedActor(st);
   if (who === null || who === undefined) return null;
   const p = st.players[who];

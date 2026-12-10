@@ -43,7 +43,6 @@ export function houseSupply(st) {
 
 export function expectedActor(st) {
   if (!st || st.phase === 'gameover') return null;
-  if (st.trade) return st.trade.to;
   if (st.phase === 'auction') return st.auction.order[st.auction.idx];
   return st.cur;
 }
@@ -202,7 +201,7 @@ export function eventDuration(e) {
     case 'pay': return e.amount > 0 ? 1000 : 0;
     case 'card': return 3000;
     case 'owner': return 900;
-    case 'build': return 800;
+    case 'build': return 300;
     case 'mortgage': return 500;
     case 'jail': return 900;
     case 'auction': return e.kind === 'end' ? 1500 : 500;
@@ -718,6 +717,7 @@ function finishAuction(sold) {
 }
 
 function bankrupt(p) {
+  if (S.trade && (S.trade.from === p.id || S.trade.to === p.id)) { E.push({ t: 'trade', kind: 'cancel', trade: S.trade }); S.trade = null; }
   const d = S.debt;
   let creditor = d && typeof d.to === 'number' ? d.to : null;
   // Teammodus: Schulden bei der Bank → der Besitz bleibt im Team (geht an den reichsten Teamkollegen)
@@ -818,9 +818,25 @@ function dispatch(a) {
   if (!p || p.out) return 'Ungültiger Spieler.';
   if (S.phase === 'gameover') return 'Das Spiel ist vorbei.';
 
-  // Während ein Handelsangebot offen ist, passiert sonst nichts.
-  if (S.trade && !['tradeAccept', 'tradeDecline', 'tradeCancel'].includes(a.type)) return 'Erst das Handelsangebot beantworten.';
+  // Ein offenes Handelsangebot hält das Spiel nicht mehr an – es wird beim Annehmen neu geprüft.
 
+  function proposeTrade(a, counter) {
+    const q = S.players[a.to];
+    if (!q || q.out || a.to === by) return 'Ungültiger Handelspartner.';
+    if (mates(S, by, a.to)) return 'Mit Teamkollegen musst du nicht handeln – eure Straßen gehören euch gemeinsam.';
+    const give = a.give, get = a.get;
+    if (!validTradeSide(by, give) || !validTradeSide(a.to, get)) return 'Ungültiges Angebot.';
+    if (give.cash > p.cash) return 'Du hast nicht genug Bargeld für dieses Angebot.';
+    if (get.cash > q.cash) return `${q.name} hat nicht genug Bargeld.`;
+    if (p.cash - give.cash + get.cash < mortgageFee(get.props)) return 'Du kannst die 10 % Zinsen für die verpfändeten Straßen nicht bezahlen.';
+    if (q.cash - get.cash + give.cash < mortgageFee(give.props)) return `${q.name} könnte die 10 % Zinsen für die verpfändeten Straßen nicht bezahlen.`;
+    if (!give.cash && !give.props.length && !give.jc && !get.cash && !get.props.length && !get.jc) return 'Leeres Angebot.';
+    S.trade = { from: by, to: a.to, give, get, ...(counter ? { counter: true } : {}) };
+    p.tt = S.turnNo;
+    E.push({ t: 'trade', kind: 'propose', trade: S.trade });
+    log(`${p.name} ${counter ? 'macht' : 'bietet'} ${q.name} ${counter ? 'ein Gegenangebot' : 'einen Handel an'}: ${describeSide(give)} gegen ${describeSide(get)}.`);
+    return null;
+  }
   const manageOk = () => (S.phase !== 'auction' ? null : 'Während einer Versteigerung nicht möglich.');
 
   switch (a.type) {
@@ -938,23 +954,17 @@ function dispatch(a) {
       log(`🤝 ${p.name} schickt Teamkollege ${q.name} ${fmt(amt)}.`);
       tryResolveDebt(); return null;
     }
+    case 'tradeCounter': {
+      // Gegenangebot: das offene Angebot wird ersetzt, Absender und Empfänger tauschen die Rollen
+      const tr = S.trade;
+      if (!tr || by !== tr.to) return 'Kein Angebot für dich.';
+      if (a.to !== tr.from) return 'Ungültiger Handelspartner.';
+      return proposeTrade(a, true);
+    }
     case 'tradePropose': {
+      if (S.trade) return 'Es ist schon ein Handelsangebot offen.';
       if (!['roll', 'end', 'debt'].includes(S.phase)) return 'Jetzt kann nicht gehandelt werden.';
-      const q = S.players[a.to];
-      if (!q || q.out || a.to === by) return 'Ungültiger Handelspartner.';
-      if (mates(S, by, a.to)) return 'Mit Teamkollegen musst du nicht handeln – eure Straßen gehören euch gemeinsam.';
-      const give = a.give, get = a.get;
-      if (!validTradeSide(by, give) || !validTradeSide(a.to, get)) return 'Ungültiges Angebot.';
-      if (give.cash > p.cash) return 'Du hast nicht genug Bargeld für dieses Angebot.';
-      if (get.cash > q.cash) return `${q.name} hat nicht genug Bargeld.`;
-      if (p.cash - give.cash + get.cash < mortgageFee(get.props)) return 'Du kannst die 10 % Zinsen für die verpfändeten Straßen nicht bezahlen.';
-      if (q.cash - get.cash + give.cash < mortgageFee(give.props)) return `${q.name} könnte die 10 % Zinsen für die verpfändeten Straßen nicht bezahlen.`;
-      if (!give.cash && !give.props.length && !give.jc && !get.cash && !get.props.length && !get.jc) return 'Leeres Angebot.';
-      S.trade = { from: by, to: a.to, give, get };
-      p.tt = S.turnNo;
-      E.push({ t: 'trade', kind: 'propose', trade: S.trade });
-      log(`${p.name} bietet ${q.name} einen Handel an: ${describeSide(give)} gegen ${describeSide(get)}.`);
-      return null;
+      return proposeTrade(a, false);
     }
     case 'tradeAccept': {
       const tr = S.trade;

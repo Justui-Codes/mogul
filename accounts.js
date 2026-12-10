@@ -230,11 +230,11 @@ async function queueIdea(it, me) {
 // Prüft, ob der Token Aufgaben im Projekt anlegen darf (legt höchstens das Label „vorschlag“ an).
 async function ghCheck() {
   const tok = String(process.env.GITHUB_TOKEN || '').trim();
-  if (!tok) return { ok: false, msg: 'GITHUB_TOKEN fehlt auf dem Server (Render → Environment).' };
+  if (!tok) return { ok: false, msg: 'GITHUB_TOKEN fehlt auf dem Server – in /etc/mogul.env eintragen und „systemctl restart mogul“ ausführen.' };
   const hd = { authorization: `Bearer ${tok}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'mogul-server', 'x-github-api-version': '2022-11-28' };
   try {
     const r1 = await fetch(`https://api.github.com/repos/${GH_REPO}`, { headers: hd });
-    if (r1.status === 401) return { ok: false, msg: 'Token ungültig oder abgelaufen – bitte bei GitHub neu erstellen und bei Render ersetzen.' };
+    if (r1.status === 401) return { ok: false, msg: 'Token ungültig oder abgelaufen – bitte bei GitHub neu erstellen und in /etc/mogul.env ersetzen.' };
     if (r1.status === 404) return { ok: false, msg: `Token hat keinen Zugriff auf ${GH_REPO} – beim Token unter „Repository access“ das Projekt mogul auswählen.` };
     if (!r1.ok) return { ok: false, msg: `GitHub antwortet mit Fehler ${r1.status}.` };
     const r2 = await fetch(`https://api.github.com/repos/${GH_REPO}/labels`, { method: 'POST', headers: hd, body: JSON.stringify({ name: 'vorschlag', color: 'f5c518' }) });

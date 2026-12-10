@@ -149,6 +149,7 @@ async function pump() {
       if (it.first || !G.cur) initGame(it.state);
       else if (it.events) { fx.speed.f = (ls.get('mogul.fast') ? 1.7 : 1) * (G.queue.length > 1 ? 2.2 : 1); await play(it.events, it.state); fx.speed.f = ls.get('mogul.fast') ? 1.7 : 1; }
       applyState(it.state, !it.events);
+      if (isOpen('manage')) refreshModals(); // Bau-Menü sofort aktualisieren
     }
   } catch (e) { console.error(e); }
   G.playing = false;
@@ -181,7 +182,8 @@ function afterIdle() {
   renderBar(); renderOverlay(); refreshModals();
   const st = G.cur, v = viewer();
   // Handelsangebot an mich?
-  if (st.trade && v !== null && st.trade.to === v && !isOpen('tradeIn')) openTradeIn();
+  const tkey = st.trade ? JSON.stringify(st.trade) : null;
+  if (st.trade && v !== null && st.trade.to === v && !isOpen('tradeIn') && !isOpen('trade') && G.tradeShown !== tkey) { G.tradeShown = tkey; openTradeIn(); }
   if ((!st.trade || st.trade.to !== v) && isOpen('tradeIn')) closeModal('tradeIn');
   if (st.phase === 'gameover') showWin();
   kickBots();
@@ -190,6 +192,7 @@ function afterIdle() {
 function kickBots() {
   clearTimeout(G.botT);
   if (!G.session || G.session.mode !== 'local' || G.playing || G.queue.length || !G.cur) return;
+  if (G.cur.trade && !G.cur.players[G.cur.trade.to].bot) return; // am selben Gerät: erst antworten
   const a = botAction(G.cur);
   if (!a) return;
   G.botT = setTimeout(() => { if (!G.playing && !G.queue.length && G.session) G.session.send(a); }, 750 / fx.speed.f);
@@ -199,6 +202,8 @@ function kickBots() {
 function viewer() {
   if (!G.cur) return null;
   if (G.session.mode === 'local') {
+    const t = G.cur.trade;
+    if (t && !G.cur.players[t.to].bot) return t.to;
     const a = expectedActor(G.cur);
     return a !== null && !G.cur.players[a].bot ? a : null;
   }
@@ -340,12 +345,13 @@ function renderBar() {
     bar.append(msg(wt ? `🏆 ${wt.emoji} ${wt.name} gewinnt!` : `🏆 ${name(st.winner)} gewinnt!`), h('button', { class: 'btn good', onclick: () => showWin(true) }, 'Ergebnis ansehen'));
     return;
   }
+  // Offenes Handelsangebot: kleine Leiste oben – das Spiel läuft darunter normal weiter
   if (st.trade) {
-    const t = st.trade;
-    if (v === t.from) bar.append(msg(`Warte auf ${name(t.to)}…`, 'Dein Handelsangebot liegt auf dem Tisch.'), h('button', { class: 'btn ghost sm', onclick: () => act({ type: 'tradeCancel' }) }, 'Angebot zurückziehen'));
-    else if (v === t.to) bar.append(msg(`Angebot von ${name(t.from)}`), h('button', { class: 'btn blue', onclick: () => openTradeIn() }, 'Ansehen'));
-    else bar.append(msg(`🤝 ${name(t.from)} bietet ${name(t.to)} einen Handel an`, `${sideText(t.give)} ⇄ ${sideText(t.get)}`), h('button', { class: 'btn ghost sm', onclick: () => openTradeView() }, '👀 Angebot ansehen'));
-    return;
+    const t = st.trade, cnt = t.counter ? 'Gegenangebot' : 'Angebot';
+    const strip = (text, btn) => h('div', { class: 'tradestrip' }, h('span', {}, '🤝 ', text), btn);
+    if (v === t.from) bar.append(strip(`${cnt} an ${name(t.to)} – wartet auf Antwort`, h('button', { class: 'btn ghost sm', onclick: () => act({ type: 'tradeCancel' }) }, 'Zurückziehen')));
+    else if (v === t.to) bar.append(strip(`${cnt} von ${name(t.from)}`, h('button', { class: 'btn blue sm pulse', onclick: () => openTradeIn() }, 'Ansehen')));
+    else bar.append(strip(`${name(t.from)} ⇄ ${name(t.to)}: ${sideText(t.give)} gegen ${sideText(t.get)}`, h('button', { class: 'btn ghost sm', onclick: () => openTradeView() }, '👀')));
   }
   if (v === null || actor !== v) {
     const who = actor === null ? '' : name(actor);
@@ -540,6 +546,7 @@ function banner(text, color, emoji = '', ms = 1600) {
   setTimeout(() => { if (b.contains(n)) n.remove(); }, ms / fx.speed.f + 100);
 }
 
+const QUICK_PAY = new Set(['Bau', 'Gebäudeverkauf', 'Hypothek', 'Hypothek getilgt']);
 const H = {
   log: (e) => { appendLog(e.msg); },
 
@@ -581,6 +588,15 @@ const H = {
     if (e.pot !== undefined) board.setPot(e.pot, G.cur?.opts.jackpot);
     const fromP = typeof e.from === 'number', toP = typeof e.to === 'number';
     if (e.amount <= 0) return;
+    // Bauen & Verwalten: sofort verbuchen, nicht auf fliegende Münzen warten
+    if (QUICK_PAY.has(e.why)) {
+      for (const pid of [e.from, e.to]) if (typeof pid === 'number' && e.cash?.[pid] !== undefined) {
+        setCashView(pid, e.cash[pid]);
+        const c = cardPos(pid); fx.floatText(c.x, c.y, (pid === e.from ? '−' : '+') + fmt(e.amount), pid === e.from ? 'minus' : 'plus');
+      }
+      if (typeof e.to === 'number') sfx.coin();
+      return;
+    }
     const n = Math.max(3, Math.min(10, Math.round(e.amount / 45)));
     const isGo = e.why === 'Los';
     const src = fromP ? cardPos(e.from) : isGo ? board.tileScreen(0) : e.from === 'pot' ? board.tileScreen(20) : bankPos();
@@ -626,12 +642,12 @@ const H = {
     if (e.sold) { sfx.sell(); fx.dust(pos.x, pos.y); }
     else { sfx.build(); fx.dust(pos.x, pos.y + 6); if (e.h === 5) { fx.sparkle(pos.x, pos.y, 22, ['#ff5468', '#ffcc33', '#fff']); fx.floatText(pos.x, pos.y, '🏨 Hotel!', 'big'); } }
     board.pulse(e.tile);
-    await fx.sleep(550);
+    await fx.sleep(e.h === 5 ? 300 : 120);
   },
 
   async mortgage(e) {
     G.disp.m[e.tile] = e.m; board.setMortgaged(e.tile, e.m); renderPlayers();
-    sfx.sell(); await fx.sleep(250);
+    sfx.sell(); await fx.sleep(100);
   },
 
   async offer(e) { board.pulse(e.tile); sfx.pop(); await fx.sleep(350); },
@@ -687,10 +703,10 @@ const H = {
     if (e.kind === 'accept') {
       sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 2, 40);
       if (A && B) { showTradeDone(st, tr); for (const id of [...tr.give.props, ...tr.get.props]) board.pulse(id); }
-      await fx.sleep(1600);
+      await fx.sleep(900);
     } else if (e.kind === 'propose') {
       sfx.pop();
-      if (A && B && v !== tr.from && v !== tr.to) toast(`🤝 ${A.name} bietet ${B.name} einen Handel an: ${sideText(tr.give)} ⇄ ${sideText(tr.get)}`);
+      if (A && B && v !== tr.from && v !== tr.to) toast(`🤝 ${A.name} ${tr.counter ? 'antwortet' : 'bietet'} ${B.name} ${tr.counter ? 'mit einem Gegenangebot' : 'einen Handel an'}: ${sideText(tr.give)} ⇄ ${sideText(tr.get)}`);
     } else {
       sfx.error();
       if (A && B && e.kind === 'decline') toast(`✕ ${B.name} lehnt das Angebot von ${A.name} ab.`);
@@ -865,7 +881,7 @@ function onKey(e) {
     return;
   }
   if (tag === 'BUTTON' && (k === 'Enter' || k === ' ')) t.blur();
-  const st = G.cur, v = viewer(), actor = expectedActor(st), mine = v !== null && actor === v && !st.trade;
+  const st = G.cur, v = viewer(), actor = expectedActor(st), mine = v !== null && actor === v;
   const me = v !== null ? st.players[v] : null;
   const run = (fn) => { done(); fn(); };
   const bidBtns = () => [...document.querySelectorAll('#overlay .auction .bids .btn.good')];
@@ -1081,15 +1097,17 @@ function openTrade(v, preselect = null) {
   if (v === null || v === undefined) return;
   unlock(); sfx.tap();
   const st0 = G.cur;
+  if (st0.trade && !(G.tradeDraft?.counter && st0.trade.to === v)) { toast(st0.trade.from === v ? 'Dein Angebot ist noch offen – zieh es zurück oder warte auf die Antwort.' : 'Es ist gerade schon ein Handelsangebot offen.', 'err'); return; }
   const others = st0.players.filter((p) => !p.out && p.id !== v);
   if (!others.length) return;
   if (!G.tradeDraft || G.tradeDraft.from !== v || (preselect !== null && G.tradeDraft.to !== preselect)) G.tradeDraft = newDraft(v, preselect ?? others[0].id);
+  if (G.tradeDraft.counter && !(st0.trade && st0.trade.to === v && st0.trade.from === G.tradeDraft.to)) G.tradeDraft = newDraft(v, G.tradeDraft.to);
   openModal('trade', (card) => {
     const st = G.cur, T = G.tradeDraft, me = st.players[v], other = st.players[T.to];
     card.classList.add('trade-card');
-    card.append(h('h3', {}, '🤝 Handeln'));
-    // Partner wählen
-    card.append(h('div', { class: 'tpartners' }, h('small', {}, 'Mit wem?'), others.map((p) => h('button', { class: 'tpartner' + (p.id === T.to ? ' sel' : ''), style: `--c:${p.color}`, onclick: () => { if (p.id === T.to) return; G.tradeDraft = newDraft(v, p.id); sfx.tap(); refreshModals(); } },
+    card.append(h('h3', {}, T.counter ? `↔ Gegenangebot an ${other.name}` : '🤝 Handeln'));
+    // Partner wählen (beim Gegenangebot fest)
+    if (!T.counter) card.append(h('div', { class: 'tpartners' }, h('small', {}, 'Mit wem?'), others.map((p) => h('button', { class: 'tpartner' + (p.id === T.to ? ' sel' : ''), style: `--c:${p.color}`, onclick: () => { if (p.id === T.to) return; G.tradeDraft = newDraft(v, p.id); sfx.tap(); refreshModals(); } },
       tokBadge(p.token, p.color, { avatar: p.avatar && !p.bot ? p.avatar : null }), h('span', {}, h('b', {}, p.name), h('small', {}, fmt(p.cash)))))));
 
     const col = (who, side, kind, maxCash) => {
@@ -1121,14 +1139,14 @@ function openTrade(v, preselect = null) {
     card.append(tradeSummary(st, T.give, T.get));
     const empty = !T.give.cash && !T.give.props.size && !T.give.jc && !T.get.cash && !T.get.props.size && !T.get.jc;
     card.append(h('div', { class: 'row-actions' },
-      h('button', { class: 'btn ghost', onclick: () => { G.tradeDraft = null; closeModal('trade'); } }, 'Abbrechen'),
+      h('button', { class: 'btn ghost', onclick: () => { const c = T.counter; G.tradeDraft = null; closeModal('trade'); if (c && G.cur?.trade?.to === v) openTradeIn(); } }, T.counter ? 'Zurück zum Angebot' : 'Abbrechen'),
       h('button', { class: 'btn good' + (empty ? ' dim' : ''), onclick: async () => {
         if (empty) { toast('Wähle mindestens etwas zum Tauschen aus.', 'err'); return; }
         const conv = (x) => ({ cash: x.cash, props: [...x.props], jc: x.jc });
-        const give = conv(T.give), get = conv(T.get), to = T.to;
+        const give = conv(T.give), get = conv(T.get), to = T.to, counter = T.counter;
         G.tradeDraft = null; closeModal('trade');
-        await act({ type: 'tradePropose', to, give, get, by: v });
-      } }, `📨 Angebot an ${other.name} senden`)));
+        await act({ type: counter ? 'tradeCounter' : 'tradePropose', to, give, get, by: v });
+      } }, T.counter ? `📨 Gegenangebot senden` : `📨 Angebot an ${other.name} senden`)));
   }, { mw: 860, onClose: () => {} });
 }
 
@@ -1183,16 +1201,29 @@ function openTradeIn() {
     card.classList.add('trade-card');
     const view = { cash: t.give.cash, props: new Set(t.give.props), jc: t.give.jc }, view2 = { cash: t.get.cash, props: new Set(t.get.props), jc: t.get.jc };
     card.append(h('div', { class: 'tin-head' }, tokBadge(A.token, A.color, { cls: 'big', avatar: A.avatar && !A.bot ? A.avatar : null }),
-      h('div', {}, h('h3', {}, `${A.name} möchte handeln`), h('p', { class: 'sub' }, G.session.mode === 'local' ? `📱 Gerät an ${B.name} weitergeben.` : 'Schau dir das Angebot an.'))),
+      h('div', {}, h('h3', {}, t.counter ? `${A.name} macht ein Gegenangebot` : `${A.name} möchte handeln`), h('p', { class: 'sub' }, G.session.mode === 'local' ? `📱 Gerät an ${B.name} weitergeben.` : 'Schau dir das Angebot an.'))),
       h('div', { class: 'tboard' },
         h('div', { class: 'tside get' }, h('div', { class: 'thead' }, tokBadge(A.token, A.color), h('div', {}, h('b', {}, 'Du bekommst'), h('small', {}, `von ${A.name}`))), sideView(st, view)),
         h('div', { class: 'tswap' }, '⇄'),
         h('div', { class: 'tside give' }, h('div', { class: 'thead' }, tokBadge(B.token, B.color), h('div', {}, h('b', {}, 'Du gibst'), h('small', {}, 'von deinem Besitz'))), sideView(st, view2))),
       tradeSummary(st, view2, view),
       h('div', { class: 'row-actions' },
-        h('button', { class: 'btn bad', onclick: () => act({ type: 'tradeDecline' }) }, '✕ Ablehnen'),
-        h('button', { class: 'btn good', onclick: () => act({ type: 'tradeAccept' }) }, '✓ Annehmen')));
-  }, { dismiss: false, mw: 860 });
+        h('button', { class: 'btn bad', onclick: () => act({ type: 'tradeDecline', by: t.to }) }, '✕ Ablehnen'),
+        h('button', { class: 'btn blue', onclick: () => openCounter() }, '↔ Gegenangebot'),
+        h('button', { class: 'btn good', onclick: () => act({ type: 'tradeAccept', by: t.to }) }, '✓ Annehmen')));
+    if (G.session.mode !== 'local') card.append(h('button', { class: 'btn ghost sm', style: 'margin:8px auto 0;display:block', onclick: () => closeModal('tradeIn') }, 'Später – erst weiterspielen'));
+  }, { dismiss: G.session.mode !== 'local', mw: 860 });
+}
+
+// Gegenangebot: Handelsfenster mit dem umgedrehten Angebot öffnen und anpassen
+function openCounter() {
+  const st = G.cur, t = st?.trade; if (!t) return;
+  const v = t.to;
+  G.tradeDraft = { from: v, to: t.from, counter: true,
+    give: { cash: t.get.cash, props: new Set(t.get.props), jc: t.get.jc },
+    get: { cash: t.give.cash, props: new Set(t.give.props), jc: t.give.jc } };
+  closeModal('tradeIn');
+  openTrade(v, t.from);
 }
 
 function openPlayer(pid) {
