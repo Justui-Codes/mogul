@@ -3,8 +3,15 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.3.1';
+export const VERSION = '1.3.2';
 export const UPDATES = [
+  {
+    v: '1.3.2', name: '', icon: '🃏', date: 'Dezember 2026',
+    intro: 'Ein Fehler bei den Gemeinschaftskarten ist behoben.',
+    items: [
+      ['🃏', 'Gemeinschaftskarten repariert', 'Der Stapel in der Mitte war zu groß, und eine gezogene Gemeinschaftskarte erschien winzig in der Ecke. Jetzt sind beide Stapel gleich groß und die Karte erscheint wieder groß in der Mitte.'],
+    ],
+  },
   {
     v: '1.3.1', name: '', icon: '🧹', date: 'Dezember 2026',
     intro: 'Aufgeräumt: Der Startbildschirm zeigt jetzt nur noch das Wichtigste – losspielen.',

@@ -1212,8 +1212,8 @@ body[data-board="diamond"] .center::before {
 .chip-mini .newdot, .chipbtn.chest-mini .newdot { position: absolute; top: -2px; right: -2px; }
 .ch-head { display: flex; align-items: center; gap: 4px; } .ch-head h2 { margin: 0; }
 .ch-stage { position: relative; display: grid; place-items: center; min-height: 240px; margin: 6px 0 4px; }
-.chest { position: relative; width: 170px; height: 150px; display: grid; place-items: end center; --cg: #facc15; }
-.chest .ch-body { position: relative; width: 150px; height: 120px; z-index: 2; }
+.tchest { position: relative; width: 170px; height: 150px; display: grid; place-items: end center; --cg: #facc15; }
+.tchest .ch-body { position: relative; width: 150px; height: 120px; z-index: 2; }
 .ch-box { position: absolute; left: 0; right: 0; bottom: 0; height: 74px; border-radius: 8px 8px 14px 14px; background: repeating-linear-gradient(90deg, rgba(0,0,0,.12) 0 2px, transparent 2px 28px), linear-gradient(180deg, #9a5b25, #6b3a14); box-shadow: inset 0 0 0 4px #e8b923, inset 0 -8px 0 rgba(0,0,0,.25), 0 10px 18px rgba(0,0,0,.45); }
 .ch-lid { position: absolute; left: -4px; right: -4px; bottom: 70px; height: 52px; border-radius: 60px 60px 8px 8px / 40px 40px 8px 8px; background: repeating-linear-gradient(90deg, rgba(0,0,0,.12) 0 2px, transparent 2px 28px), linear-gradient(180deg, #b06a2c, #7a4419); box-shadow: inset 0 0 0 4px #e8b923, inset 0 6px 0 rgba(255,255,255,.15); transform-origin: 50% 100%; transition: transform .6s cubic-bezier(.3,1.6,.5,1); z-index: 3; }
 .ch-band { position: absolute; left: 50%; top: 0; bottom: 0; width: 18px; transform: translateX(-50%); background: linear-gradient(90deg, #8a6400, #fff3b0 50%, #8a6400); }
@@ -1223,17 +1223,17 @@ body[data-board="diamond"] .center::before {
 .ch-glow, .ch-rays { position: absolute; left: 50%; top: 55%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%,-50%); pointer-events: none; opacity: 0; transition: opacity .5s; }
 .ch-glow { width: 230px; background: radial-gradient(circle, color-mix(in srgb, var(--cg) 70%, transparent), transparent 65%); }
 .ch-rays { width: 420px; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--cg) 75%, transparent) 0deg 7deg, transparent 7deg 22.5deg); -webkit-mask: radial-gradient(circle, #000 10%, transparent 68%); mask: radial-gradient(circle, #000 10%, transparent 68%); }
-.chest.ready { animation: chestIdle 2.2s ease-in-out infinite; } .chest.ready .ch-glow { opacity: .7; animation: tkPulse 1.8s ease-in-out infinite; }
+.tchest.ready { animation: chestIdle 2.2s ease-in-out infinite; } .tchest.ready .ch-glow { opacity: .7; animation: tkPulse 1.8s ease-in-out infinite; }
 @keyframes chestIdle { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-8px) rotate(-1.5deg); } }
-.chest.closed { filter: saturate(.55) brightness(.85); }
-.chest.shaking { animation: chestShake .12s linear infinite; } .chest.shaking .ch-glow { opacity: 1; animation: tkPulse .5s ease-in-out infinite; }
+.tchest.closed { filter: saturate(.55) brightness(.85); }
+.tchest.shaking { animation: chestShake .12s linear infinite; } .tchest.shaking .ch-glow { opacity: 1; animation: tkPulse .5s ease-in-out infinite; }
 @keyframes chestShake { 0% { transform: translate(0,0) rotate(0); } 25% { transform: translate(-4px,1px) rotate(-3deg); } 50% { transform: translate(3px,-2px) rotate(2deg); } 75% { transform: translate(-2px,2px) rotate(-1deg); } }
-.chest.opened .ch-lid { transform: translateY(-30px) rotate(-28deg) translateX(-30px); }
-.chest.opened .ch-lock { opacity: 0; }
-.chest.opened .ch-glow { opacity: 1; } .chest.opened .ch-rays { opacity: 1; animation: auraRays 5s linear infinite; }
-.chest.opened { transform: scale(.8) translateY(-14px); transition: transform .5s; }
-.chest.opened .ch-body, .chest.opened .ch-shadow { opacity: .45; transition: opacity .5s; }
-.chest.r-rare { --cg: #3b82f6; } .chest.r-epic { --cg: #a855f7; } .chest.r-legend { --cg: #f59e0b; } .chest.r-myth { --cg: #ff4fd8; } .chest.r-myth .ch-rays { width: 600px; background: repeating-conic-gradient(from 0deg, rgba(255,79,216,.8) 0deg 5deg, rgba(34,211,238,.7) 5deg 10deg, transparent 10deg 20deg); }
+.tchest.opened .ch-lid { transform: translateY(-30px) rotate(-28deg) translateX(-30px); }
+.tchest.opened .ch-lock { opacity: 0; }
+.tchest.opened .ch-glow { opacity: 1; } .tchest.opened .ch-rays { opacity: 1; animation: auraRays 5s linear infinite; }
+.tchest.opened { transform: scale(.8) translateY(-14px); transition: transform .5s; }
+.tchest.opened .ch-body, .tchest.opened .ch-shadow { opacity: .45; transition: opacity .5s; }
+.tchest.r-rare { --cg: #3b82f6; } .tchest.r-epic { --cg: #a855f7; } .tchest.r-legend { --cg: #f59e0b; } .tchest.r-myth { --cg: #ff4fd8; } .tchest.r-myth .ch-rays { width: 600px; background: repeating-conic-gradient(from 0deg, rgba(255,79,216,.8) 0deg 5deg, rgba(34,211,238,.7) 5deg 10deg, transparent 10deg 20deg); }
 .prize { position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 24px 18px; min-width: 240px; border-radius: 22px; text-align: center; background: rgba(18,16,48,.94); border: 2px solid rgba(255,255,255,.18); box-shadow: 0 18px 40px rgba(0,0,0,.55); animation: prizeIn .7s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes prizeIn { from { transform: translateY(40px) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
 .prize b { font-size: 1.3em; } .prize small { opacity: .85; max-width: 300px; }

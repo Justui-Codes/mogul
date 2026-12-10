@@ -31,7 +31,7 @@ export function openChest(opts) {
 }
 
 function chestEl(state) {
-  return h('div', { class: 'chest ' + state },
+  return h('div', { class: 'tchest ' + state },
     h('div', { class: 'ch-rays' }), h('div', { class: 'ch-glow' }),
     h('div', { class: 'ch-body' }, h('div', { class: 'ch-lid' }, h('i', { class: 'ch-band' })), h('div', { class: 'ch-box' }, h('i', { class: 'ch-band' }), h('div', { class: 'ch-lock' }))),
     h('div', { class: 'ch-shadow' }));
@@ -120,7 +120,7 @@ async function doOpen(card, opts) {
   await new Promise((ok) => setTimeout(ok, Math.max(0, 1600 - (Date.now() - t0))));
   CS.busy = false; CS.prize = prize;
   refresh(card, opts);
-  const r = prizeRarity(prize), c = fx.center(card.querySelector('.chest') || card);
+  const r = prizeRarity(prize), c = fx.center(card.querySelector('.tchest') || card);
   if (r === 'myth') { sfx.win(); fx.fireworks(14); fx.confettiRain(6000); toast('💎💎💎 MYTHISCH! Eine Chance von 1 zu 1.000.000! 💎💎💎'); }
   else if (r === 'legend') { sfx.win(); fx.fireworks(6); }
   else if (r === 'epic') { sfx.buy(); fx.confetti(c.x, c.y, 90); }
