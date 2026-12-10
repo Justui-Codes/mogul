@@ -53,6 +53,7 @@ let rerenderT = null;
 function socialChanged() {
   clearTimeout(rerenderT);
   rerenderT = setTimeout(() => {
+    updateMenuBadges();
     const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
     if (typing || A.inGame || document.querySelector('#modals .modal:not(.closing)')) return;
     if (A.screen === 'friends') renderFriends();
@@ -195,12 +196,9 @@ function renderHome() {
   hero.append(stack);
   if (hasNew() && !A.updShown && !A.inGame) { A.updShown = true; setTimeout(() => { if (A.screen === 'home') { openUpdates(); renderHome(); } }, 700); }
   if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume, Freunde und das Speichern deiner Taler brauchen den Mogul-Server.'));
-  if (false) {
-    hero.append(h('div', { class: 'hint-card' }, h('b', {}, '📲 Als App installieren: '), 'Tippe in Safari auf ', h('b', {}, 'Teilen ⬆︎'), ' und dann auf ', h('b', {}, '„Zum Home-Bildschirm“'), '.',
-      h('button', { class: 'btn ghost sm', style: 'margin-top:10px;width:100%', onclick: () => { ls.set('mogul.hintHidden', true); renderHome(); } }, 'Verstanden')));
-  }
   el.append(floaters(), top, hero, h('div', { class: 'ver' }, `Mogul ${VERSION} „${UPDATES.find((u) => u.name)?.name}“ · ein Brettspiel für 2–8 Spieler`));
   show('home');
+  if (isOpen('menu')) openMenu();
 }
 
 // ═════════════════════════ Menü: alles außer Spielen ═════════════════════════
@@ -208,7 +206,7 @@ function menuCounts() {
   const p = me(), ok = p && !PF.isExpired(p.id);
   const news = ok ? PF.requests(p).length + A.invites.length : 0;
   return {
-    friends: news, dm: ok ? DM.unread : 0, polls: POLLS.open, fb: fb.unread || 0, ideas: p?.admin ? A.ideas || 0 : 0,
+    friends: news, dm: ok ? DM.unread : 0, polls: ok ? POLLS.open : 0, fb: fb.unread || 0, ideas: p?.admin ? A.ideas || 0 : 0,
     chest: ok && PF.chestReady(p) ? 1 : 0, upd: hasNew() ? 1 : 0,
   };
 }
