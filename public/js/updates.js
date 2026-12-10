@@ -3,8 +3,18 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.4.2';
+export const VERSION = '1.5.0';
 export const UPDATES = [
+  {
+    v: '1.5.0', name: 'Turbo-Update', icon: '⚡', date: 'Dezember 2026',
+    intro: 'Neu: der Schnellmodus für eine Partie zwischendurch – und jede Figur bewegt sich jetzt auf ihre eigene Art.',
+    items: [
+      ['⚡', 'Schnellmodus (10–15 Minuten)', 'Unter „Spieldauer“ wählbar: Alle starten mit 2 geschenkten Straßen, Los bringt 400 und alles läuft flotter. Oben tickt die Uhr – nach 12 Minuten wird die Runde fertig gespielt und das größte Vermögen gewinnt.'],
+      ['🏃', 'Flüssige Bewegung', 'Figuren ziehen jetzt in einem durchgehenden Weg über das Brett, ohne kurzes Stocken auf jedem Feld.'],
+      ['🎭', 'Jede Figur bewegt sich anders', 'Der Zylinder wird geworfen und dreht sich, der Pinguin watschelt, die Katze schleicht und springt, der Dino stampft, die Krake schlängelt sich, das Gespenst schwebt halb durchsichtig, der Diamant dreht sich im Flug, das Motorrad fährt auf dem Hinterrad – und so weiter für alle Figuren.'],
+      ['🐾', 'Eigene Spuren', 'Jede Figur hinterlässt ihre eigene Spur: Pfoten, Noten, Blasen, Federn, Funken, Blüten …'],
+    ],
+  },
   {
     v: '1.4.2', name: '', icon: '🏦', date: 'Dezember 2026',
     intro: 'Die Figur „Die Bank“ ist jetzt deutlich ruhiger.',

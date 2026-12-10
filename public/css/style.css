@@ -1588,3 +1588,19 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 /* Nicht am Zug: nur ein ruhiges Leuchten, nichts bewegt sich */
 .token:not(.active).tk-bank .tfx::before { opacity: .3; animation-play-state: paused; }
 .token:not(.active).tk-bank .tfx::after { animation: none; opacity: 0; }
+
+/* 1.5.0: ⚡ Schnellmodus – Uhr im Kopf */
+.fastclock { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: linear-gradient(135deg, #facc15, #f97316); color: #3b1d00; font-variant-numeric: tabular-nums; font-size: .92em; box-shadow: 0 2px 8px rgba(249,115,22,.35); }
+.fastclock.low { animation: fastLow 1s ease-in-out infinite; background: linear-gradient(135deg, #f87171, #dc2626); color: #fff; }
+@keyframes fastLow { 50% { transform: scale(1.08); } }
+.sub.teamhint.fasthint { border-color: rgba(250,204,21,.5); }
+/* 1.5.0: Jede Figur hinterlässt ihre eigene Spur */
+.trail.emo { font-size: calc(var(--cell) * .3); line-height: 1; }
+.trail.emo::before { display: none; }
+.trail.emo { animation: trailEmo .8s ease-out forwards; }
+@keyframes trailEmo { 0% { opacity: 0; translate: -50% -20%; scale: .5; } 20% { opacity: .9; scale: 1; } 100% { opacity: 0; translate: -50% -120%; scale: .8; } }
+.trail.emo { width: auto; height: auto; }
+.token.moving .pawn > span { will-change: transform; }
+.token.moving .pawn { will-change: transform, opacity; transform-style: preserve-3d; }
+@media (prefers-reduced-motion: reduce) { .trail.emo { display: none; } }
+.opts .opt.wide { grid-column: 1 / -1; }

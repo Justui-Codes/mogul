@@ -246,8 +246,8 @@ function scheduleBot(room, lastEvents = []) {
   room.botTimer = null;
   if (!room.state || room.state.phase === 'gameover') return;
   if (!botAction(room.state)) return;
-  const dur = lastEvents.reduce((s, e) => s + eventDuration(e), 0);
-  room.botTimer = setTimeout(() => runBot(room), Math.min(9000, 700 + dur));
+  const dur = lastEvents.reduce((s, e) => s + eventDuration(e), 0) * (room.state.opts.fast ? 0.65 : 1);
+  room.botTimer = setTimeout(() => runBot(room), Math.min(9000, (room.state.opts.fast ? 450 : 700) + dur));
 }
 
 function runBot(room) {
@@ -535,6 +535,7 @@ async function handleApi(req, res, url) {
         if ([0, 20, 40].includes(o.rounds)) room.opts.rounds = o.rounds;
         if (typeof o.freeBuild === 'boolean') room.opts.freeBuild = o.freeBuild;
         if (typeof o.special === 'boolean') room.opts.special = o.special;
+        if (typeof o.fast === 'boolean') room.opts.fast = o.fast;
         if ([0, 2, 3, 4].includes(o.teams)) { room.opts.teams = o.teams; room.seats.forEach((s, k) => { if (!Number.isInteger(s.team) || s.team >= o.teams) s.team = o.teams ? k % o.teams : null; }); }
         break;
       }

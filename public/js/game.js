@@ -3,7 +3,7 @@ import { cityOn, applyCity } from './city.js';
 import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES, DICE } from './data.js';
 import {
   expectedActor, rentFor, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, ownedBy, ownsAll,
-  houseSupply, netWorth, liquidValue, tradable, ranking, TEAMS, teamsOn, mates, allied, teamWorth,
+  houseSupply, netWorth, liquidValue, tradable, ranking, TEAMS, teamsOn, mates, allied, teamWorth, fastLeft,
 } from './engine.js';
 import { botAction } from './bot.js';
 import { board, tokenOf, CHEST_SVG } from './board.js';
@@ -38,7 +38,7 @@ function start({ session, onExit, onRematch, credits, social, spectator = false 
   G.credits = credits || (() => []); G.social = social || null; G.rewards = null;
   G.me = null; G.cur = null; G.lastSeq = -1; G.queue = []; G.playing = false; G.lock = false; G.focus = false; G.winShown = false; G.room = null;
   G.tilt = Number(ls.get('mogul.tilt') ?? 11);
-  fx.speed.f = ls.get('mogul.fast') ? 1.7 : 1;
+  fx.speed.f = baseSpeed();
   $('#log').innerHTML = '';
   $('#overlay').innerHTML = '';
   layout();
@@ -148,7 +148,7 @@ async function pump() {
     while (G.queue.length) {
       const it = G.queue.shift();
       if (it.first || !G.cur) initGame(it.state);
-      else if (it.events) { fx.speed.f = (ls.get('mogul.fast') ? 1.7 : 1) * (G.queue.length > 1 ? 2.2 : 1); await play(it.events, it.state); fx.speed.f = ls.get('mogul.fast') ? 1.7 : 1; }
+      else if (it.events) { fx.speed.f = baseSpeed(it.state) * (G.queue.length > 1 ? 2.2 : 1); await play(it.events, it.state); fx.speed.f = baseSpeed(it.state); }
       applyState(it.state, !it.events);
       if (isOpen('manage')) refreshModals(); // Bau-Menü sofort aktualisieren
     }
@@ -254,11 +254,22 @@ function buildHud() {
     h('button', { class: 'icon-btn', id: 'hMus', onclick: () => { unlock(); setMusic(!isMusic()); renderHud(); } }, '🎵'),
   );
 }
+// Grundtempo der Animationen: Menü-Einstellung „Schnell“ und ⚡ Schnellmodus wirken zusammen
+function baseSpeed(st = G.cur) { return (ls.get('mogul.fast') ? 1.7 : 1) * (st?.opts?.fast ? 1.3 : 1); }
+const clockTxt = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// ⚡ Restzeit im Kopf jede Sekunde nachführen
+setInterval(() => {
+  const el = document.getElementById('fastclock'), st = G.cur;
+  if (!el || !st?.opts?.fast) return;
+  const left = st.phase === 'gameover' ? 0 : fastLeft(st);
+  el.textContent = left > 0 ? '⚡ ' + clockTxt(left) : '⚡ Letzte Runde';
+  el.classList.toggle('low', left < 60000);
+}, 1000);
 function renderHud() {
   const st = G.cur; if (!st) return;
   const info = $('#hudinfo'); if (!info) return;
   info.innerHTML = '';
-  info.append(`Runde ${st.round}${st.opts.rounds ? ' / ' + st.opts.rounds : ''}`, h('small', {}, G.session.mode === 'remote' && G.room ? `Raum ${G.room.code}` : `Hotseat · ${st.players.filter((p) => !p.out).length} Spieler`));
+  info.append(st.opts.fast ? h('span', {}, `Runde ${st.round} `, h('b', { id: 'fastclock', class: 'fastclock' + (fastLeft(st) < 60000 ? ' low' : '') }, fastLeft(st) > 0 ? '⚡ ' + clockTxt(fastLeft(st)) : '⚡ Letzte Runde')) : `Runde ${st.round}${st.opts.rounds ? ' / ' + st.opts.rounds : ''}`, h('small', {}, G.session.mode === 'remote' && G.room ? `Raum ${G.room.code}` : `Hotseat · ${st.players.filter((p) => !p.out).length} Spieler`));
   $('#hSfx').classList.toggle('off', !isSfx()); $('#hMus').classList.toggle('off', !isMusic());
 }
 
@@ -928,8 +939,8 @@ function openMenu() {
       tog('🔊', 'Soundeffekte', isSfx(), (x) => { setSfx(x); renderHud(); openMenu(); }),
       tog('🎵', 'Musik', isMusic(), (x) => { setMusic(x); renderHud(); openMenu(); }),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⚡'), h('span', { class: 'ml' }, 'Tempo'), h('div', { class: 'seg' },
-        h('button', { class: fast ? '' : 'on', onclick: () => { ls.set('mogul.fast', false); fx.speed.f = 1; openMenu(); } }, 'Normal'),
-        h('button', { class: fast ? 'on' : '', onclick: () => { ls.set('mogul.fast', true); fx.speed.f = 1.7; openMenu(); } }, 'Schnell'))),
+        h('button', { class: fast ? '' : 'on', onclick: () => { ls.set('mogul.fast', false); fx.speed.f = baseSpeed(); openMenu(); } }, 'Normal'),
+        h('button', { class: fast ? 'on' : '', onclick: () => { ls.set('mogul.fast', true); fx.speed.f = baseSpeed(); openMenu(); } }, 'Schnell'))),
       tog('🔍', 'Brett beim Würfeln vergrößern', zoomOn(), (x) => { ls.set('mogul.zoom', x); applyFocus(); openMenu(); }),
       tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); }),
       tog('🏙️', 'Stadtleben (Autos, Leute, Vögel)', cityOn(), (x) => { ls.set('mogul.city', x); applyCity(); openMenu(); })));
@@ -976,6 +987,8 @@ function openRules() {
     <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 \uE000 Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
     <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>
     <h4>⭐ Sonderkarten</h4><ul><li>Wenn in der Lobby eingeschaltet, ist etwa jede dritte Gemeinschafts- oder Ereigniskarte eine Sonderkarte: Turbo-Boost (nochmal würfeln), Jackpot-Knacker, Taschendieb, Robin Hood, Platztausch, Mietschutz-Schild 🛡️, Mietverdoppler ⚡, Bauamt-Bonus, Teleporter, Börsencrash und Eiszeit.</li></ul>
+    <h4>⚡ Schnellmodus</h4><ul><li>Eine Partie dauert etwa <b>10–15 Minuten</b>.</li><li>Alle starten mit <b>2 geschenkten Straßen</b>, über Los gibt es <b>400 \uE000</b> und alles läuft flotter.</li>
+    <li>Oben läuft die Uhr: Nach <b>12 Minuten Spielzeit</b> wird die Runde zu Ende gespielt, dann gewinnt das <b>größte Vermögen</b> (Geld + Straßen + Häuser). Längere Pausen zählen nicht voll mit.</li></ul>
     <h4>👥 Teammodus</h4><ul><li><b>Gewinnen:</b> Ein Team gewinnt, wenn alle Gegner pleite sind – alle aus dem Siegerteam bekommen den Sieg.</li>
     <li><b>Mietfrei:</b> Bei Teamkollegen zahlst du keine Miete.</li>
     <li><b>Straßen gehören dem ganzen Team:</b> Farbgruppen zählen fürs ganze Team zusammen. Jeder im Team darf auf allen Team-Straßen bauen, sie beim Handeln anbieten, Häuser verkaufen und Hypotheken aufnehmen oder auslösen – bezahlt bzw. kassiert wird mit dem eigenen Geld. Die Miete bekommt, wer die Straße gekauft hat.</li>

@@ -6,6 +6,13 @@ import {
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const GO_SALARY = 200;
+// ⚡ Schnellmodus: 2 Startstraßen, doppeltes Los-Gehalt, nach ~12 Minuten Spielzeit gewinnt das größte Vermögen
+export const FAST_MS = 12 * 60 * 1000;
+export const FAST_MAX_ROUNDS = 30;
+const FAST_GAP = 30000; // Pausen zählen höchstens 30 s, damit Unterbrechungen die Uhr nicht leerlaufen lassen
+const salary = () => (S.opts.fast ? GO_SALARY * 2 : GO_SALARY);
+// Gespielte Zeit inkl. der laufenden Pause (für die Anzeige)
+export const fastLeft = (st, now = Date.now()) => Math.max(0, FAST_MS - ((st.clock || 0) + (st._t ? Math.min(Math.max(0, now - st._t), FAST_GAP) : 0)));
 
 // ───────────────────────── Zustandsabfragen (für UI, Bots und Engine) ─────────────────────────
 
@@ -281,6 +288,16 @@ export function createGame(defs, opts = {}, seed = (Math.random() * 4294967296) 
     cand = r.filter((x) => x.d[0] + x.d[1] === best).map((x) => x.i);
   }
   st.cur = st.first = cand[0];
+  if (o.fast) {
+    o.rounds = 0; st.clock = 0;
+    // Jede*r bekommt 2 zufällige Straßen geschenkt – so geht es sofort los
+    const free = shuffled(40).filter((id) => TILES[id].type === 'prop');
+    st.players.forEach((p, k) => {
+      const got = free.slice(k * 2, k * 2 + 2);
+      for (const id of got) st.props[id].o = p.id;
+      log(`⚡ ${p.name} startet mit ${got.map((id) => TILES[id].name).join(' & ')}.`);
+    });
+  }
   for (const r of rolls) log('Wer beginnt? ' + r.map((x) => `${defs[x.i].name} ${x.d[0] + x.d[1]}`).join(' · '));
   log(`${defs[cand[0]].name} hat die höchste Augenzahl und beginnt.`);
   if (o.teams) {
@@ -385,27 +402,32 @@ function nextTurn() {
   if (i <= prev) {
     snapHist();
     S.round++;
-    const lim = S.opts.rounds;
-    if (lim > 0 && S.round > lim) { endByRounds(); return; }
+    if (S.opts.fast) {
+      if ((S.clock || 0) >= FAST_MS || S.round > FAST_MAX_ROUNDS) { endByRounds('time'); return; }
+    } else {
+      const lim = S.opts.rounds;
+      if (lim > 0 && S.round > lim) { endByRounds(); return; }
+    }
   }
   E.push({ t: 'turn', pid: i, round: S.round });
 }
 
-function endByRounds() {
+function endByRounds(why = 'rounds') {
+  const head = why === 'time' ? '⏱️ Die Zeit ist um!' : 'Rundenlimit erreicht!';
   if (teamsOn(S)) {
     const tr = teamRanking(S), t = tr[0];
     const best = teamMembers(S, t).filter((p) => !p.out).sort((a, b) => netWorth(S, b.id) - netWorth(S, a.id))[0];
     S.winTeam = t; S.winner = best.id; S.phase = 'gameover'; snapHist();
-    log(`Rundenlimit erreicht! ${TEAMS[t].emoji} ${TEAMS[t].name} gewinnt mit einem Teamvermögen von ${fmt(teamWorth(S, t))}.`);
-    E.push({ t: 'win', pid: best.id, team: t, reason: 'rounds' });
+    log(`${head} ${TEAMS[t].emoji} ${TEAMS[t].name} gewinnt mit einem Teamvermögen von ${fmt(teamWorth(S, t))}.`);
+    E.push({ t: 'win', pid: best.id, team: t, reason: why });
     return;
   }
   let best = null, bw = -1;
   const scores = {};
   for (const p of active()) { const w = netWorth(S, p.id); scores[p.id] = w; if (w > bw) { bw = w; best = p.id; } }
   S.winner = best; S.phase = 'gameover'; snapHist();
-  log(`Rundenlimit erreicht! ${nm(best)} gewinnt mit einem Vermögen von ${fmt(bw)}.`);
-  E.push({ t: 'win', pid: best, reason: 'rounds', scores });
+  log(`${head} ${nm(best)} gewinnt mit einem Vermögen von ${fmt(bw)}.`);
+  E.push({ t: 'win', pid: best, reason: why, scores });
 }
 
 function setOwner(tile, owner) {
@@ -434,8 +456,8 @@ function stepForward(p, steps) {
     if (pos === 0) {
       E.push({ t: 'move', pid: p.id, from, to: 0, path: seg });
       seg = []; from = 0;
-      transfer('bank', p.id, GO_SALARY, 'Los'); stat(p, 'passGo');
-      log(`${p.name} kommt über Los und zieht ${fmt(GO_SALARY)} ein.`);
+      transfer('bank', p.id, salary(), 'Los'); stat(p, 'passGo');
+      log(`${p.name} kommt über Los und zieht ${fmt(salary())} ein.`);
     }
   }
   if (seg.length) E.push({ t: 'move', pid: p.id, from, to: pos, path: seg });
@@ -1015,6 +1037,11 @@ export function apply(state, action) {
   S = clone(state);
   E = [];
   try {
+    if (S.opts.fast && S.phase !== 'gameover') {
+      const now = Date.now();
+      if (S._t) S.clock = (S.clock || 0) + Math.min(Math.max(0, now - S._t), FAST_GAP);
+      S._t = now;
+    }
     const before = completeGroups(S);
     const err = dispatch(action);
     if (err) return { error: err };
