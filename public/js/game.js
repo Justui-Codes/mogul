@@ -335,7 +335,13 @@ function msg(text, sub, extra) {
   return h('div', { class: 'msg' }, text, sub ? h('small', {}, sub) : null, extra || null);
 }
 
+// Leiste nur dann sanft einblenden, wenn sich ihr Inhalt wirklich geändert hat
 function renderBar() {
+  const bar = $('#bar'), prev = bar?.textContent;
+  renderBarInner();
+  if (bar) bar.classList.toggle('calm', bar.textContent === prev);
+}
+function renderBarInner() {
   const st = G.cur, bar = $('#bar'); if (!st || !bar) return;
   bar.innerHTML = '';
   const v = viewer(), actor = expectedActor(st), P = st.players;
@@ -915,7 +921,7 @@ addEventListener('keydown', onKey);
 function openMenu() {
   unlock(); sfx.tap();
   openModal('menu', (card) => {
-    const tog = (icon, label, on, fn) => h('div', { class: 'mrow' }, h('span', { class: 'mi' }, icon), h('span', { class: 'ml' }, label), h('div', { class: 'seg' }, h('button', { class: on ? 'on' : '', onclick: () => fn(true) }, 'An'), h('button', { class: on ? '' : 'on', onclick: () => fn(false) }, 'Aus')));
+    const tog = (icon, label, on, fn) => h('div', { class: 'mrow' }, h('span', { class: 'mi' }, icon), h('span', { class: 'ml' }, label), h('button', { class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(on), 'aria-label': label, onclick: (e) => { sfx.tap(); e.currentTarget.classList.toggle('on', !on); setTimeout(() => fn(!on), 230); } }, h('i')));
     const fast = !!ls.get('mogul.fast');
     card.append(h('h3', {}, '☰ Menü'));
     card.append(h('div', { class: 'msec' }, h('h5', {}, 'Einstellungen'),

@@ -1,7 +1,7 @@
 // Spielbrett: DOM-Aufbau, Besitzer-Marken, Häuser, Spielfiguren und deren Hüpf-Animationen
 import { mountCity } from './city.js';
 import { TILES, GROUPS, TOKENS, fmt } from './data.js';
-import { speed, sleep, rand } from './fx.js';
+import { speed, sleep, rand, dust } from './fx.js';
 import { sfx } from './sfx.js';
 
 import { HOUSE3D, HOTEL3D, CAR_SVG, COP_SVG, PRISONER_SVG, CHEST_SVG, TRAIN_SVG, BULB_SVG, TAP_SVG, GEM_SVG, RING_SVG, qmark } from './art.js';
@@ -245,14 +245,16 @@ export const board = {
       const r = this.tileRect(tid);
       const tx = r.x + r.w / 2, ty = r.y + r.h / 2;
       const hopH = parseFloat(getComputedStyle(this.grid).getPropertyValue('--cell')) || 50;
-      const a = rec.el.animate([{ transform: `translate(${rec.x}px, ${rec.y}px) scale(1)` }, { transform: `translate(${tx}px, ${ty}px) scale(1)` }], { duration: per, easing: 'ease-in-out', fill: 'forwards' });
+      const a = rec.el.animate([{ transform: `translate(${rec.x}px, ${rec.y}px) scale(1)` }, { transform: `translate(${tx}px, ${ty}px) scale(1)` }], { duration: per, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'forwards' });
+      // Echter Bogen: schnell hoch, oben kurz schweben, beschleunigt runter – mit Neigung in Laufrichtung und Stauchen beim Landen
+      const lean = Math.abs(tx - rec.x) > 2 ? Math.sign(tx - rec.x) * 7 : 0, last = i === path.length - 1, up = -hopH * (last ? 0.68 : 0.55);
       rec.pawn.animate([
-        { transform: 'translateY(0) scale(1,1)' },
-        { transform: `translateY(${-hopH * 0.55}px) scale(.9,1.14)`, offset: 0.45 },
-        { transform: 'translateY(0) scale(1.18,.82)', offset: 0.88 },
-        { transform: 'translateY(0) scale(1,1)' },
-      ], { duration: per, easing: 'ease-out' });
-      rec.shadow?.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.55)', opacity: .45, offset: 0.45 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.88 }, { transform: 'scale(1)', opacity: 1 }], { duration: per, easing: 'ease-out' });
+        { transform: 'translateY(0) scale(1.08,.92) rotate(0deg)', easing: 'cubic-bezier(.2,.7,.35,1)' },
+        { transform: `translateY(${up}px) scale(.94,1.08) rotate(${lean}deg)`, offset: 0.46, easing: 'cubic-bezier(.55,0,.85,.35)' },
+        { transform: `translateY(0) scale(${last ? 1.24 : 1.14},${last ? .78 : .86}) rotate(0deg)`, offset: 0.86, easing: 'cubic-bezier(.2,.9,.3,1.3)' },
+        { transform: 'translateY(0) scale(1,1) rotate(0deg)' },
+      ], { duration: per * (last ? 1.12 : 1) });
+      rec.shadow?.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.5)', opacity: .35, offset: 0.46 }, { transform: 'scale(1.12)', opacity: 1, offset: 0.86 }, { transform: 'scale(1)', opacity: 1 }], { duration: per });
       sfx.hop(i++);
       await a.finished.catch(() => {});
       rec.x = tx; rec.y = ty;
@@ -261,6 +263,9 @@ export const board = {
       this.pulse(tid);
     }
     sfx.land();
+    // Landen: Staubwölkchen unter der Figur
+    const sb = (rec.shadow || rec.el).getBoundingClientRect();
+    if (sb.width) dust(sb.left + sb.width / 2, sb.top + sb.height / 2);
     rec.el.style.zIndex = '';
   },
 

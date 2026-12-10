@@ -189,6 +189,8 @@ function renderHome() {
   }
   const onl = (fn) => () => (!p ? needAccount() : A.server ? fn() : needServer());
   stack.classList.add('main3');
+  if (A.homeSeen) stack.classList.add('calm'); // Knöpfe nur beim ersten Anzeigen einfliegen lassen
+  A.homeSeen = true;
   stack.append(
     h('button', { class: 'btn blue xl' + (A.server && p ? '' : ' dim'), onclick: onl(renderCreate) }, h('span', { class: 'ic' }, '🌐'), h('span', { class: 'lbl' }, h('b', {}, 'Raum erstellen'), h('small', {}, 'Online mit Freunden spielen'))),
     h('button', { class: 'btn good xl' + (A.server && p ? '' : ' dim'), onclick: onl(() => renderJoin()) }, h('span', { class: 'ic' }, '🔑'), h('span', { class: 'lbl' }, h('b', {}, 'Raum beitreten'), h('small', {}, 'Mit Raum-Code mitspielen'))),
@@ -648,13 +650,13 @@ function teamChip(n, team, onPick, can = true) {
 
 function optionsBlock(o, onChange, lock = false) {
   return h('div', { class: 'opts' },
-    h('div', { class: 'opt' }, h('label', {}, 'Modus'), segment([[0, '👤 Jeder für sich'], [2, '👥 2 Teams'], [3, '3 Teams'], [4, '4 Teams']], o.teams || 0, (v) => onChange({ teams: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, 'Modus'), segment([[0, '👤 Solo'], [2, '👥 2 Teams'], [3, '3 Teams'], [4, '4 Teams']], o.teams || 0, (v) => onChange({ teams: v }), lock)),
     o.teams >= 2 ? h('p', { class: 'sub teamhint' }, '👥 Teammodus: mietfrei bei Teamkollegen, gemeinsame Farbgruppen, Geld schicken, Straßen bleiben im Team – gewonnen hat das Team, das übrig bleibt. Tippe auf das Team-Abzeichen, um Spieler einzuteilen.') : null,
     h('div', { class: 'opt' }, h('label', {}, 'Startkapital'), segment([[1000, '1.000 \uE000'], [1500, '1.500 \uE000'], [2500, '2.500 \uE000']], o.cash, (v) => onChange({ cash: v }), lock)),
-    h('div', { class: 'opt' }, h('label', {}, 'Spieldauer'), segment([[0, 'Bis zur Pleite'], [20, '20 Runden'], [40, '40 Runden']], o.rounds, (v) => onChange({ rounds: v }), lock)),
-    h('div', { class: 'opt' }, h('label', {}, 'Frei Parken'), segment([[true, 'Topf: Steuern & Strafen'], [false, 'Nichts']], o.jackpot, (v) => onChange({ jackpot: v }), lock)),
-    h('div', { class: 'opt' }, h('label', {}, 'Häuser bauen'), segment([[true, 'Frei – immer & unbegrenzt'], [false, 'Klassisch']], o.freeBuild !== false, (v) => onChange({ freeBuild: v }), lock)),
-    h('div', { class: 'opt' }, h('label', {}, '⭐ Sonderkarten'), segment([[true, '⭐ An'], [false, 'Aus – klassisch']], !!o.special, (v) => onChange({ special: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, 'Spieldauer'), segment([[0, '💀 Bis Pleite'], [20, '20 Runden'], [40, '40 Runden']], o.rounds, (v) => onChange({ rounds: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, 'Frei Parken'), h('small', { class: 'opt-hint' }, o.jackpot ? 'Steuern & Strafen landen im Topf' : 'Frei Parken bringt nichts'), segment([[true, '💰 Jackpot'], [false, 'Nichts']], o.jackpot, (v) => onChange({ jackpot: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, 'Häuser bauen'), h('small', { class: 'opt-hint' }, o.freeBuild !== false ? 'Jederzeit & unbegrenzt' : 'Nur mit ganzer Farbgruppe'), segment([[true, '🏗️ Frei'], [false, 'Klassisch']], o.freeBuild !== false, (v) => onChange({ freeBuild: v }), lock)),
+    h('div', { class: 'opt' }, h('label', {}, '⭐ Sonderkarten'), segment([[true, '⭐ An'], [false, 'Aus']], !!o.special, (v) => onChange({ special: v }), lock)),
     o.special ? h('p', { class: 'sub teamhint special' }, '⭐ Sonderkarten mischen sich unter Gemeinschafts- und Ereigniskarten: Turbo-Boost, Taschendieb, Robin Hood, Platztausch, Mietschutz-Schild, Mietverdoppler, Teleporter, Börsencrash, Eiszeit und mehr.') : null);
 }
 

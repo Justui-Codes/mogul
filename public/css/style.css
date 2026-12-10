@@ -1496,3 +1496,83 @@ body[data-board="diamond"] .center::before {
 @media (prefers-reduced-motion: reduce) { .city-life { display: none !important; } }
 /* Dunkle Bretter: Stadt bei Nacht */
 body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data-board="volcano"] .city-map, body[data-board="cyber"] .city-map, body[data-board="royal"] .city-map { opacity: .5; filter: brightness(.55) saturate(.8); }
+
+/* ═════════════ 1.4.1: UI-Feinschliff & flüssigere Animationen ═════════════ */
+:root { --spring: cubic-bezier(.22, 1.25, .36, 1); --ease-out: cubic-bezier(.2, .8, .2, 1); }
+
+/* Einheitliche Karten: Seiten (Neues Spiel, Lobby, Profil …) im selben Stil wie die Fenster */
+.sheet { background: linear-gradient(180deg, rgba(43,38,112,.97), rgba(22,20,71,.97)); box-shadow: 0 30px 70px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.22); }
+.opt { background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.06); }
+.opt-hint { display: block; margin: -4px 0 8px; font-size: 12px; opacity: .6; }
+.opts { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.opt .seg button { white-space: nowrap; padding: 0 6px; min-width: 0; font-size: 14px; }
+@media (max-width: 700px) { .opts { grid-template-columns: 1fr; } .opts > .opt:first-child { grid-column: auto; } }
+
+/* Fenster: weicher hinein, sauber hinaus; Inhalte erscheinen nacheinander */
+.modal { animation: fadeIn .22s ease-out both; }
+.mcard { animation: cardIn .42s var(--spring) both; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(28px) scale(.94); } }
+@keyframes cardOut { to { opacity: 0; transform: translateY(18px) scale(.96); } }
+.mgrid > .mtile, .mcard .msec > .mrow, .ideas > *, .dm-side > *, .mg-row { animation: itemIn .38s var(--ease-out) both; }
+.mgrid > .mtile:nth-child(2), .mcard .msec > .mrow:nth-child(3) { animation-delay: .03s; }
+.mgrid > .mtile:nth-child(3), .mcard .msec > .mrow:nth-child(4) { animation-delay: .06s; }
+.mgrid > .mtile:nth-child(4), .mcard .msec > .mrow:nth-child(5) { animation-delay: .09s; }
+.mgrid > .mtile:nth-child(5), .mcard .msec > .mrow:nth-child(6) { animation-delay: .12s; }
+.mgrid > .mtile:nth-child(6), .mcard .msec > .mrow:nth-child(7) { animation-delay: .15s; }
+.mgrid > .mtile:nth-child(7) { animation-delay: .18s; } .mgrid > .mtile:nth-child(8) { animation-delay: .21s; }
+.mgrid > .mtile:nth-child(9) { animation-delay: .24s; } .mgrid > .mtile:nth-child(n+10) { animation-delay: .27s; }
+@keyframes itemIn { from { opacity: 0; transform: translateY(10px); } }
+
+/* Beim Neuzeichnen eines offenen Fensters nicht erneut einblenden */
+.mcard.again .mtile, .mcard.again .mrow, .mcard.again .ideas > *, .mcard.again .dm-side > *, .mcard.again .mg-row, .mcard.again .seg button.on { animation: none; }
+
+/* Knöpfe: federnder Druck, leichtes Aufleuchten, sichtbarer Fokus für Tastatur */
+.btn { transition: transform .18s var(--spring), box-shadow .18s var(--ease-out), filter .2s; }
+@media (hover: hover) { .btn:hover:not(:disabled) { filter: brightness(1.07) saturate(1.05); } .mtile:hover { transform: translateY(-2px); } }
+.btn:active:not(:disabled) { transition-duration: .06s; }
+.btn:focus-visible, .icon-btn:focus-visible, .mtile:focus-visible, .switch:focus-visible, .seg button:focus-visible { outline: 3px solid #8fc4ff; outline-offset: 2px; }
+.mtile { transition: transform .2s var(--spring), background .2s; }
+.icon-btn { transition: transform .18s var(--spring), background .2s; }
+
+/* Segmente: weiches Umschalten mit kleinem Federn */
+.seg button { transition: background .25s var(--ease-out), color .2s, opacity .2s, transform .2s var(--spring), box-shadow .25s; }
+.seg button:active { transform: scale(.94); }
+.seg button.on { animation: segOn .35s var(--spring); }
+@keyframes segOn { from { transform: scale(.9); } }
+
+/* An/Aus-Schalter (statt zwei Knöpfen) */
+.switch { position: relative; flex: none; width: 58px; height: 34px; border-radius: 99px; border: 0; padding: 0; cursor: pointer; background: rgba(0,0,0,.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); transition: background .25s var(--ease-out); }
+.switch i { position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(180deg, #fff, #dfe3ea); box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .3s var(--spring); }
+.switch.on { background: linear-gradient(180deg, #6ff0b0, #19b86a); }
+.switch.on i { transform: translateX(24px); }
+.switch:active i { width: 32px; }
+.switch.on:active i { transform: translateX(20px); }
+
+/* Spielerkarten: weicher Wechsel des aktiven Spielers */
+.pcard { transition: background .45s var(--ease-out), border-color .45s, box-shadow .45s, transform .45s var(--spring), opacity .4s, filter .4s; }
+.pcard:active { transform: scale(.98); }
+
+/* Aktionsleiste: Inhalt blendet beim Wechsel sanft ein */
+.bar > * { animation: barIn .3s var(--ease-out) both; }
+@keyframes barIn { from { opacity: 0; transform: translateY(6px); } }
+.bar.calm > * { animation: none; }
+
+/* Hinweise oben: ruhiger hinein und hinaus */
+.toast { animation: toastIn2 3.2s var(--ease-out) both; backdrop-filter: blur(8px); }
+@keyframes toastIn2 { 0% { opacity: 0; transform: translate(-50%, -24px) scale(.96); } 7% { opacity: 1; transform: translate(-50%, 0) scale(1); } 90% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -10px); } }
+
+/* Bildschirmwechsel: ohne teuren Unschärfe-Filter (flüssiger auf älteren iPads) */
+@keyframes screenIn { from { opacity: 0; transform: scale(1.025); } }
+.screen.on { animation: screenIn .4s var(--ease-out) both; }
+
+/* Startbildschirm: Logo und Knöpfe kommen nacheinander */
+.main3 > * { animation: itemIn .5s var(--ease-out) both; }
+.main3.calm > * { animation: none; }
+.main3 > *:nth-child(2) { animation-delay: .07s; } .main3 > *:nth-child(3) { animation-delay: .14s; } .main3 > *:nth-child(4) { animation-delay: .21s; }
+
+/* Weniger Bewegung, wenn im System eingestellt */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+/* Hauptknopf einer Seite bleibt unten sichtbar, auch wenn man scrollt */
+#setup .sheet > .row-actions:last-child, #lobby .sheet > .row-actions:last-child { position: sticky; bottom: -22px; z-index: 2; margin: 10px -22px -22px; padding: 14px 22px 22px; background: linear-gradient(180deg, rgba(22,20,71,0), rgba(22,20,71,.96) 35%); }

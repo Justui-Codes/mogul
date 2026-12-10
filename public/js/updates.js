@@ -3,8 +3,19 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.4.1';
 export const UPDATES = [
+  {
+    v: '1.4.1', name: '', icon: '✨', date: 'Dezember 2026',
+    intro: 'Feinschliff: flüssigere Animationen und eine aufgeräumtere Oberfläche.',
+    items: [
+      ['🦘', 'Figuren hüpfen echter', 'Jeder Sprung ist jetzt ein richtiger Bogen: Die Figur neigt sich in Laufrichtung, staucht sich beim Landen und wirbelt am Ziel etwas Staub auf.'],
+      ['🎚️', 'Schalter statt Knöpfe', 'Im Spielmenü gibt es für An/Aus jetzt richtige Schalter, die sanft umgleiten.'],
+      ['🪟', 'Einheitliche Fenster', '„Neues Spiel“ und die anderen Seiten haben jetzt denselben Stil wie alle Fenster. Kürzere Texte, nichts bricht mehr unschön um, und „Los geht’s!“ bleibt immer unten sichtbar.'],
+      ['✨', 'Weichere Übergänge', 'Fenster, Menüs, Knöpfe und die Aktionsleiste blenden flüssiger ein, Menüpunkte erscheinen nacheinander. Auf älteren iPads läuft alles ruckelfreier.'],
+      ['♿', 'Weniger Bewegung', 'Wer in den iPad-Einstellungen „Bewegung reduzieren“ eingeschaltet hat, bekommt automatisch eine ruhige Version ohne Animationen.'],
+    ],
+  },
   {
     v: '1.4.0', name: 'Stadt-Update', icon: '🏙️', date: 'Dezember 2026',
     intro: 'Eure Vorschläge sind drin: Das Brett ist jetzt eine lebendige Stadt – mit echten Häusern, mehr Details und Nachrichten, die du nicht mehr verpasst.',

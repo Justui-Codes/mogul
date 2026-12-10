@@ -56,6 +56,8 @@ export function openModal(id, render, { mw, dismiss = true, cls = '', onClose } 
     id, back, card, render, dismiss, onClose,
     refresh() {
       const sc = card.scrollTop;
+      if (this.drawn) card.classList.add('again'); // Einblend-Animationen nur beim ersten Öffnen
+      this.drawn = true;
       card.innerHTML = '';
       this.render(card, this);
       if (this.dismiss) card.append(h('button', { class: 'icon-btn x', onclick: () => closeModal(id), 'aria-label': 'Schließen' }, '✕'));
