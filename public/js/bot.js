@@ -59,8 +59,8 @@ function proposeTrade(st, p) {
   let best = null;
   for (const [g, ids] of Object.entries(GROUP_TILES)) {
     if (g === 'rail' || g === 'util') continue;
-    const mine = ids.filter((i) => st.props[i].o === p.id);
-    const missing = ids.filter((i) => st.props[i].o !== p.id);
+    const mine = ids.filter((i) => allied(st, st.props[i].o, p.id));
+    const missing = ids.filter((i) => !allied(st, st.props[i].o, p.id));
     if (mine.length !== ids.length - 1 || missing.length !== 1) continue;
     const id = missing[0], q = st.props[id].o;
     if (q === null || st.players[q].out || mates(st, p.id, q) || !tradable(st, q, id)) continue;

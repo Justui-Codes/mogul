@@ -144,7 +144,7 @@ export function liquidValue(st, pid) {
 
 export function tradable(st, pid, id) {
   const pr = st.props[id], t = TILES[id];
-  if (!pr || pr.o !== pid) return false;
+  if (!pr || !allied(st, pr.o, pid)) return false; // im Teammodus: alle Team-Straßen
   if (t.group && GROUP_TILES[t.group].some((i) => st.props[i].h > 0)) return false;
   return true;
 }
@@ -942,6 +942,7 @@ function dispatch(a) {
       if (!['roll', 'end', 'debt'].includes(S.phase)) return 'Jetzt kann nicht gehandelt werden.';
       const q = S.players[a.to];
       if (!q || q.out || a.to === by) return 'Ungültiger Handelspartner.';
+      if (mates(S, by, a.to)) return 'Mit Teamkollegen musst du nicht handeln – eure Straßen gehören euch gemeinsam.';
       const give = a.give, get = a.get;
       if (!validTradeSide(by, give) || !validTradeSide(a.to, get)) return 'Ungültiges Angebot.';
       if (give.cash > p.cash) return 'Du hast nicht genug Bargeld für dieses Angebot.';

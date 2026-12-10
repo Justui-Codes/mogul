@@ -954,7 +954,7 @@ function openRules() {
     <h4>⭐ Sonderkarten</h4><ul><li>Wenn in der Lobby eingeschaltet, ist etwa jede dritte Gemeinschafts- oder Ereigniskarte eine Sonderkarte: Turbo-Boost (nochmal würfeln), Jackpot-Knacker, Taschendieb, Robin Hood, Platztausch, Mietschutz-Schild 🛡️, Mietverdoppler ⚡, Bauamt-Bonus, Teleporter, Börsencrash und Eiszeit.</li></ul>
     <h4>👥 Teammodus</h4><ul><li><b>Gewinnen:</b> Ein Team gewinnt, wenn alle Gegner pleite sind – alle aus dem Siegerteam bekommen den Sieg.</li>
     <li><b>Mietfrei:</b> Bei Teamkollegen zahlst du keine Miete.</li>
-    <li><b>Straßen gehören dem ganzen Team:</b> Jeder im Team darf auf allen Team-Straßen bauen, Häuser verkaufen und Hypotheken aufnehmen oder auslösen – bezahlt bzw. kassiert wird mit dem eigenen Geld. Die Miete bekommt, wer die Straße gekauft hat.</li>
+    <li><b>Straßen gehören dem ganzen Team:</b> Farbgruppen zählen fürs ganze Team zusammen. Jeder im Team darf auf allen Team-Straßen bauen, sie beim Handeln anbieten, Häuser verkaufen und Hypotheken aufnehmen oder auslösen – bezahlt bzw. kassiert wird mit dem eigenen Geld. Die Miete bekommt, wer die Straße gekauft hat.</li>
     <li><b>Gemeinsame Farbgruppen:</b> Gehört eurem Team zusammen eine ganze Farbgruppe, gibt es doppelte Miete und ihr dürft bauen. Bahnhöfe und Werke zählen auch zusammen.</li>
     <li><b>Teamhilfe:</b> Schicke Teamkollegen jederzeit Geld (auf ihren Namen tippen → „Geld schicken“).</li>
     <li><b>Team-Erbe:</b> Geht jemand bei der Bank pleite, bleiben die Straßen im Team.</li>
@@ -1107,7 +1107,7 @@ function openTrade(v, preselect = null) {
       if (who.jc.length) c.append(h('div', { class: 'tmoney' }, h('div', { class: 'tml' }, '🃏 Gefängnis-Freikarte'),
         h('div', { class: 'tstep' }, h('button', { onclick: () => { side.jc = Math.max(0, side.jc - 1); refreshModals(); } }, '−'), h('b', { class: side.jc ? 'on' : '' }, `${side.jc} von ${who.jc.length}`), h('button', { onclick: () => { side.jc = Math.min(who.jc.length, side.jc + 1); refreshModals(); } }, '+'))));
       // Straßen nach Farbgruppen
-      const ids = ownedBy(st, who.id);
+      const ids = teamsOn(st) ? OWNABLE.filter((id) => allied(st, st.props[id].o, who.id)) : ownedBy(st, who.id);
       const wrap = h('div', { class: 'tdeeds' });
       if (!ids.length) wrap.append(h('div', { class: 'tnone' }, 'Keine Straßen'));
       for (const id of ids) {

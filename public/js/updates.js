@@ -3,8 +3,17 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.3.3';
+export const VERSION = '1.3.4';
 export const UPDATES = [
+  {
+    v: '1.3.4', name: '', icon: '🤝', date: 'Dezember 2026',
+    intro: 'Im Teammodus zählen die Straßen jetzt auch beim Handeln zusammen.',
+    items: [
+      ['🤝', 'Mit Team-Straßen handeln', 'Beim Handeln kannst du jetzt auch die Straßen deiner Teamkollegen anbieten oder verlangen – zum Beispiel kann Robin auch Tonis Straßen tauschen.'],
+      ['🏘️', 'Gemeinsame Farbgruppen', 'Hat ein Teamkollege 2 Straßen einer Farbe und der andere die dritte, gehört dem Team die ganze Gruppe – und jeder im Team darf dort Häuser bauen.'],
+      ['🚫', 'Kein Handel im Team', 'Untereinander müsst ihr nicht mehr handeln, eure Straßen gehören euch ja gemeinsam. Geld schicken geht weiterhin.'],
+    ],
+  },
   {
     v: '1.3.3', name: '', icon: '👥', date: 'Dezember 2026',
     intro: 'Im Teammodus gehören die Straßen jetzt dem ganzen Team.',
