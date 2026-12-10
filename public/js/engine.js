@@ -27,6 +27,9 @@ export const sideOf = (st, pid) => (teamsOn(st) ? 't' + st.players[pid].team : '
 export const teamMembers = (st, team) => st.players.filter((p) => p.team === team);
 // Eine Farbgruppe zählt als komplett, wenn sie dem Spieler bzw. seinem Team gehört
 export const ownsAll = (st, pid, group) => GROUP_TILES[group].every((id) => allied(st, st.props[id].o, pid));
+// Im Teammodus gehören Straßen dem ganzen Team: jeder darf darauf bauen, verkaufen und verpfänden
+export const teamOwned = (st, pid) => OWNABLE.filter((id) => allied(st, st.props[id].o, pid));
+const notOurs = (st) => (teamsOn(st) ? 'Das gehört nicht deinem Team.' : 'Das gehört dir nicht.');
 export const unmortgageCost = (t) => Math.ceil((t.price / 2) * 1.1);
 
 export function houseSupply(st) {
@@ -69,7 +72,7 @@ export const freeBuild = (st) => st.opts?.freeBuild !== false;
 export function canBuild(st, pid, id) {
   const t = TILES[id], pr = st.props[id], p = st.players[pid];
   if (!pr || t.type !== 'prop') return 'Hier kann man nicht bauen.';
-  if (pr.o !== pid) return 'Das gehört dir nicht.';
+  if (!allied(st, pr.o, pid)) return notOurs(st);
   if (freeBuild(st)) {
     if (pr.m) return 'Die Straße ist verpfändet – erst auslösen.';
     if (pr.h >= 5) return 'Mehr als ein Hotel geht nicht.';
@@ -91,7 +94,7 @@ export function canBuild(st, pid, id) {
 export function canSell(st, pid, id) {
   const t = TILES[id], pr = st.props[id];
   if (!pr || t.type !== 'prop') return 'Hier steht nichts.';
-  if (pr.o !== pid) return 'Das gehört dir nicht.';
+  if (!allied(st, pr.o, pid)) return notOurs(st);
   if (pr.h <= 0) return 'Hier steht nichts.';
   if (freeBuild(st)) return null;
   const grp = GROUP_TILES[t.group];
@@ -103,7 +106,7 @@ export function canSell(st, pid, id) {
 export function canMortgage(st, pid, id) {
   const t = TILES[id], pr = st.props[id];
   if (!pr) return 'Das kann man nicht verpfänden.';
-  if (pr.o !== pid) return 'Das gehört dir nicht.';
+  if (!allied(st, pr.o, pid)) return notOurs(st);
   if (pr.m) return 'Schon verpfändet.';
   if (freeBuild(st) ? pr.h > 0 : t.group && GROUP_TILES[t.group].some((i) => st.props[i].h > 0)) return freeBuild(st) ? 'Erst die Gebäude auf dieser Straße verkaufen.' : 'Erst alle Gebäude der Gruppe verkaufen.';
   return null;
@@ -112,7 +115,7 @@ export function canMortgage(st, pid, id) {
 export function canUnmortgage(st, pid, id) {
   const t = TILES[id], pr = st.props[id];
   if (!pr) return 'Nicht möglich.';
-  if (pr.o !== pid) return 'Das gehört dir nicht.';
+  if (!allied(st, pr.o, pid)) return notOurs(st);
   if (!pr.m) return 'Nicht verpfändet.';
   if (st.players[pid].cash < unmortgageCost(t)) return 'Zu wenig Geld.';
   return null;
@@ -131,7 +134,7 @@ export function netWorth(st, pid) {
 // Was ein Spieler maximal flüssig machen kann (Bargeld + Hypotheken + Gebäudeverkauf)
 export function liquidValue(st, pid) {
   let w = st.players[pid].cash;
-  for (const id of ownedBy(st, pid)) {
+  for (const id of teamOwned(st, pid)) {
     const t = TILES[id], pr = st.props[id];
     if (!pr.m) w += t.price / 2;
     w += (pr.h * (t.house || 0)) / 2;
@@ -598,7 +601,7 @@ function drawSpecial(p, from) {
     case 'boost': p.boost = (p.boost || 0) + 1; log(`${p.name}s nächste Mieteinnahme zählt doppelt ⚡.`); return endAction();
     case 'freeHouse': {
       const cash = p.cash; p.cash = 1e9;
-      const cand = ownedBy(S, p.id).filter((id) => TILES[id].type === 'prop' && canBuild(S, p.id, id) === null)
+      const cand = teamOwned(S, p.id).filter((id) => TILES[id].type === 'prop' && canBuild(S, p.id, id) === null)
         .sort((x, y) => (TILES[y].rent[S.props[y].h + 1] - TILES[y].rent[S.props[y].h]) - (TILES[x].rent[S.props[x].h + 1] - TILES[x].rent[S.props[x].h])); 
       p.cash = cash;
       if (!cand.length) { transfer('bank', p.id, 100, 'Bauamt'); log(`${p.name} kann nirgends bauen und bekommt ${fmt(100)}.`); return endAction(); }

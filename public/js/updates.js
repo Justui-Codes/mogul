@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.3.2';
+export const VERSION = '1.3.3';
 export const UPDATES = [
+  {
+    v: '1.3.3', name: '', icon: '👥', date: 'Dezember 2026',
+    intro: 'Im Teammodus gehören die Straßen jetzt dem ganzen Team.',
+    items: [
+      ['🏘️', 'Team-Straßen', 'Alle Straßen deines Teams kannst du jetzt selbst bebauen, Häuser verkaufen und Hypotheken aufnehmen oder auslösen – egal, wer sie gekauft hat. Bezahlt und kassiert wird mit deinem eigenen Geld.'],
+      ['🏗️', 'Bau-Menü fürs Team', 'Im Bau-Menü siehst du alle Team-Straßen. Bei Straßen von Teamkollegen steht der Name dabei. Die Miete bekommt weiterhin, wer die Straße gekauft hat.'],
+    ],
+  },
   {
     v: '1.3.2', name: '', icon: '🃏', date: 'Dezember 2026',
     intro: 'Ein Fehler bei den Gemeinschaftskarten ist behoben.',

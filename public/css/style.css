@@ -1450,3 +1450,4 @@ body[data-board="diamond"] .center::before {
 .stack.main3 .lbl b { font-size: 22px; }
 .stack.main3 .lbl small { display: block; font-size: 13px; font-weight: 600; opacity: .8; margin-top: 4px; }
 .menu-coins { margin-left: auto; }
+.mg-mate { font-weight: 700; color: var(--pc); font-size: .85em; }

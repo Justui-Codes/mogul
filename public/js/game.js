@@ -2,7 +2,7 @@
 import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES, DICE } from './data.js';
 import {
   expectedActor, rentFor, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, ownedBy, ownsAll,
-  houseSupply, netWorth, liquidValue, tradable, ranking, TEAMS, teamsOn, mates, teamWorth,
+  houseSupply, netWorth, liquidValue, tradable, ranking, TEAMS, teamsOn, mates, allied, teamWorth,
 } from './engine.js';
 import { botAction } from './bot.js';
 import { board, tokenOf, CHEST_SVG } from './board.js';
@@ -954,6 +954,7 @@ function openRules() {
     <h4>⭐ Sonderkarten</h4><ul><li>Wenn in der Lobby eingeschaltet, ist etwa jede dritte Gemeinschafts- oder Ereigniskarte eine Sonderkarte: Turbo-Boost (nochmal würfeln), Jackpot-Knacker, Taschendieb, Robin Hood, Platztausch, Mietschutz-Schild 🛡️, Mietverdoppler ⚡, Bauamt-Bonus, Teleporter, Börsencrash und Eiszeit.</li></ul>
     <h4>👥 Teammodus</h4><ul><li><b>Gewinnen:</b> Ein Team gewinnt, wenn alle Gegner pleite sind – alle aus dem Siegerteam bekommen den Sieg.</li>
     <li><b>Mietfrei:</b> Bei Teamkollegen zahlst du keine Miete.</li>
+    <li><b>Straßen gehören dem ganzen Team:</b> Jeder im Team darf auf allen Team-Straßen bauen, Häuser verkaufen und Hypotheken aufnehmen oder auslösen – bezahlt bzw. kassiert wird mit dem eigenen Geld. Die Miete bekommt, wer die Straße gekauft hat.</li>
     <li><b>Gemeinsame Farbgruppen:</b> Gehört eurem Team zusammen eine ganze Farbgruppe, gibt es doppelte Miete und ihr dürft bauen. Bahnhöfe und Werke zählen auch zusammen.</li>
     <li><b>Teamhilfe:</b> Schicke Teamkollegen jederzeit Geld (auf ihren Namen tippen → „Geld schicken“).</li>
     <li><b>Team-Erbe:</b> Geht jemand bei der Bank pleite, bleiben die Straßen im Team.</li>
@@ -983,22 +984,23 @@ function openManage(v) {
     const me = st.players[v], sup = houseSupply(st), free = st.opts?.freeBuild !== false;
     const debt = st.phase === 'debt' && st.debt.pid === v;
     card.append(h('div', { class: 'mg-head' },
-      h('div', { class: 'mg-title' }, h('h3', {}, '🏗️ Bauen & Verwalten'), h('p', { class: 'sub' }, free ? 'Freies Bauen: auf jeder eigenen Straße, jederzeit und so viel du willst (bis zum Hotel).' : 'Gehört dir eine ganze Farbgruppe, kannst du gleichmäßig Häuser bauen.')),
+      h('div', { class: 'mg-title' }, h('h3', {}, '🏗️ Bauen & Verwalten'), h('p', { class: 'sub' }, free ? (teamsOn(st) ? 'Freies Bauen auf allen Straßen deines Teams, jederzeit und so viel du willst (bis zum Hotel).' : 'Freies Bauen: auf jeder eigenen Straße, jederzeit und so viel du willst (bis zum Hotel).') : 'Gehört dir eine ganze Farbgruppe, kannst du gleichmäßig Häuser bauen.')),
       h('div', { class: 'mg-stats' },
         h('div', { class: 'mg-box cash' }, h('small', {}, 'Bargeld'), h('b', {}, fmt(me.cash))),
         free ? h('div', { class: 'mg-box' }, h('small', {}, 'Häuser'), h('span', { class: 'sup' }, miniHouse('on'), h('b', {}, '∞'), miniHotel('on'), h('b', {}, '∞')))
           : h('div', { class: 'mg-box' }, h('small', {}, 'Bank hat noch'), h('span', { class: 'sup' }, miniHouse('on'), h('b', {}, sup.houses), miniHotel('on'), h('b', {}, sup.hotels))))));
     if (debt) card.append(h('div', { class: 'mg-alert' }, h('b', {}, `💸 Du schuldest ${fmt(st.debt.amount)}`), ` – es fehlen noch ${fmt(Math.max(0, st.debt.amount - me.cash))}. Verkaufe Häuser oder nimm Hypotheken auf.`));
-    const groups = GROUP_ORDER.filter((g) => GROUP_TILES[g].some((id) => st.props[id].o === v));
-    if (!groups.length) { card.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '🏚️'), 'Dir gehört noch keine Straße.', h('br'), h('small', {}, 'Kaufe Straßen, wenn du darauf landest – oder ersteigere sie.'))); return; }
+    const ours = (id) => allied(st, st.props[id].o, v), team = teamsOn(st);
+    const groups = GROUP_ORDER.filter((g) => GROUP_TILES[g].some(ours));
+    if (!groups.length) { card.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '🏚️'), team ? 'Deinem Team gehört noch keine Straße.' : 'Dir gehört noch keine Straße.', h('br'), h('small', {}, 'Kaufe Straßen, wenn du darauf landest – oder ersteigere sie.'))); return; }
     // Bebaubare Gruppen zuerst
     const mono = (g) => g !== 'rail' && g !== 'util' && ownsAll(st, v, g);
     groups.sort((a, b) => (mono(b) - mono(a)) || GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b));
     const why = (reason) => reason ? () => { toast(reason, 'err'); sfx.error(); } : null;
     for (const g of groups) {
-      const G2 = GROUPS[g], ids = GROUP_TILES[g], mine = ids.filter((id) => st.props[id].o === v), isMono = mono(g), canB = isMono || (free && g !== 'rail' && g !== 'util');
+      const G2 = GROUPS[g], ids = GROUP_TILES[g], mine = ids.filter(ours), isMono = mono(g), canB = isMono || (free && g !== 'rail' && g !== 'util');
       const box = h('div', { class: 'mg-grp' + (isMono ? ' mono' : ''), style: `--g:${G2.color}` });
-      const missing = ids.filter((id) => st.props[id].o !== v);
+      const missing = ids.filter((id) => !ours(id));
       const headInfo = g === 'rail' ? `${mine.length} von 4 Bahnhöfen` : g === 'util' ? `${mine.length} von 2 Werken` : isMono ? '⭐ Ganze Farbgruppe – doppelte Miete' : `${mine.length} von ${ids.length} – es fehlt: ${missing.map((id) => TILES[id].name).join(', ')}`;
       const head = h('div', { class: 'mg-gh' }, h('b', {}, gName(g)), h('span', {}, headInfo), TILES[ids[0]].house ? h('em', {}, `Haus ${fmt(TILES[ids[0]].house)}`) : null);
       box.append(head);
@@ -1027,7 +1029,7 @@ function openManage(v) {
       for (const id of mine) {
         const t = TILES[id], pr = st.props[id];
         const rentNow = pr.m ? 0 : rentFor(st, id, 7);
-        const info = h('div', { class: 'mg-pi' }, h('b', {}, t.name),
+        const info = h('div', { class: 'mg-pi' }, h('b', {}, t.name, team && pr.o !== v ? h('span', { class: 'mg-mate', style: `--pc:${st.players[pr.o].color}` }, ` · ${st.players[pr.o].name}`) : null),
           h('small', {}, pr.m ? `verpfändet · keine Miete` : `Miete ${fmt(rentNow)}${t.type === 'util' ? ' (bei 7)' : ''}`,
             canB && pr.h < 5 && !pr.m ? h('span', { class: 'next' }, ` → ${fmt(t.rent[pr.h + 1])}`) : null));
         const row = h('div', { class: 'mg-row' + (pr.m ? ' m' : '') }, h('i', { class: 'sw' }), info);

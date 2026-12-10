@@ -1,7 +1,7 @@
 // Computergegner: entscheidet immer genau EINE Aktion für den Spieler, der gerade handeln muss.
 import { TILES, GROUP_TILES, OWNABLE } from './data.js';
 import {
-  expectedActor, ownedBy, ownsAll, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, tradable, allied, mates, teamsOn,
+  expectedActor, ownedBy, teamOwned, ownsAll, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, tradable, allied, mates, teamsOn,
 } from './engine.js';
 
 const BUILD_ORDER = ['orange', 'red', 'yellow', 'pink', 'lightblue', 'green', 'darkblue', 'brown'];
@@ -26,14 +26,14 @@ function bestBuild(st, p, reserve) {
     if (cands.length) return cands.sort((a, b) => st.props[a].h - st.props[b].h)[0];
   }
   if (st.opts?.freeBuild !== false) { // freies Bauen: auch einzelne Straßen, aber vorsichtiger
-    const c = ownedBy(st, p.id).filter((id) => TILES[id].type === 'prop' && canBuild(st, p.id, id) === null && p.cash - TILES[id].house >= reserve * 2 + 150);
+    const c = teamOwned(st, p.id).filter((id) => TILES[id].type === 'prop' && canBuild(st, p.id, id) === null && p.cash - TILES[id].house >= reserve * 2 + 150);
     if (c.length) return c.sort((a, b) => TILES[b].rent[st.props[b].h + 1] - TILES[a].rent[st.props[a].h + 1])[0];
   }
   return null;
 }
 
 function bestUnmortgage(st, p, reserve) {
-  const c = ownedBy(st, p.id)
+  const c = teamOwned(st, p.id)
     .filter((id) => canUnmortgage(st, p.id, id) === null && p.cash - unmortgageCost(TILES[id]) >= reserve)
     .sort((a, b) => TILES[b].price - TILES[a].price);
   return c.length ? c[0] : null;
@@ -98,11 +98,11 @@ function auctionAction(st, p) {
 }
 
 function debtAction(st, p) {
-  const mort = ownedBy(st, p.id)
+  const mort = teamOwned(st, p.id)
     .filter((id) => canMortgage(st, p.id, id) === null)
     .sort((a, b) => worth(st, p.id, a) - worth(st, p.id, b));
   if (mort.length) return { type: 'mortgage', tile: mort[0] };
-  const sell = ownedBy(st, p.id)
+  const sell = teamOwned(st, p.id)
     .filter((id) => canSell(st, p.id, id) === null)
     .sort((a, b) => st.props[b].h - st.props[a].h);
   if (sell.length) return { type: 'sell', tile: sell[0] };
