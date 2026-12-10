@@ -28,7 +28,7 @@ const MOVE = {
   octo:     { g: 'wiggle', h: .2, t: '🫧' },
   wolf:     { g: 'pounce', h: .3, str: .42, low: true, t: '🌙' },
   unicorn:  { g: 'gallop', h: .62, t: '🌈' },
-  ufo:      { g: 'fly',    h: .5, wob: 0, spinY: true, t: '💫' },
+  ufo:      { g: 'fly',    h: .5, wob: 3, t: '💫' },
   flamingo: { g: 'strut',  h: .3, t: '🌸' },
   eagle:    { g: 'fly',    h: .85, wob: 12, bank: true, t: '🪶' },
   pumpkin:  { g: 'roll',   h: .3, bounce: true, t: '🍂' },
@@ -39,12 +39,12 @@ const MOVE = {
   robot:    { g: 'robot',  h: .2, t: '⚙️' },
   train:    { g: 'drive',  amp: .02, tilt: 0, per: 200, chug: true, t: '💭', snd: 'vroom' },
   ghost:    { g: 'phase',  h: .42, fade: true, t: '🌫️' },
-  crown:    { g: 'float',  h: .32, spin: 360, t: '⭐' },
+  crown:    { g: 'float',  h: .32, spin: 180, t: '⭐' },
   plane:    { g: 'fly',    h: .9, wob: 4, bank: true, t: '☁️' },
   castle:   { g: 'stomp',  h: .16, sq: .16, heavy: true, t: '🧱' },
   yacht:    { g: 'sail',   rock: 4, bob: .04, per: 820, t: '💦' },
-  trophy:   { g: 'float',  h: .38, spin: 720, t: '🎉' },
-  gem:      { g: 'float',  h: .34, spin: 1080, t: '💠' },
+  trophy:   { g: 'float',  h: .38, spin: 360, t: '🎉' },
+  gem:      { g: 'float',  h: .34, spin: 360, t: '💠' },
   money:    { g: 'bounce', h: .4, t: '💵' },
   bank:     { g: 'float',  h: .22, spin: 0, t: '🪙' },
 };
@@ -278,8 +278,10 @@ export const board = {
     const M = MOVE[rec.token] || { g: 'hop', h: .55, t: null };
     const n = path.length, whole = WHOLE.has(M.g);
     const cell = parseFloat(getComputedStyle(this.grid).getPropertyValue('--cell')) || 50;
-    const per = Math.max(whole ? 115 : 135, (whole ? 230 : 250) - n * 7) / speed.f;
-    const air = M.g === 'fly' || M.g === 'float' ? 260 / speed.f : 0;
+    // Laufen bleibt immer gut sichtbar: Tempo-Einstellungen beschleunigen die Figuren nur ein wenig
+    const mf = Math.min(speed.f, 1.25);
+    const per = Math.max(whole ? 170 : 190, (whole ? 280 : 300) - n * 8) / mf;
+    const air = M.g === 'fly' || M.g === 'float' ? 300 / mf : 0;
     const dur = per * n + air;
     const pts = [[rec.x, rec.y], ...path.map((tid) => { const r = this.tileRect(tid); return [r.x + r.w / 2, r.y + r.h / 2]; })];
     rec.el.style.zIndex = 20;
@@ -341,7 +343,7 @@ export const board = {
           const y = h * (M.hover ? (k % 2 ? 1 : .88) : k === 6 ? .9 : 1) + (M.boost && k === 1 ? h * .25 : 0);
           const x = z * wave;
           const rot = (M.bank ? dir * 10 : 0) + wob * wave * .5 + (M.boost ? -dir * 25 : 0);
-          return { transform: `translate(${x}px, ${y}px) scale(1.16) rotate(${rot}deg)${M.spinY ? ` rotateY(${k * 180}deg)` : ''}`, offset: o };
+          return { transform: `translate(${x}px, ${y}px) scale(1.16) rotate(${rot}deg)`, offset: o };
         });
         kf.push({ transform: 'translate(0,0) scale(1.15,.85) rotate(0deg)', offset: .95 }, { transform: 'translate(0,0) scale(1) rotate(0deg)', offset: 1 });
         return [P(kf, { duration: dur, easing: 'ease-in-out' }), shadowAir(),
@@ -349,9 +351,9 @@ export const board = {
       }
       case 'float': // Edle Stücke schweben würdevoll und drehen sich dabei
         return [P([
-          { transform: 'translateY(0) rotateY(0deg) scale(1)' }, { transform: `translateY(${up(1)}px) rotateY(${M.spin * .15}deg) scale(1.1)`, offset: .18 },
-          { transform: `translateY(${up(.8)}px) rotateY(${M.spin * .5}deg) scale(1.1)`, offset: .5 }, { transform: `translateY(${up(1)}px) rotateY(${M.spin * .85}deg) scale(1.1)`, offset: .82 },
-          { transform: `translateY(0) rotateY(${M.spin}deg) scale(1)` },
+          { transform: 'translateY(0) rotate(0deg) scale(1)' }, { transform: `translateY(${up(1)}px) rotate(${-M.spin / 30}deg) scale(1.1)`, offset: .18 },
+          { transform: `translateY(${up(.8)}px) rotate(${M.spin / 30}deg) scale(1.12)`, offset: .5 }, { transform: `translateY(${up(1)}px) rotate(${-M.spin / 30}deg) scale(1.1)`, offset: .82 },
+          { transform: 'translateY(0) rotate(0deg) scale(1)' },
         ], { duration: dur, easing: 'ease-in-out' }), shadowAir(.6)];
       case 'phase': // Gespenst und Alien: halb durchsichtig dahinschweben und flackern
         return [P([
@@ -361,11 +363,12 @@ export const board = {
         ], { duration: dur, easing: 'ease-in-out' }), shadowAir(.6),
         M.fade ? null : P([{ scale: '1 1' }, { scale: '1.08 .94' }, { scale: '.95 1.06' }, { scale: '1 1' }], { duration: 260, iterations: Infinity })];
       case 'flip': // Zylinder: wird von Feld zu Feld geworfen und dreht sich dabei einmal
-        return [P([{ transform: 'translateY(0) rotateY(0deg)', easing: 'cubic-bezier(.2,.7,.35,1)' }, { transform: `translateY(${up(1)}px) rotateY(180deg) scale(1.08)`, offset: .48, easing: 'cubic-bezier(.55,0,.85,.4)' }, { transform: 'translateY(0) rotateY(360deg)' }], step), shadowHop()];
+        return [P([{ transform: 'translateY(0) rotate(0deg)', easing: 'cubic-bezier(.2,.7,.35,1)' }, { transform: `translateY(${up(1)}px) rotate(${dir * -14}deg) scale(1.06)`, offset: .48, easing: 'cubic-bezier(.55,0,.85,.4)' }, { transform: 'translateY(0) rotate(0deg)' }], step), shadowHop()];
       case 'spin': // Gitarre: Rock'n'Roll-Drehung im Sprung
-        return [P([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${up(1)}px) rotate(${dir * 200}deg) scale(1.1)`, offset: .5 }, { transform: `translateY(0) rotate(${dir * 360}deg)` }], { ...step, easing: 'ease-in-out' }), shadowHop()];
+        return [P([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${up(1)}px) rotate(${dir * -18}deg) scale(1.06)`, offset: .35 }, { transform: `translateY(${up(.4)}px) rotate(${dir * 14}deg)`, offset: .7 }, { transform: 'translateY(0) rotate(0deg)' }], { ...step, easing: 'ease-in-out' }), shadowHop()];
       case 'roll': // Panda und Kürbis kugeln über das Brett
-        return [P([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${up(1)}px) rotate(${dir * 180}deg)`, offset: .5 }, { transform: `translateY(0) rotate(${dir * 360}deg)` }], { ...step, easing: M.bounce ? 'cubic-bezier(.3,1.4,.6,1)' : 'linear' })];
+        return [P([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${up(1)}px) rotate(${dir * 22}deg)`, offset: .5 }, { transform: 'translateY(0) rotate(0deg)' }], { ...step, easing: 'ease-in-out' }),
+          P([{ rotate: '0deg' }, { rotate: `${dir * 360}deg` }], { duration: per * n, easing: M.bounce ? 'cubic-bezier(.3,1.2,.6,1)' : 'ease-in-out' })];
       case 'waddle': // Pinguin watschelt
         return [P([{ transform: `translateY(0) rotate(${-M.deg}deg)` }, { transform: `translateY(${up(1)}px) rotate(0deg)`, offset: .25 }, { transform: `translateY(0) rotate(${M.deg}deg)`, offset: .5 }, { transform: `translateY(${up(1)}px) rotate(0deg)`, offset: .75 }, { transform: `translateY(0) rotate(${-M.deg}deg)` }], step)];
       case 'gallop': // Hund und Einhorn galoppieren: zwei Sätze pro Feld
@@ -391,7 +394,7 @@ export const board = {
       case 'strut': // Flamingo stolziert auf langen Beinen
         return [P([{ transform: 'translateY(0) scale(1,1) rotate(0deg)' }, { transform: `translateY(${up(1)}px) scale(.9,1.2) rotate(${dir * 6}deg)`, offset: .4 }, { transform: `translateY(${up(.3)}px) scale(.95,1.1)`, offset: .7 }, { transform: 'translateY(0) scale(1)' }], { ...step, easing: 'ease-in-out' }), shadowHop()];
       case 'robot': // Roboter: abgehackte Schritte wie ein Automat
-        return [P([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${up(1)}px) rotate(${dir * 5}deg)`, offset: .34 }, { transform: `translateY(${up(1)}px) rotate(${-dir * 5}deg)`, offset: .67 }, { transform: 'translateY(0) rotate(0deg)' }], { ...step, easing: 'steps(3, end)' })];
+        return [P([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(${up(1)}px) rotate(${dir * 5}deg)`, offset: .34 }, { transform: `translateY(${up(1)}px) rotate(${-dir * 5}deg)`, offset: .67 }, { transform: 'translateY(0) rotate(0deg)' }], { ...step, easing: 'ease-in-out' })];
       case 'bounce': // Geldsack: springt wie ein Gummiball
         return [P([{ transform: 'translateY(0) scale(1.2,.8)', easing: 'cubic-bezier(.1,.8,.3,1)' }, { transform: `translateY(${up(1)}px) scale(.9,1.12) rotate(${dir * 6}deg)`, offset: .5, easing: 'cubic-bezier(.7,0,.9,.3)' }, { transform: 'translateY(0) scale(1.2,.8)' }], step), shadowHop()];
       default: // klassischer Hüpfer

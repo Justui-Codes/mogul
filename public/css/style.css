@@ -1601,6 +1601,6 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 @keyframes trailEmo { 0% { opacity: 0; translate: -50% -20%; scale: .5; } 20% { opacity: .9; scale: 1; } 100% { opacity: 0; translate: -50% -120%; scale: .8; } }
 .trail.emo { width: auto; height: auto; }
 .token.moving .pawn > span { will-change: transform; }
-.token.moving .pawn { will-change: transform, opacity; transform-style: preserve-3d; }
+.token.moving .pawn { will-change: transform, opacity; }
 @media (prefers-reduced-motion: reduce) { .trail.emo { display: none; } }
 .opts .opt.wide { grid-column: 1 / -1; }

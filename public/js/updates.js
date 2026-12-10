@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 export const UPDATES = [
+  {
+    v: '1.5.1', name: '', icon: '🐢', date: 'Dezember 2026',
+    intro: 'Die neuen Figuren-Bewegungen sind jetzt ruhiger und sauberer.',
+    items: [
+      ['🐢', 'Gemütlicheres Tempo', 'Figuren laufen wieder deutlich langsamer und gut sichtbar – auch im Schnellmodus und wenn mehrere Züge hintereinander kommen.'],
+      ['🧹', 'Kein Flackern mehr', 'Wilde Drehungen (Zylinder, Diamant, Gitarre, Ufo …) sind durch sanftes Schaukeln ersetzt, der Roboter läuft nicht mehr ruckartig.'],
+    ],
+  },
   {
     v: '1.5.0', name: 'Turbo-Update', icon: '⚡', date: 'Dezember 2026',
     intro: 'Neu: der Schnellmodus für eine Partie zwischendurch – und jede Figur bewegt sich jetzt auf ihre eigene Art.',

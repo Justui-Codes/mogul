@@ -246,8 +246,9 @@ function scheduleBot(room, lastEvents = []) {
   room.botTimer = null;
   if (!room.state || room.state.phase === 'gameover') return;
   if (!botAction(room.state)) return;
-  const dur = lastEvents.reduce((s, e) => s + eventDuration(e), 0) * (room.state.opts.fast ? 0.65 : 1);
-  room.botTimer = setTimeout(() => runBot(room), Math.min(9000, (room.state.opts.fast ? 450 : 700) + dur));
+  const fast = room.state.opts.fast; // im Schnellmodus nur Pausen kürzen, Bewegungen behalten ihr Tempo
+  const dur = lastEvents.reduce((s, e) => s + eventDuration(e) * (fast && e.t !== 'move' ? 0.65 : 1), 0);
+  room.botTimer = setTimeout(() => runBot(room), Math.min(9000, (fast ? 450 : 700) + dur));
 }
 
 function runBot(room) {
