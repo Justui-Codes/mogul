@@ -69,7 +69,7 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 
 **Deployment.**
 - Pushing to `main` deploys. The production server (Proxmox LXC, installed by `scripts/proxmox-install.sh`) pulls `main` every 5 minutes via a systemd timer and restarts.
-- Its env lives in `/etc/mogul.env` (`PORT`, `DATA_DIR`, `RESTORE_SECRET`, `GITHUB_TOKEN`).
+- Its env lives in `/etc/mogul.env` (`PORT`, `DATA_DIR`, `RESTORE_SECRET`, `GITHUB_TOKEN`, and for real-money purchases `STRIPE_SECRET_KEY`, optional `STRIPE_WEBHOOK_SECRET`, `PUBLIC_URL`).
 - Render is legacy. It only redirects via `MOVED_TO`.
 - `dist/` (from `tools/bundle.cjs`) is gitignored.
 
@@ -80,6 +80,12 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 2. After implementing one, append `{ "id": "<idea id from the issue's <!-- mogul-idea:... --> marker>", "status": "umgesetzt", "reply": "<German reply to the player>", "at": "YYYY-MM-DD" }` to `vorschlaege-erledigt.json`.
 3. Close the issue.
 4. On startup the server reads that file and sends the reply to the player.
+
+## Secret tokens (real money)
+
+- Tokens with `secret: true` in `data.js` (price `SECRET`, `eur` in cents) are sold only via Stripe Checkout (`pay.js`, routes `/api/me/pay`, `/api/me/paid`, `/api/pay/webhook`).
+- They must never be revealed before purchase: the shop shows only a "?" card, changelog entries stay vague, they are excluded from Taler buys, the chest and admin "unlock all", and the server refuses them as seat tokens for accounts that do not own them.
+- Never handle Stripe keys in chat; the owner puts them in `/etc/mogul.env`.
 
 ## Admin rule
 

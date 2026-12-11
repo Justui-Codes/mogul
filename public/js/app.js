@@ -521,7 +521,15 @@ function renderShop(cat) {
   let lastR = null, grid = null;
   for (const it of items) {
     const own = PF.owns(p, SV.cat, it.id), on = equipped(p, SV.cat, it.id), r = rarityOf(it.price);
-    if (r.id !== lastR) { lastR = r.id; sheet.append(h('div', { class: 'shop-sec' }, h('span', { class: `rtag r-${r.id}` }, r.name))); grid = h('div', { class: 'sgrid' }); sheet.append(grid); }
+    if (r.id !== lastR) { lastR = r.id; sheet.append(h('div', { class: 'shop-sec' }, h('span', { class: `rtag r-${r.id}` }, r.name), r.id === 'secret' ? h('small', { class: 'sec-hint' }, 'Nur mit Echtgeld – was es ist, siehst du erst nach dem Kauf') : null)); grid = h('div', { class: 'sgrid' }); sheet.append(grid); }
+    if (it.secret && !own) {
+      // Geheim: keine Vorschau, kein Name – nur ein Fragezeichen und der Preis
+      grid.append(h('button', { class: 'sitem r-secret secret', onclick: () => secretBuy(SV.cat, it) },
+        h('div', { class: 'sprev' }, h('div', { class: 'secretq' }, h('span', {}, '?'))),
+        h('b', {}, 'Geheime Figur'), h('small', {}, 'Streng geheim – Überraschung!'),
+        h('div', { class: 'sfoot' }, h('span', { class: 'eur' }, eurText(it.eur)))));
+      continue;
+    }
     grid.append(h('button', { class: `sitem r-${r.id} it-${it.id}` + (own ? ' own' : '') + (on ? ' on' : '') + (!own && p.coins < it.price ? ' poor' : ''), onclick: () => shopClick(SV.cat, it) },
       SV.filter !== 'all' && it.price > 0 ? h('span', { class: 'rar' }, r.name) : null,
       h('div', { class: 'sprev' }, preview(SV.cat, it, p)),
@@ -536,8 +544,49 @@ function renderShop(cat) {
   show('setup');
 }
 
+const eurText = (cents) => (cents / 100).toFixed(2).replace('.', ',') + ' €';
+// Geheime Figur kaufen: Hinweise zum digitalen Inhalt, dann weiter zur Stripe-Bezahlseite
+function secretBuy(cat, it) {
+  const p = me();
+  if (!A.server) return needServer();
+  let agree = false;
+  const go = h('button', { class: 'btn good dim', onclick: async () => {
+    if (!agree) { sfx.error(); toast('Bitte bestätige zuerst den Hinweis.', 'err'); return; }
+    go.disabled = true; go.textContent = 'Einen Moment …';
+    try {
+      await PF.flush().catch(() => {});
+      const r = await PF.payCheckout(p.id, cat, it.id);
+      ls.set('mogul.payBack', A.screen); location.href = r.url;
+    } catch (e) { go.disabled = false; go.textContent = `${eurText(it.eur)} bezahlen`; toast(e.message, 'err'); sfx.error(); }
+  } }, `${eurText(it.eur)} bezahlen`);
+  openModal('secret', (card) => card.append(
+    h('div', { class: 'buybox' }, h('div', { class: 'sprev big' }, h('div', { class: 'secretq' }, h('span', {}, '?'))), h('h3', {}, 'Geheime Figur'),
+      h('p', { class: 'sub' }, 'Eine ganz besondere, animierte Figur. Was es ist, erfährst du erst nach dem Kauf.'),
+      h('p', { class: 'sub' }, h('b', {}, eurText(it.eur)), ' · einmalig, kein Abo · sicher bezahlen über Stripe (Karte, Apple Pay, Google Pay …)')),
+    h('label', { class: 'agree' }, h('input', { type: 'checkbox', onchange: (e) => { agree = e.target.checked; go.classList.toggle('dim', !agree); } }),
+      h('span', {}, 'Ich möchte, dass die Figur sofort nach der Zahlung freigeschaltet wird, und weiß, dass mein Widerrufsrecht damit erlischt. Bist du unter 18, frag bitte vorher deine Eltern.')),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('secret') }, 'Abbrechen'), go)), { mw: 440 });
+}
+// Zurück von Stripe: Zahlung prüfen und die Figur feierlich enthüllen
+async function paidReturn(session) {
+  try {
+    let r = null;
+    for (let k = 0; k < 5; k++) { r = await PF.payConfirm(session); if (r.ok) break; await new Promise((ok) => setTimeout(ok, 2000)); }
+    if (!r?.ok) { toast(r?.msg || 'Die Zahlung ist noch nicht bestätigt – schau gleich nochmal in den Shop.', 'err'); return; }
+    const [cat, id] = r.item.split(':'), it = PF.CATALOG[cat].items.find((x) => x.id === id), p = me();
+    applyLook();
+    openModal('reveal', (card) => card.append(h('div', { class: 'buybox reveal' },
+      h('div', { class: 'sprev big' }, pawn(id, p?.equip?.skin || 'silver', it.color)),
+      h('h3', {}, `🎉 ${it.name}!`), h('p', { class: 'sub' }, it.desc || ''), h('p', { class: 'sub' }, 'Die Figur gehört jetzt dir und ist schon ausgewählt. Danke für deine Unterstützung! 💛')),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('reveal') }, 'Juhu!'))), { mw: 420 });
+    sfx.kaching(); fx.fireworks(6); fx.confetti(innerWidth / 2, innerHeight / 2, 90);
+    if (A.screen === 'shop') renderShop(); else if (A.screen === 'home') renderHome();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 function shopClick(cat, it) {
   const p = me();
+  if (it.secret && !PF.owns(p, cat, it.id)) return secretBuy(cat, it);
   if (PF.owns(p, cat, it.id)) { PF.equip(p, cat, it.id); sfx.pop(); applyLook(); renderShop(); return; }
   if (p.coins < it.price) { sfx.error(); toast(`Dir fehlen noch ${num(it.price - p.coins)} Taler – spiel eine Runde!`, 'err'); return; }
   openModal('buy', (card) => card.append(
@@ -1271,8 +1320,10 @@ async function boot() {
   applyLook();
   if (sessionStorage.getItem('mogul.guest')) { sessionStorage.removeItem('mogul.guest'); A.guest = true; }
   const qs = new URLSearchParams(location.search);
-  const code = qs.get('r'), fcode = qs.get('f');
-  if (code || fcode) history.replaceState({}, '', location.pathname);
+  const code = qs.get('r'), fcode = qs.get('f'), paid = qs.get('bezahlt'), cancelled = qs.get('abgebrochen');
+  if (code || fcode || paid || cancelled) history.replaceState({}, '', location.pathname);
+  if (paid) setTimeout(() => paidReturn(paid), 600);
+  if (cancelled) setTimeout(() => toast('Bezahlung abgebrochen – es wurde nichts abgebucht.'), 600);
   if (me()) renderHome(); else { $('#home').innerHTML = ''; show('home'); }
   A.server = await serverAvailable();
   if (A.server) checkUpdate(true);

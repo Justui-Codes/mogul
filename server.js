@@ -16,6 +16,7 @@ import { botAction } from './public/js/bot.js';
 import { TOKENS, AVATARS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS } from './public/js/data.js';
 import { levelOf } from './public/js/progress.js';
 import * as ACC from './accounts.js';
+import * as PAY from './pay.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
@@ -51,10 +52,12 @@ function newCode() {
 const secret = () => crypto.randomBytes(12).toString('hex');
 const cleanName = (n, fallback) => String(n ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || fallback;
 
-function freeToken(room, wanted) {
+// Geheime (Echtgeld-)Figuren nur für Konten, die sie gekauft haben
+const secretOk = (id, pcode) => { const t = TOKENS.find((x) => x.id === id); if (!t?.secret) return true; const a = pcode && ACC.findCode(pcode); return !!a && a.owned.includes('token:' + id); };
+function freeToken(room, wanted, pcode = null) {
   const used = new Set(room.seats.map((s) => s.token));
-  if (wanted && !used.has(wanted) && TOKENS.some((t) => t.id === wanted)) return wanted;
-  return TOKENS.find((t) => !used.has(t.id)).id;
+  if (wanted && !used.has(wanted) && TOKENS.some((t) => t.id === wanted) && secretOk(wanted, pcode)) return wanted;
+  return TOKENS.find((t) => !used.has(t.id) && !t.secret).id;
 }
 const tokenColor = (id) => TOKENS.find((t) => t.id === id).color;
 
@@ -70,8 +73,9 @@ function seatFromAccount(s) {
 }
 
 function addSeat(room, { name, token, bot = false, ...extra }) {
-  const tk = freeToken(room, token);
-  const seat = { name, token: tk, color: tokenColor(tk), bot, secret: bot ? null : secret(), online: 0, ...(bot ? { avatar: '🤖', skin: 'silver', dice: BOT_DICE[Math.floor(Math.random() * BOT_DICE.length)], lvl: 0, pcode: null } : profileBits(extra)) };
+  const bits = bot ? { avatar: '🤖', skin: 'silver', dice: BOT_DICE[Math.floor(Math.random() * BOT_DICE.length)], lvl: 0, pcode: null } : profileBits(extra);
+  const tk = freeToken(room, bot ? null : token, bits.pcode);
+  const seat = { name, token: tk, color: tokenColor(tk), bot, secret: bot ? null : secret(), online: 0, ...bits };
   const nt = room.opts?.teams || 0;
   if (nt >= 2) { const cnt = (t) => room.seats.filter((x) => x.team === t).length; seat.team = [...Array(nt).keys()].sort((x, y) => cnt(x) - cnt(y))[0]; }
   room.seats.push(seat);
@@ -361,6 +365,17 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method !== 'POST') return fail(res, 'Nicht erlaubt.', 405);
+  // Stripe-Webhook: braucht den unveränderten Text für die Signaturprüfung
+  if (route === '/api/pay/webhook') {
+    const raw = await new Promise((ok, no) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n > 300000) { no(new Error('zu groß')); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); req.on('error', no); }).catch(() => null);
+    const ev = raw && PAY.verifyWebhook(raw, req.headers['stripe-signature']);
+    if (!ev) return fail(res, 'Ungültige Signatur.', 400);
+    if (ev.type === 'checkout.session.completed' || ev.type === 'checkout.session.async_payment_succeeded') {
+      const o = ev.data?.object || {};
+      if (o.payment_status === 'paid' && o.metadata?.acc && o.metadata?.item) ACC.grantPaid(o.metadata.acc, o.metadata.item, o.id);
+    }
+    return json(res, 200, { received: true });
+  }
   let body;
   try { body = await readBody(req, route === "/api/admin" ? 20_000_000 : 600000); } catch (e) { return fail(res, e.message); }
 
@@ -383,6 +398,14 @@ async function handleApi(req, res, url) {
       if (route === '/api/auth/logout') { ACC.logout(a, body.token); return json(res, 200, { ok: true }); }
       if (route === '/api/auth/password') { await ACC.changePassword(a, body.old, body.password); return json(res, 200, { ok: true }); }
       if (route === '/api/me') return json(res, 200, { doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
+      if (route === '/api/me/pay') { if (!rateOk(person(a.code), 20)) return fail(res, 'Bitte warte kurz.', 429); return json(res, 200, await PAY.createCheckout(a, String(body.cat || ''), String(body.id || ''), PAY.baseUrl(req))); }
+      if (route === '/api/me/paid') {
+        const s = await PAY.lookupSession(body.session);
+        if (!s.paid) return json(res, 200, { ok: false, msg: 'Die Zahlung ist noch nicht abgeschlossen.' });
+        if (s.acc !== a.id) return fail(res, 'Diese Zahlung gehört zu einem anderen Konto.', 403);
+        const g = ACC.grantPaid(s.acc, s.item, s.id);
+        return json(res, 200, { ok: g.ok, item: s.item, name: g.it?.name, again: !!g.again, doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
+      }
       if (route === '/api/dm/list') return json(res, 200, ACC.dmOverview(a));
       if (route === '/api/polls/vote') return json(res, 200, ACC.pollVote(a, body));
       if (route === '/api/dm/thread') return json(res, 200, { list: ACC.dmThread(a, body.with) });
@@ -507,7 +530,7 @@ async function handleApi(req, res, url) {
         seatFromAccount(s);
         if (body.token && body.token !== s.token) {
           const taken = room.seats.some((o, i) => i !== me && o.token === body.token);
-          if (!taken && TOKENS.some((t) => t.id === body.token)) { s.token = body.token; s.color = tokenColor(body.token); }
+          if (!taken && TOKENS.some((t) => t.id === body.token) && secretOk(body.token, s.pcode)) { s.token = body.token; s.color = tokenColor(body.token); }
         }
         break;
       }

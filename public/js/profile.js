@@ -193,6 +193,24 @@ function markMigrated(id) {
 }
 
 // Truhe (Beta): der Server zieht, das Gerät übernimmt den neuen Stand
+// Echtgeld-Kauf (nur geheime Figuren): Bezahlseite holen bzw. nach der Rückkehr freischalten
+export async function payCheckout(id, cat, item) {
+  const e = entry(id); if (!e) throw new Error('Kein Konto.');
+  return api('api/me/pay', { token: e.token, cat, id: item });
+}
+export async function payConfirm(session) {
+  const ids = [load().active, ...load().list.map((x) => x.id)];
+  let last = null;
+  for (const id of [...new Set(ids)]) {
+    const e = entry(id); if (!e?.token) continue;
+    try {
+      const r = await api('api/me/paid', { token: e.token, session });
+      if (r.doc) { if (r.seal) e.seal = r.seal; rebase(e, r.doc); setActive(id); }
+      return r;
+    } catch (err) { last = err; if (!/anderen Konto/.test(err.message)) throw err; }
+  }
+  throw last || new Error('Bitte melde dich mit dem Konto an, mit dem du bezahlt hast.');
+}
 export async function openChest(id) {
   const e = entry(id); if (!e) throw new Error('Kein Konto.');
   await flush().catch(() => {});

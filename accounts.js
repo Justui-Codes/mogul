@@ -520,6 +520,22 @@ export async function changePassword(a, oldPw, newPw) {
   a.pw = await hashPw(newPw); save(a);
 }
 
+// Echtgeld-Kauf (Stripe): Gegenstand freischalten. ref = Stripe-Sitzung, damit nichts doppelt gebucht wird.
+export function grantPaid(id, key, ref) {
+  const a = accounts.get(id); if (!a) return { ok: false, msg: 'Konto nicht gefunden.' };
+  const [cat, item] = String(key).split(':'); const it = itemOf(cat, item);
+  if (!it?.secret) return { ok: false, msg: 'Unbekannter Gegenstand.' };
+  a.paid ||= [];
+  if (a.paid.some((x) => x.ref === ref)) return { ok: true, a, it, again: true };
+  a.paid.push({ ref, key, eur: it.eur, at: Date.now() });
+  if (!a.owned.includes(key)) a.owned.push(key);
+  if (cat === 'token') a.token = item;
+  save(a); hooks.changed(a); hooks.gift(a, 0, `🎁 Geheime Figur freigeschaltet: ${it.name}!`);
+  console.log(`💶 Echtgeld-Kauf: ${key} (${it.eur / 100} €) für Konto ${a.code}`);
+  return { ok: true, a, it };
+}
+export const accountById = (id) => accounts.get(id) || null;
+
 // Änderungen vom Browser anwenden. Liefert je Änderung einen Fehlertext oder null.
 // Truhe (Beta): einmal pro Tag, Zufall nur hier auf dem Server
 export function openChest(a) {
@@ -641,7 +657,7 @@ export async function admin(me, b, online) {
       const d = Math.trunc(+b.delta); const lvl = Math.max(1, Math.min(200, levelOf(a.xp) + d));
       a.xp = xpForLevel(lvl); break;
     }
-    case 'unlock': a.owned = allPaidItems(); hooks.gift(a, 0, 'Alle Gegenstände freigeschaltet'); break;
+    case 'unlock': a.owned = [...new Set([...allPaidItems(), ...a.owned.filter((x) => itemOf(...x.split(':'))?.secret)])]; hooks.gift(a, 0, 'Alle Gegenstände freigeschaltet'); break;
     case 'reset':
       Object.assign(a, { coins: START_COINS, xp: 0, stats: emptyStats(), owned: [], history: [], done: [], token: 'car', equip: { skin: 'silver', board: 'classic', table: 'wood', dice: 'white' } });
       break;

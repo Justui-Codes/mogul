@@ -47,6 +47,9 @@ const MOVE = {
   gem:      { g: 'float',  h: .34, spin: 360, t: '💠' },
   money:    { g: 'bounce', h: .4, t: '💵' },
   bank:     { g: 'float',  h: .22, spin: 0, t: '🪙' },
+  xtree:    { g: 'bounce', h: .36, t: '❄️' },
+  snowman:  { g: 'roll',   h: .14, t: '❄️' },
+  santa:    { g: 'fly',    h: .8, wob: 6, bank: true, t: '🎁' },
 };
 // Gangarten, die das ganze Stück am Stück zurücklegen (sonst: ein Schritt pro Feld)
 const WHOLE = new Set(['drive', 'sail', 'paddle', 'fly', 'float', 'phase']);

@@ -136,6 +136,8 @@ export const SPECIAL = [
 export const CARDS = { chest: CHEST, chance: CHANCE, special: SPECIAL };
 
 // Spielfiguren – die ersten acht hat jeder, die übrigen gibt es im Shop (price in Talern)
+// Geheime Figuren: nur mit Echtgeld (Stripe), im Shop nur als „?“ zu sehen
+export const SECRET = 1e9;
 export const TOKENS = [
   { id: 'car',    emoji: '🏎️', name: 'Rennwagen', color: '#ff4d5a', price: 0 },
   { id: 'hat',    emoji: '🎩', name: 'Zylinder',  color: '#3b82f6', price: 0 },
@@ -175,6 +177,9 @@ export const TOKENS = [
   { id: 'gem',     emoji: '💎', name: 'Diamant',    color: '#22d3ee', price: 50000 },
   { id: 'money',   emoji: '💰', name: 'Geldsack',   color: '#16a34a', price: 75000 },
   { id: 'bank',    emoji: '🏦', name: 'Die Bank',   color: '#facc15', price: 100000 },
+  { id: 'xtree',   emoji: '🎄', name: 'Weihnachtsbaum', color: '#16a34a', price: SECRET, eur: 199, secret: true, desc: 'Funkelnde Lichterkette, leuchtender Stern und Schneegestöber' },
+  { id: 'snowman', emoji: '⛄', name: 'Reicher Schneemann', color: '#38bdf8', price: SECRET + 1, eur: 299, secret: true, desc: 'Mit Zylinder, Goldglanz und eigenem Schneesturm' },
+  { id: 'santa',   emoji: '🎅', name: 'Weihnachtsmann', color: '#dc2626', price: SECRET + 2, eur: 999, secret: true, desc: 'Polarlicht-Aura, kreisende Geschenke und Sternenregen – die seltenste Figur in Mogul' },
 ];
 
 // Oberflächen der Spielfiguren (CSS-Klasse skin-<id>)
@@ -257,6 +262,7 @@ export const DICE = [
 export const RARITY = [
   { id: 'free', name: 'Standard', min: 0 }, { id: 'common', name: 'Gewöhnlich', min: 1 }, { id: 'rare', name: 'Selten', min: 1500 },
   { id: 'epic', name: 'Episch', min: 5000 }, { id: 'legend', name: 'Legendär', min: 20000 }, { id: 'myth', name: 'Mythisch', min: 60000 },
+  { id: 'secret', name: '❓ Geheim', min: 1e9 },
 ];
 export const rarityOf = (price) => RARITY.filter((r) => price >= r.min).pop();
 // Profilbilder in Gruppen (die ersten 28 sind die alten – Reihenfolge nicht ändern)

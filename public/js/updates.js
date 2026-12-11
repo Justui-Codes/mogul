@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.5.3';
+export const VERSION = '1.6.0';
 export const UPDATES = [
+  {
+    v: '1.6.0', name: 'Geheim-Update', icon: '❓', date: 'Dezember 2026',
+    intro: 'Im Shop sind drei geheime Figuren aufgetaucht …',
+    items: [
+      ['❓', 'Drei geheime Figuren', 'Ganz unten bei den Spielfiguren: drei streng geheime, besonders aufwendig animierte Figuren. Was sie sind, siehst du erst, wenn du eine besitzt!'],
+      ['💶', 'Nur mit Echtgeld', 'Die geheimen Figuren gibt es nicht für Taler, sondern für 1,99 €, 2,99 € und 9,99 € – einmalig, kein Abo, sicher bezahlt über Stripe. Damit unterstützt du Mogul. 💛'],
+    ],
+  },
   {
     v: '1.5.3', name: '', icon: '⚔️', date: 'Dezember 2026',
     intro: 'Neu in der Teamspiel-Schnellwahl: 3v3.',
