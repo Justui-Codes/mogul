@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.8.1';
+export const VERSION = '1.8.2';
 export const UPDATES = [
+  {
+    v: '1.8.2', name: '', icon: '🛠', date: 'Dezember 2026',
+    intro: 'Kleine Korrekturen.',
+    items: [
+      ['👻', 'Pleite-Figuren verschwinden', 'Mit ausgeschalteten Figuren-Effekten blieben Figuren von pleitegegangenen Spielern auf dem Brett stehen – jetzt verschwinden sie wieder.'],
+      ['❄️', 'Weihnachtsthema', 'Der Schnee fällt jetzt hinter den Knöpfen, und wer das Thema aus- und wieder einschaltet, bekommt nach dem 6. Januar trotzdem wieder das normale Mogul.'],
+    ],
+  },
   {
     v: '1.8.1', name: '', icon: '❄️', date: 'Dezember 2026',
     intro: 'Frohe Weihnachten! Zwei Ideen aus der Community.',

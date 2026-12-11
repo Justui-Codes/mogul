@@ -7,7 +7,8 @@ export const setTfx = (on) => { ls.set('mogul.tfx', !!on); applyTheme(); };
 // Weihnachten: 'auto' = vom 1. Dezember bis 6. Januar, sonst fest an oder aus
 export const isXmasSeason = (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
 export const xmasOn = () => { const m = ls.get('mogul.xmas') || 'auto'; return m === 'on' || (m === 'auto' && isXmasSeason()); };
-export const setXmas = (on) => { ls.set('mogul.xmas', on ? 'on' : 'off'); applyTheme(); };
+// Entspricht die Wahl der Jahreszeit, bleibt es bei „auto“ – sonst wäre nach einmal Aus/An das ganze Jahr Weihnachten
+export const setXmas = (on) => { ls.set('mogul.xmas', !!on === isXmasSeason() ? 'auto' : on ? 'on' : 'off'); applyTheme(); };
 
 export function applyTheme() {
   const b = document.body; if (!b) return;
