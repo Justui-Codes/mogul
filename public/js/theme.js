@@ -26,7 +26,8 @@ export function applyTheme() {
       f.style.cssText = `--x:${((i + 0.5) / n) * 100}%;--s:${i % 5 === 0 ? 12 + (i % 3) * 4 : 6 + (i % 4) * 2}px;--d:${9 + ((i * 7) % 8)}s;--dl:${-(((i * 0.618) % 1) * 17).toFixed(2)}s;--w:${10 + (i % 6) * 6}px`;
       snow.append(f);
     }
-    b.append(snow);
+    // vor #app einhängen: #app ist position:fixed und bildet eine eigene Ebene – so fällt der Schnee hinter allen Knöpfen
+    b.insertBefore(snow, document.getElementById('app'));
   } else if (!x && snow) snow.remove();
 }
 applyTheme();

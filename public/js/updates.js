@@ -3,8 +3,15 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.8.2';
+export const VERSION = '1.8.3';
 export const UPDATES = [
+  {
+    v: '1.8.3', name: '', icon: '❄️', date: 'Dezember 2026',
+    intro: 'Kleine Korrektur.',
+    items: [
+      ['❄️', 'Schnee hinter den Knöpfen', 'Der Schnee des Weihnachtsthemas fällt jetzt wirklich hinter Knöpfen, Fenstern und dem Brett.'],
+    ],
+  },
   {
     v: '1.8.2', name: '', icon: '🛠', date: 'Dezember 2026',
     intro: 'Kleine Korrekturen.',

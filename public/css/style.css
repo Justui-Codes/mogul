@@ -1821,7 +1821,7 @@ body.no-tfx .token:not(.active):not(.out) .pawn { animation: none !important; }
 /* Weihnachtsthema (Vorschlag): Schnee, Lichterkette auf dem Brett, verschneites Logo */
 .mlogo .xm { display: none; }
 body.xmas .mlogo .xm { display: inline; }
-#snow { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+#snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
 #snow i { position: absolute; top: -20px; left: var(--x); font-style: normal; font-size: var(--s); color: #fff; opacity: .85; text-shadow: 0 0 6px rgba(255,255,255,.7); animation: snowFall var(--d) linear infinite; animation-delay: var(--dl); }
 @keyframes snowFall { 0% { transform: translate(0, -20px); } 25% { transform: translate(var(--w), 25vh); } 50% { transform: translate(0, 50vh); } 75% { transform: translate(calc(var(--w) * -1), 75vh); } 100% { transform: translate(0, 105vh); } }
 body.xmas .tagline::after { content: " · Frohe Weihnachten! 🎁"; }
