@@ -92,6 +92,7 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 
 - Daily quests live in `progress.js` (`QUESTS`, `questsFor(day)`, `questsToday`). Three per day (German date, same for everyone), advanced inside the `settle` op by `questAdvance`, so browser and server compute the same coins. Settles from an earlier day than the stored one do not count.
 - Winter mode is the `mogul.xmas` setting in `theme.js` (auto from 1 Dec to 6 Jan). Under `body.xmas` the CSS adds snow caps, a snowy board and the `#xmscene` layer (trees, garland, ground) inserted before `#app` so it stays behind the UI.
+- App icons come from `tools/make-icons.cjs`, which also writes a Christmas set to `public/icons/xmas/`. `serveStatic` in server.js serves that set for `/icons/*.png` from 1 Dec to 6 Jan (Berlin time).
 
 ## Real-money items (secret tokens, stickers, gifts)
 

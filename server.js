@@ -717,9 +717,15 @@ const MIME = {
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.webmanifest', '.svg']);
 const gzCache = new Map();
 
+// App-Bild zu Weihnachten: vom 1. Dezember bis 6. Januar (deutsche Zeit) kommen die Icons aus icons/xmas/
+function xmasSeason(t = Date.now()) {
+  const [, m, d] = new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }).split('-').map(Number);
+  return m === 12 || (m === 1 && d <= 6);
+}
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
   if (rel.endsWith('/')) rel += 'index.html';
+  if (/^\/icons\/[a-z0-9-]+\.png$/.test(rel) && xmasSeason() && fs.existsSync(path.join(PUBLIC, 'icons', 'xmas', path.basename(rel)))) rel = '/icons/xmas/' + path.basename(rel);
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep) && file !== PUBLIC) { res.writeHead(403); return res.end('Forbidden'); }
   fs.stat(file, (err, st) => {

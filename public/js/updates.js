@@ -3,8 +3,15 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.9.1';
 export const UPDATES = [
+  {
+    v: '1.9.1', name: '', icon: '🎄', date: 'Dezember 2026',
+    intro: 'Auch das App-Bild feiert mit.',
+    items: [
+      ['🏠', 'Weihnachtliches App-Bild', 'Bis zum 6. Januar trägt das Mogul-Logo Schnee auf dem Dach, eine Lichterkette und eine Schneedecke. Danach kommt automatisch wieder das normale Bild.'],
+    ],
+  },
   {
     v: '1.9.0', name: 'Weihnachts-Update', icon: '🎅', date: 'Dezember 2026',
     intro: 'Frohe Weihnachten! Mogul ist eingeschneit – und es gibt jeden Tag neue Aufgaben für Taler.',
