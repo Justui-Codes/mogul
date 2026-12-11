@@ -3,8 +3,15 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.5.2';
+export const VERSION = '1.5.3';
 export const UPDATES = [
+  {
+    v: '1.5.3', name: '', icon: '⚔️', date: 'Dezember 2026',
+    intro: 'Neu in der Teamspiel-Schnellwahl: 3v3.',
+    items: [
+      ['⚔️', '3v3', 'Zwei Teams mit je drei Spielern – mit einem Tipp eingestellt und mit Computergegnern aufgefüllt.'],
+    ],
+  },
   {
     v: '1.5.2', name: '', icon: '⚔️', date: 'Dezember 2026',
     intro: 'Teamschlachten mit drei Teams: 2v2v2 und 3v3v3.',

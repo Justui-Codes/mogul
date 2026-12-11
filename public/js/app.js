@@ -649,7 +649,7 @@ function teamChip(n, team, onPick, can = true) {
 }
 
 // Schnellwahl für Teamspiele: [Teams, Spieler pro Team]
-const PRESETS = [[2, 2, '⚔️ 2v2'], [3, 2, '⚔️ 2v2v2'], [3, 3, '⚔️ 3v3v3']];
+const PRESETS = [[2, 2, '⚔️ 2v2'], [2, 3, '⚔️ 3v3'], [3, 2, '⚔️ 2v2v2'], [3, 3, '⚔️ 3v3v3']];
 function presetOf(o, teams) {
   if (!(o.teams >= 2) || !teams) return null;
   const size = teams.length / o.teams;
