@@ -1,8 +1,8 @@
 // Service Worker: macht Mogul offline startklar (Hotseat-Modus funktioniert dann ohne Internet).
-const CACHE = 'mogul-v49';
+const CACHE = 'mogul-v50';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/game.js', 'js/board.js', 'js/engine.js', 'js/bot.js', 'js/data.js', 'js/dom.js', 'js/fx.js', 'js/net.js', 'js/sfx.js', 'js/art.js', 'js/ui.js', 'js/profile.js', 'js/progress.js', 'js/chat.js', 'js/feedback.js', 'js/leaderboard.js', 'js/updates.js', 'js/chest.js', 'js/dm.js', 'js/polls.js', 'js/city.js', 'js/tokart.js', 'js/logo.js', 'js/sticker.js',
+  'js/app.js', 'js/game.js', 'js/board.js', 'js/engine.js', 'js/bot.js', 'js/data.js', 'js/dom.js', 'js/fx.js', 'js/net.js', 'js/sfx.js', 'js/art.js', 'js/ui.js', 'js/profile.js', 'js/progress.js', 'js/chat.js', 'js/feedback.js', 'js/leaderboard.js', 'js/updates.js', 'js/chest.js', 'js/dm.js', 'js/polls.js', 'js/city.js', 'js/tokart.js', 'js/logo.js', 'js/sticker.js', 'js/theme.js',
   'fonts/mogul-money.woff', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 

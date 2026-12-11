@@ -27,6 +27,7 @@ const SVG = `<svg class="mlogo" viewBox="0 0 512 512" role="img" aria-label="Mog
   <path d="M50 208 L256 70 L462 208" fill="none" stroke="#8f1424" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 12)"/>
   <path d="M50 208 L256 70 L462 208" fill="none" stroke="url(#roof@)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
   <path class="glint" d="M50 208 L256 70 L462 208" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="60 900" opacity=".7"/>
+  <g class="xm" fill="#fff"><path d="M40 196 L256 52 L472 196" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>${[[96, 168, 9], [150, 132, 11], [204, 96, 8], [300, 96, 10], [352, 130, 8], [410, 168, 11]].map(([x, y, r]) => `<circle cx="${x}" cy="${y + 8}" r="${r}"/>`).join('')}<rect x="346" y="48" width="56" height="20" rx="10"/></g>
   <path d="${M}" fill="none" stroke="#a85a00" stroke-width="62" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 14)"/>
   <path d="${M}" fill="none" stroke="url(#gm@)" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M80 236 L80 400 M432 236 L432 400" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".35"/>

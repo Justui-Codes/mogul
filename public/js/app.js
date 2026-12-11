@@ -4,7 +4,7 @@ import { createGame, TEAMS } from './engine.js';
 import { h, $, toast, closeAllModals, openModal, closeModal, isOpen } from './dom.js';
 import { ls, api, serverAvailable, LocalSession, RemoteSession, Presence } from './net.js';
 import { game, _debug as GS } from './game.js';
-import { sfx, unlock } from './sfx.js';
+import { sfx, unlock, isSfx, setSfx, isMusic, setMusic } from './sfx.js';
 import * as fx from './fx.js';
 import * as PF from './profile.js';
 import * as chat from './chat.js';
@@ -15,6 +15,7 @@ import { openMessages, refreshUnread, onIncoming, onDmState, DM } from './dm.js'
 import { openPolls, refreshPolls, onPoll, POLLS } from './polls.js';
 import { openUpdates, hasNew, VERSION, UPDATES } from './updates.js';
 import { stickerHtml, logoSvg } from './logo.js';
+import { tfxOn, setTfx, xmasOn, setXmas } from './theme.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
 const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
@@ -152,11 +153,17 @@ function floaters() {
   // Vorschlag aus der Community: mehr Figuren im Hintergrund – alle Spielfiguren (ohne die geheimen), dazu Spielsachen
   const figs = TOKENS.filter((t) => !t.secret).map((t) => t.emoji);
   const extra = ['🏠', '🏨', '💵', '🎲', '🔑', '🪙'];
-  const em = [...figs, ...extra].sort(() => Math.random() - 0.5);
-  const n = Math.min(36, em.length);
-  return h('div', { class: 'floaters' }, Array.from({ length: n }, (_, i) => h('i', {
-    style: `--s:${26 + Math.random() * 40}px;--x:${(i / n) * 100 + Math.random() * 3}%;--d:${16 + Math.random() * 20}s;--dl:${-Math.random() * 36}s;--r:${(Math.random() - 0.5) * 540}deg`,
-  }, em[i])));
+  const xm = xmasOn() ? ['❄️', '🎁', '🔔', '⭐', '🍪', '🦌', '🕯️', '❄️'] : [];
+  const em = [...figs, ...extra, ...xm].sort(() => Math.random() - 0.5);
+  const n = Math.min(36, em.length), D = 26;
+  // gleichmäßig verteilt: jede Figur hat ihre eigene Spalte, und die Startzeiten sind über die Fallzeit gestreut
+  // (Goldener Schnitt), damit nie mehrere Figuren gleichzeitig auf einer Höhe oder an einer Stelle hängen
+  return h('div', { class: 'floaters' }, Array.from({ length: n }, (_, i) => {
+    const col = (i * 17) % n; // Nachbarn in der Liste landen weit auseinander
+    return h('i', {
+      style: `--s:${28 + ((i * 7) % 5) * 8}px;--x:${((col + 0.5) / n) * 96 + 2}%;--d:${D}s;--dl:${-(((i * 0.618) % 1) * D).toFixed(2)}s;--r:${(i % 2 ? 1 : -1) * (90 + ((i * 53) % 270))}deg`,
+    }, em[i]);
+  }));
 }
 
 const needServer = () => toast('Dafür braucht Mogul den Online-Server (siehe README).', 'err');
@@ -246,6 +253,7 @@ function openMenu() {
     tile('🏆', 'Rangliste', srv(openLeaderboard)),
     tile('📊', 'Statistik', acc(() => renderProfile('stats'))),
     tile('👤', 'Profil & Konten', acc(() => renderProfile('profiles'))),
+    tile('⚙️', 'Einstellungen', openSettings),
     tile('💡', 'Vorschlag machen', () => openFeedback('Start', fb.unread ? 'mine' : 'new'), c.fb),
     tile('🆕', `Neu in ${VERSION}`, () => { openUpdates(); setTimeout(() => { if (A.screen === 'home') renderHome(); }, 50); }, c.upd ? '•' : 0),
     !standalone ? tile('📲', 'Als App installieren', openInstall) : null,
@@ -255,6 +263,22 @@ function openMenu() {
     h('div', { class: 'menu-head' }, h('h3', {}, '☰ Menü'), p ? h('div', { class: 'menu-coins' }, coinsEl(p.coins)) : null),
     h('div', { class: 'mgrid' }, tiles),
     h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('menu') }, 'Schließen'))), { mw: 640 });
+}
+
+// Einstellungen im Hauptmenü (gelten auch im Spiel)
+function openSettings() {
+  const sw = (icon, label, on, fn) => h('div', { class: 'mrow' }, h('span', { class: 'mi' }, icon), h('span', { class: 'ml' }, label),
+    h('button', { class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(on), 'aria-label': label, onclick: (e) => { sfx.tap(); e.currentTarget.classList.toggle('on', !on); setTimeout(() => { fn(!on); openSettings(); if (A.screen === 'home') renderHome(); }, 230); } }, h('i')));
+  openModal('settings', (card) => {
+    card.innerHTML = '';
+    card.append(h('h3', {}, '⚙️ Einstellungen'), h('div', { class: 'msec' },
+      sw('🔊', 'Soundeffekte', isSfx(), (x) => setSfx(x)),
+      sw('🎵', 'Musik', isMusic(), (x) => setMusic(x)),
+      sw('✨', 'Effekte bei den Figuren', tfxOn(), (x) => setTfx(x)),
+      sw('🎄', 'Weihnachtsthema', xmasOn(), (x) => setXmas(x))),
+      h('p', { class: 'sub' }, 'Ohne Figuren-Effekte bleiben die Figuren schlicht: keine Auren, Funken, Spuren oder Animationen. Das Weihnachtsthema schaltet sich vom 1. Dezember bis 6. Januar von selbst ein.'),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('settings') }, 'Fertig')));
+  }, { mw: 460 });
 }
 
 // ═════════════════════════ Anmelden & Registrieren ═════════════════════════

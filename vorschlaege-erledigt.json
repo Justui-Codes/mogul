@@ -16,5 +16,7 @@
   {"id": "icc13c3ba852a", "status": "umgesetzt", "reply": "Danke für deine Idee! In den Nachrichten siehst du jetzt, ob dein Freund gerade im Chat ist (👀) oder schreibt (✍️ schreibt …). Ist ab Version 1.7.0 dabei.", "at": "2026-12-11"},
   {"id": "i70ddcf8a249f", "status": "umgesetzt", "reply": "Danke für die ausführliche Idee! Ab Version 1.8.0 kannst du eigene Straßen live versteigern: Mindestpreis festlegen, 30 Sekunden bieten, Verlängerung bei späten Geboten, automatischer Zuschlag.", "at": "2026-12-11"},
   {"id": "i30ffc5e8e5d3", "status": "umgesetzt", "reply": "Danke! Über Los gibt es jetzt 400 statt 200 – ab Version 1.8.0. Wer es klassisch mag, kann im Warteraum 200 einstellen.", "at": "2026-12-11"},
-  {"id": "i635840b8efa2", "status": "umgesetzt", "reply": "Gute Idee! Im Hauptmenü schweben jetzt viel mehr Figuren herum – auch die Bank. Ab Version 1.8.0.", "at": "2026-12-11"}
+  {"id": "i635840b8efa2", "status": "umgesetzt", "reply": "Gute Idee! Im Hauptmenü schweben jetzt viel mehr Figuren herum – auch die Bank. Ab Version 1.8.0.", "at": "2026-12-11"},
+  {"id": "id6d1099b073f", "status": "umgesetzt", "reply": "Danke! In den Einstellungen (Hauptmenü → ⚙️ Einstellungen oder im Spielmenü) kannst du jetzt „Effekte bei den Figuren“ ausschalten. Ab Version 1.8.1.", "at": "2026-12-11"},
+  {"id": "ic37c8def7e73", "status": "umgesetzt", "reply": "Frohe Weihnachten! 🎁 Ab Version 1.8.1 gibt es ein Weihnachtsthema mit Schnee, Lichterkette auf dem Brett und verschneitem Logo. Es läuft automatisch bis 6. Januar und lässt sich in den Einstellungen ausschalten.", "at": "2026-12-11"}
 ]

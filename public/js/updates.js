@@ -3,8 +3,17 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.8.0';
+export const VERSION = '1.8.1';
 export const UPDATES = [
+  {
+    v: '1.8.1', name: '', icon: '❄️', date: 'Dezember 2026',
+    intro: 'Frohe Weihnachten! Zwei Ideen aus der Community.',
+    items: [
+      ['❄️', 'Weihnachtsthema', 'Vom 1. Dezember bis 6. Januar schneit es in Mogul, auf dem Brett leuchtet eine Lichterkette, das Logo ist verschneit und im Hauptmenü schweben Geschenke und Glocken. Ein- und ausschalten kannst du es in den Einstellungen.'],
+      ['✨', 'Figuren-Effekte ausschalten', 'Neu in den Einstellungen (Hauptmenü → ⚙️ Einstellungen oder im Spielmenü): „Effekte bei den Figuren“. Ausgeschaltet bleiben die Figuren schlicht – ohne Auren, Funken, Spuren und Animationen.'],
+      ['🎈', 'Figuren besser verteilt', 'Die Figuren im Hintergrund des Hauptmenüs verteilen sich jetzt gleichmäßig über den ganzen Bildschirm.'],
+    ],
+  },
   {
     v: '1.8.0', name: 'Auktions-Update', icon: '🔨', date: 'Dezember 2026',
     intro: 'Drei Ideen aus der Community – und das Logo sieht jetzt aus wie die App.',

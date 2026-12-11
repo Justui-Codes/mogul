@@ -1813,3 +1813,26 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 .pa-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .pa-row small { flex: 1; opacity: .8; }
 .pa-lead { font-weight: 800; color: #fde047; }
 .pa-min { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; } .pa-min .nm { width: 110px; }
+/* Figuren-Effekte aus (Vorschlag): schlichte Figuren ohne Auren, Funken, Spuren und Animationen */
+body.no-tfx .token .tfx, body.no-tfx .trail.emo { display: none !important; }
+body.no-tfx .token .pawn span, body.no-tfx .token .pawn .art3d, body.no-tfx .token .pawn .art3d * { animation: none !important; }
+body.no-tfx .token:not(.active) .pawn { animation: none !important; }
+
+/* Weihnachtsthema (Vorschlag): Schnee, Lichterkette auf dem Brett, verschneites Logo */
+.mlogo .xm { display: none; }
+body.xmas .mlogo .xm { display: inline; }
+#snow { position: fixed; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+#snow i { position: absolute; top: -20px; left: var(--x); font-style: normal; font-size: var(--s); color: #fff; opacity: .85; text-shadow: 0 0 6px rgba(255,255,255,.7); animation: snowFall var(--d) linear infinite; animation-delay: var(--dl); }
+@keyframes snowFall { 0% { transform: translate(0, -20px); } 25% { transform: translate(var(--w), 25vh); } 50% { transform: translate(0, 50vh); } 75% { transform: translate(calc(var(--w) * -1), 75vh); } 100% { transform: translate(0, 105vh); } }
+body.xmas { --bg1: #06122e; --bg2: #0f3b3a; }
+body.xmas .tagline::after { content: " · Frohe Weihnachten! 🎁"; }
+.xm-lights { display: none; }
+body.xmas .xm-lights { display: block; position: absolute; left: 4%; right: 4%; height: calc(var(--cell) * .42); z-index: 3; pointer-events: none;
+  background: radial-gradient(circle at 50% 70%, #ef4444 0 22%, transparent 24%) 0 0 / calc(var(--cell) * .9) 100% repeat-x,
+    radial-gradient(circle at 50% 70%, #facc15 0 22%, transparent 24%) calc(var(--cell) * .3) 0 / calc(var(--cell) * .9) 100% repeat-x,
+    radial-gradient(circle at 50% 70%, #22c55e 0 22%, transparent 24%) calc(var(--cell) * .6) 0 / calc(var(--cell) * .9) 100% repeat-x;
+  animation: xmBlink 1.8s steps(2) infinite; filter: drop-shadow(0 0 4px rgba(255,255,255,.6)); }
+body.xmas .xm-lights::before { content: ""; position: absolute; left: 0; right: 0; top: 18%; height: 60%; border-top: 2px solid #14532d; border-radius: 50%; }
+.xm-lights.top { top: 1%; } .xm-lights.bottom { bottom: 1%; transform: scaleY(-1); animation-delay: .9s !important; }
+@keyframes xmBlink { 50% { filter: brightness(1.6) drop-shadow(0 0 7px #fff); } }
+@media (prefers-reduced-motion: reduce) { #snow { display: none; } .xm-lights { animation: none !important; } }

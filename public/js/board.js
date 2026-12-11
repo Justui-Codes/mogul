@@ -117,7 +117,7 @@ export const board = {
       <div class="title logo" aria-label="Mogul">${logoSvg()}</div>
       <div class="deck chest"><i></i><i></i><i></i><b><span><em>${CHEST_SVG}</em>Gemeinschafts&shy;feld</span></b></div>
       <div class="deck chance"><i></i><i></i><i></i><b><span><em class="qm">?</em>Ereignis&shy;feld</span></b></div>
-      <div class="pot" id="pot"></div>`;
+      <div class="pot" id="pot"></div><div class="xm-lights top"></div><div class="xm-lights bottom"></div>`;
     grid.appendChild(center);
     this.centerEl = center;
     mountCity(center);
