@@ -372,7 +372,7 @@ async function handleApi(req, res, url) {
     if (!ev) return fail(res, 'Ungültige Signatur.', 400);
     if (ev.type === 'checkout.session.completed' || ev.type === 'checkout.session.async_payment_succeeded') {
       const o = ev.data?.object || {};
-      if (o.payment_status === 'paid' && o.metadata?.acc && o.metadata?.item) ACC.grantPaid(o.metadata.acc, o.metadata.item, o.id);
+      if (o.payment_status === 'paid' && o.metadata?.acc && o.metadata?.item) ACC.grantPaid(o.metadata.to || o.metadata.acc, o.metadata.item, o.id, o.metadata.acc);
     }
     return json(res, 200, { received: true });
   }
@@ -398,17 +398,26 @@ async function handleApi(req, res, url) {
       if (route === '/api/auth/logout') { ACC.logout(a, body.token); return json(res, 200, { ok: true }); }
       if (route === '/api/auth/password') { await ACC.changePassword(a, body.old, body.password); return json(res, 200, { ok: true }); }
       if (route === '/api/me') return json(res, 200, { doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
-      if (route === '/api/me/pay') { if (!rateOk(person(a.code), 20)) return fail(res, 'Bitte warte kurz.', 429); return json(res, 200, await PAY.createCheckout(a, String(body.cat || ''), String(body.id || ''), PAY.baseUrl(req))); }
+      if (route === '/api/me/pay') { if (!rateOk(person(a.code), 20)) return fail(res, 'Bitte warte kurz.', 429); return json(res, 200, await PAY.createCheckout(a, String(body.cat || ''), String(body.id || ''), PAY.baseUrl(req), body.to ? ACC.giftTarget(a, body.to) : null)); }
+      if (route === '/api/me/gift') { if (!rateOk(person(a.code), 30)) return fail(res, 'Bitte warte kurz.', 429); const r = ACC.giftBuy(a, body); return json(res, 200, { ...r, doc: ACC.pubDoc(a), seal: ACC.sealOf(a) }); }
+      if (route === '/api/me/giftcheck') return json(res, 200, ACC.giftOwns(a, body.to, body.key));
       if (route === '/api/me/paid') {
         const s = await PAY.lookupSession(body.session);
         if (!s.paid) return json(res, 200, { ok: false, msg: 'Die Zahlung ist noch nicht abgeschlossen.' });
         if (s.acc !== a.id) return fail(res, 'Diese Zahlung gehört zu einem anderen Konto.', 403);
-        const g = ACC.grantPaid(s.acc, s.item, s.id);
-        return json(res, 200, { ok: g.ok, item: s.item, name: g.it?.name, again: !!g.again, doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
+        const g = ACC.grantPaid(s.to || s.acc, s.item, s.id, s.acc);
+        return json(res, 200, { ok: g.ok, item: s.item, name: g.it?.name, again: !!g.again, gift: s.to ? (ACC.accountById(s.to)?.name || 'deinem Freund') : null, doc: ACC.pubDoc(a), seal: ACC.sealOf(a) });
       }
       if (route === '/api/dm/list') return json(res, 200, ACC.dmOverview(a));
       if (route === '/api/polls/vote') return json(res, 200, ACC.pollVote(a, body));
       if (route === '/api/dm/thread') return json(res, 200, { list: ACC.dmThread(a, body.with) });
+      if (route === '/api/dm/state') {
+        // Vorschlag: sehen, ob der andere gerade im Chat ist oder schreibt (nur an Freunde, nichts wird gespeichert)
+        const to = String(body.to || '').toUpperCase(), s = String(body.s || '');
+        if (!['open', 'typing', 'closed'].includes(s) || !a.friends.some((f) => f.code === to)) return fail(res, 'Ungültig.');
+        pushTo(to, { t: 'dmstate', from: a.code, s });
+        return json(res, 200, { ok: true });
+      }
       if (route === '/api/dm/send') {
         const { m, target } = ACC.dmSend(a, body);
         pushTo(target.code, { t: 'dm', m, from: { code: a.code, name: a.name, avatar: a.avatar }, n: ACC.dmUnread(target) });
@@ -510,6 +519,8 @@ async function handleApi(req, res, url) {
     if (s.chatRate.length >= 6) return fail(res, 'Nicht so schnell – warte kurz.', 429);
     const text = String(body.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
     if (!text) return fail(res, 'Leere Nachricht.');
+    const stk = /^\[sticker:([a-z0-9]+)\]$/.exec(text); // Sticker nur, wenn das Konto ihn gekauft hat
+    if (stk) { const acc = s.pcode && ACC.findCode(s.pcode); if (!acc || !acc.owned.includes('sticker:' + stk[1])) return fail(res, 'Diesen Sticker musst du erst im Shop kaufen.', 403); }
     s.chatRate.push(now);
     room.chat ||= [];
     const m = { id: (room.chatSeq = (room.chatSeq || 0) + 1), at: now, i: me, name: s.name, admin: !!s.admin, color: s.color, token: s.token, avatar: s.avatar || null, text };

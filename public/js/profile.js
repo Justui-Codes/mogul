@@ -194,9 +194,22 @@ function markMigrated(id) {
 
 // Truhe (Beta): der Server zieht, das Gerät übernimmt den neuen Stand
 // Echtgeld-Kauf (nur geheime Figuren): Bezahlseite holen bzw. nach der Rückkehr freischalten
-export async function payCheckout(id, cat, item) {
+export async function payCheckout(id, cat, item, to = null) {
   const e = entry(id); if (!e) throw new Error('Kein Konto.');
-  return api('api/me/pay', { token: e.token, cat, id: item });
+  return api('api/me/pay', { token: e.token, cat, id: item, ...(to ? { to } : {}) });
+}
+// Geschenk mit Talern: der Server bucht ab und gibt es dem Freund
+export async function giftBuy(id, to, cat, item) {
+  const e = entry(id); if (!e) throw new Error('Kein Konto.');
+  await flush().catch(() => {});
+  const r = await api('api/me/gift', { token: e.token, to, cat, id: item });
+  if (r.seal) e.seal = r.seal;
+  rebase(e, r.doc);
+  return r;
+}
+export async function giftCheck(id, to, key) {
+  const e = entry(id); if (!e) throw new Error('Kein Konto.');
+  return api('api/me/giftcheck', { token: e.token, to, key });
 }
 export async function payConfirm(session) {
   const ids = [load().active, ...load().list.map((x) => x.id)];

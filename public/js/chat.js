@@ -2,6 +2,7 @@
 import { h, toast, notify } from './dom.js';
 import { TOKENS } from './data.js';
 import { sfx } from './sfx.js';
+import { openStickers, stickerEl, stickerOf } from './sticker.js';
 
 const QUICK = ['👍', '😂', '😮', '😡', '🎉', '💸', '🏠', 'GG!', 'Glück gehabt!', 'Nicht schon wieder 😩'];
 const C = { session: null, me: -1, msgs: [], unread: 0, open: false, root: null, list: null, input: null, badge: null, inline: null, ilist: null, iinput: null };
@@ -16,7 +17,7 @@ function build() {
   const panel = h('div', { class: 'chat-panel' },
     h('div', { class: 'chat-head' }, h('b', {}, '💬 Chat'), h('button', { class: 'icon-btn sm', onclick: () => toggle(false) }, '✕')),
     C.list,
-    h('div', { class: 'chat-quick' }, QUICK.map((q) => h('button', { onclick: () => send(q) }, q))),
+    h('div', { class: 'chat-quick' }, h('button', { class: 'stk-btn', title: 'Sticker', onclick: () => openStickers((t) => send(t)) }, '🏷️'), QUICK.map((q) => h('button', { onclick: () => send(q) }, q))),
     h('div', { class: 'chat-send' }, C.input, h('button', { class: 'btn sm good', onclick: () => send() }, 'Senden')));
   C.root = h('div', { class: 'chat' }, panel, fab);
   document.body.append(C.root);
@@ -26,7 +27,7 @@ function row(m) {
   const mine = m.i === C.me;
   return h('div', { class: 'cmsg' + (mine ? ' me' : '') },
     h('div', { class: 'cav', style: `--c:${m.color}` }, m.avatar || tok(m.token).emoji),
-    h('div', { class: 'cbody' }, h('small', {}, mine ? 'Du' : m.name, m.admin ? h('span', { class: 'admintag' }, '🛠 Admin') : null, ' · ', time(m.at)), h('div', { class: 'ctext' }, m.text)));
+    h('div', { class: 'cbody' }, h('small', {}, mine ? 'Du' : m.name, m.admin ? h('span', { class: 'admintag' }, '🛠 Admin') : null, ' · ', time(m.at)), stickerOf(m.text) ? stickerEl(stickerOf(m.text)) : h('div', { class: 'ctext' }, m.text)));
 }
 function draw() {
   if (!C.list) return;
@@ -62,7 +63,7 @@ export function lobbyBox() {
     C.inline = h('div', { class: 'lobby-chat' },
       h('div', { class: 'chat-head' }, h('b', {}, '💬 Chat im Warteraum')),
       C.ilist,
-      h('div', { class: 'chat-quick' }, QUICK.map((q) => h('button', { onclick: () => send(q) }, q))),
+      h('div', { class: 'chat-quick' }, h('button', { class: 'stk-btn', title: 'Sticker', onclick: () => openStickers((t) => send(t)) }, '🏷️'), QUICK.map((q) => h('button', { onclick: () => send(q) }, q))),
       h('div', { class: 'chat-send' }, C.iinput, h('button', { class: 'btn sm good', onclick: () => send(undefined, C.iinput) }, 'Senden')));
   }
   C.unread = 0;
@@ -84,7 +85,7 @@ export function attach(session) {
       if (C.msgs.length > 80) C.msgs.shift();
       if (!C.open && !inlineShown() && m.i !== C.me) {
         C.unread++; sfx.pop();
-        notify({ icon: '💬', title: `${m.name} im Spiel-Chat`, text: m.text.length > 80 ? m.text.slice(0, 80) + '…' : m.text, onclick: () => toggle(true) });
+        notify({ icon: '💬', title: `${m.name} im Spiel-Chat`, text: stickerOf(m.text) ? '🏷️ hat einen Sticker geschickt' : m.text.length > 80 ? m.text.slice(0, 80) + '…' : m.text, onclick: () => toggle(true) });
       }
     }
     if (inlineShown()) { const last = list[list.length - 1]; if (last && last.i !== C.me) sfx.pop(); }

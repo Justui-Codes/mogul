@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repair, applyOp, sanitizeOp, levelOf, xpForLevel, START_COINS, cleanName, isFriendCode, allPaidItems, emptyStats, itemOf, STAT_KEYS, chestReady, chestRoll, chestApply, CHEST_TIERS } from './public/js/progress.js';
+import { repair, applyOp, sanitizeOp, levelOf, xpForLevel, START_COINS, cleanName, isFriendCode, allPaidItems, emptyStats, itemOf, owns, CATALOG, STAT_KEYS, chestReady, chestRoll, chestApply, CHEST_TIERS } from './public/js/progress.js';
 import { AVATARS, TOKENS } from './public/js/data.js';
 
 const accounts = new Map();   // id → Konto
@@ -134,6 +134,8 @@ export function dmSend(a, b) {
   const to = String(b.to || '').toUpperCase();
   const text = String(b.text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 500);
   if (!text) throw new Error('Nachricht ist leer.');
+  const stk = /^\[sticker:([a-z0-9]+)\]$/.exec(text);
+  if (stk && !a.owned.includes('sticker:' + stk[1])) throw new Error('Diesen Sticker musst du erst im Shop kaufen.');
   if (to === a.code) throw new Error('Das bist du selbst 😉');
   const t = findCode(to); if (!t) throw new Error('Diesen Spieler gibt es nicht.');
   if (!a.friends.some((f) => f.code === to)) throw new Error('Du kannst nur deinen Freunden schreiben.');
@@ -521,20 +523,45 @@ export async function changePassword(a, oldPw, newPw) {
 }
 
 // Echtgeld-Kauf (Stripe): Gegenstand freischalten. ref = Stripe-Sitzung, damit nichts doppelt gebucht wird.
-export function grantPaid(id, key, ref) {
+export function grantPaid(id, key, ref, fromId) {
   const a = accounts.get(id); if (!a) return { ok: false, msg: 'Konto nicht gefunden.' };
+  const from = fromId && fromId !== id ? accounts.get(fromId) : null;
   const [cat, item] = String(key).split(':'); const it = itemOf(cat, item);
-  if (!it?.secret) return { ok: false, msg: 'Unbekannter Gegenstand.' };
+  if (!it?.eur) return { ok: false, msg: 'Unbekannter Gegenstand.' };
   a.paid ||= [];
   if (a.paid.some((x) => x.ref === ref)) return { ok: true, a, it, again: true };
-  a.paid.push({ ref, key, eur: it.eur, at: Date.now() });
+  a.paid.push({ ref, key, eur: it.eur, at: Date.now(), ...(from ? { from: from.code } : {}) });
   if (!a.owned.includes(key)) a.owned.push(key);
-  if (cat === 'token') a.token = item;
-  save(a); hooks.changed(a); hooks.gift(a, 0, `🎁 Geheime Figur freigeschaltet: ${it.name}!`);
-  console.log(`💶 Echtgeld-Kauf: ${key} (${it.eur / 100} €) für Konto ${a.code}`);
+  if (cat === 'token' && !from) a.token = item;
+  save(a); hooks.changed(a);
+  hooks.gift(a, 0, from ? `🎁 ${from.name} hat dir ${it.secret ? `eine geheime Figur geschenkt: ${it.name}` : `„${it.name}“ geschenkt`}!` : it.secret ? `🎁 Geheime Figur freigeschaltet: ${it.name}!` : `🎁 Freigeschaltet: ${it.name}!`);
+  if (from) { from.paid ||= []; from.paid.push({ ref, key, eur: it.eur, at: Date.now(), to: a.code }); save(from); }
+  console.log(`💶 Echtgeld-Kauf: ${key} (${it.eur / 100} €) für Konto ${a.code}${from ? ` (Geschenk von ${from.code})` : ''}`);
   return { ok: true, a, it };
 }
 export const accountById = (id) => accounts.get(id) || null;
+
+// Geschenke: neu im Shop gekauft und direkt einem Freund gegeben (eigene Sachen kann man nicht weitergeben)
+const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
+export function giftTarget(a, code) {
+  const t = findCode(String(code || '').trim().toUpperCase());
+  if (!t || t.id === a.id || !a.friends.some((f) => f.code === t.code)) throw bad('Du kannst nur deinen Freunden etwas schenken.');
+  return t;
+}
+export function giftBuy(a, b) {
+  const t = giftTarget(a, b.to);
+  const cat = String(b.cat || ''), id = String(b.id || ''), it = itemOf(cat, id), key = `${cat}:${id}`;
+  if (!it || !(it.price > 0)) throw bad('Das kann man nicht verschenken.');
+  if (it.eur) throw bad('Das wird über die Bezahlseite verschenkt.');
+  if (t.owned.includes(key)) throw bad(`${t.name} hat das schon.`, 409);
+  if (a.coins < it.price) throw bad(`Dir fehlen noch ${it.price - a.coins} Taler.`);
+  a.coins -= it.price; t.owned.push(key);
+  save(a); save(t); hooks.changed(a); hooks.changed(t);
+  hooks.gift(t, 0, `🎁 ${a.name} hat dir „${it.name}“ geschenkt!`);
+  return { ok: true, to: t.name, name: it.name };
+}
+// Was hat ein Freund schon? (nur Schlüssel – für die Geschenk-Auswahl)
+export function giftOwns(a, code, key) { const t = giftTarget(a, code); const [cat, id] = String(key).split(':'); return { has: owns(t, cat, id) }; }
 
 // Änderungen vom Browser anwenden. Liefert je Änderung einen Fehlertext oder null.
 // Truhe (Beta): einmal pro Tag, Zufall nur hier auf dem Server
@@ -657,7 +684,19 @@ export async function admin(me, b, online) {
       const d = Math.trunc(+b.delta); const lvl = Math.max(1, Math.min(200, levelOf(a.xp) + d));
       a.xp = xpForLevel(lvl); break;
     }
-    case 'unlock': a.owned = [...new Set([...allPaidItems(), ...a.owned.filter((x) => itemOf(...x.split(':'))?.secret)])]; hooks.gift(a, 0, 'Alle Gegenstände freigeschaltet'); break;
+    case 'unlockPaid': {
+      const keys = Object.entries(CATALOG).flatMap(([cat, c]) => c.items.filter((i) => i.eur).map((i) => `${cat}:${i.id}`));
+      a.owned = [...new Set([...a.owned, ...keys])]; hooks.gift(a, 0, '🎁 Alle Echtgeld-Sachen wurden für dich freigeschaltet!'); break;
+    }
+    case 'paidItem': {
+      const [cat, id] = String(b.key || '').split(':'); const it = itemOf(cat, id);
+      if (!it?.eur) throw new Error('Unbekannter Echtgeld-Artikel.');
+      const key = `${cat}:${id}`;
+      if (b.on) { if (!a.owned.includes(key)) { a.owned.push(key); hooks.gift(a, 0, `🎁 Freigeschaltet: ${it.name}!`); } }
+      else { a.owned = a.owned.filter((x) => x !== key); if (cat === 'token' && a.token === id) a.token = 'car'; }
+      break;
+    }
+    case 'unlock': a.owned = [...new Set([...allPaidItems(), ...a.owned.filter((x) => itemOf(...x.split(':'))?.eur)])]; hooks.gift(a, 0, 'Alle Gegenstände freigeschaltet'); break;
     case 'reset':
       Object.assign(a, { coins: START_COINS, xp: 0, stats: emptyStats(), owned: [], history: [], done: [], token: 'car', equip: { skin: 'silver', board: 'classic', table: 'wood', dice: 'white' } });
       break;

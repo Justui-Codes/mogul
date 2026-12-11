@@ -1,6 +1,7 @@
 // Spielbrett: DOM-Aufbau, Besitzer-Marken, Häuser, Spielfiguren und deren Hüpf-Animationen
 import { mountCity } from './city.js';
 import { tokArt, hasArt } from './tokart.js';
+import { logoSvg } from './logo.js';
 import { TILES, GROUPS, TOKENS, fmt } from './data.js';
 import { speed, sleep, rand, dust } from './fx.js';
 import { sfx } from './sfx.js';
@@ -113,7 +114,7 @@ export const board = {
     const center = document.createElement('div');
     center.className = 'center';
     center.innerHTML = `<div class="slot chest-slot"></div><div class="slot chance-slot"></div>
-      <div class="title"><span>MOGUL</span></div>
+      <div class="title logo" aria-label="Mogul">${logoSvg()}</div>
       <div class="deck chest"><i></i><i></i><i></i><b><span><em>${CHEST_SVG}</em>Gemeinschafts&shy;feld</span></b></div>
       <div class="deck chance"><i></i><i></i><i></i><b><span><em class="qm">?</em>Ereignis&shy;feld</span></b></div>
       <div class="pot" id="pot"></div>`;

@@ -1,4 +1,4 @@
-// Echtgeld-Käufe über Stripe Checkout (nur für die geheimen Figuren).
+// Echtgeld-Käufe über Stripe Checkout (geheime Figuren, Sticker – auch als Geschenk an Freunde).
 // Einrichtung in /etc/mogul.env:
 //   STRIPE_SECRET_KEY=sk_live_…   (oder sk_test_… zum Ausprobieren)
 //   STRIPE_WEBHOOK_SECRET=whsec_… (optional – nur nötig, wenn Stripe den Server direkt erreichen kann)
@@ -34,19 +34,21 @@ export function baseUrl(req) {
 }
 
 // Bezahlseite für eine geheime Figur anlegen. Name der Figur bleibt geheim (auch auf der Quittung).
-export async function createCheckout(a, cat, id, base) {
+export async function createCheckout(a, cat, id, base, to = null) {
   if (!payReady()) { const e = new Error('Die Bezahlung ist auf diesem Server noch nicht eingerichtet.'); e.status = 503; throw e; }
   const it = itemOf(cat, id);
-  if (!it?.secret || !Number.isInteger(it.eur)) { const e = new Error('Diese Figur gibt es nicht.'); e.status = 400; throw e; }
-  if (a.owned.includes(`${cat}:${id}`)) { const e = new Error('Die Figur gehört dir schon.'); e.status = 409; throw e; }
+  if (!it?.eur || !Number.isInteger(it.eur)) { const e = new Error('Diesen Artikel gibt es nicht.'); e.status = 400; throw e; }
+  if (!to && a.owned.includes(`${cat}:${id}`)) { const e = new Error('Das gehört dir schon.'); e.status = 409; throw e; }
+  if (to && to.owned.includes(`${cat}:${id}`)) { const e = new Error(`${to.name} hat das schon.`); e.status = 409; throw e; }
+  const gift = to ? { 'metadata[to]': to.id, 'payment_intent_data[metadata][to]': to.id } : {};
   const nr = { xtree: 1, snowman: 2, santa: 3 }[id] || 1;
   const s = await stripe('POST', '/checkout/sessions', {
     mode: 'payment',
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(it.eur),
-    'line_items[0][price_data][product_data][name]': `Mogul – Geheime Figur Nr. ${nr}`,
-    'line_items[0][price_data][product_data][description]': 'Digitale Spielfigur für dein Mogul-Konto. Wird sofort nach der Zahlung freigeschaltet.',
+    'line_items[0][price_data][product_data][name]': (to ? '🎁 Geschenk: ' : '') + (it.secret ? `Mogul – Geheime Figur Nr. ${nr}` : `Mogul – ${cat === 'sticker' ? 'Sticker' : 'Artikel'}: ${it.name}`),
+    'line_items[0][price_data][product_data][description]': 'Digitaler Inhalt für dein Mogul-Konto. Wird sofort nach der Zahlung freigeschaltet.',
     client_reference_id: a.id,
     'metadata[acc]': a.id,
     'metadata[item]': `${cat}:${id}`,
@@ -55,6 +57,7 @@ export async function createCheckout(a, cat, id, base) {
     success_url: `${base}/?bezahlt={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/?abgebrochen=1`,
     locale: 'de',
+    ...gift,
   });
   return { url: s.url, id: s.id };
 }
@@ -64,7 +67,7 @@ export async function lookupSession(sid) {
   if (!payReady()) { const e = new Error('Die Bezahlung ist auf diesem Server noch nicht eingerichtet.'); e.status = 503; throw e; }
   if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(String(sid))) { const e = new Error('Ungültige Zahlung.'); e.status = 400; throw e; }
   const s = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(sid));
-  return { paid: s.payment_status === 'paid' && s.status === 'complete', acc: s.metadata?.acc, item: s.metadata?.item, id: s.id };
+  return { paid: s.payment_status === 'paid' && s.status === 'complete', acc: s.metadata?.acc, to: s.metadata?.to || null, item: s.metadata?.item, id: s.id };
 }
 
 // Webhook von Stripe prüfen (Signatur „Stripe-Signature: t=…,v1=…“, höchstens 5 Minuten alt)

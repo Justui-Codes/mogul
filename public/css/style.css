@@ -1715,3 +1715,45 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 @keyframes saSack { 50% { transform: rotate(5deg) translateY(-2%); } }
 @keyframes saBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 @media (prefers-reduced-motion: reduce) { .tart, .tart * { animation: none !important; } }
+
+/* ───── 1.6.2: Mogul-Logo in der Brettmitte, Sticker, Verschenken ───── */
+.center .title.logo { width: calc(var(--cell) * 3.3); aspect-ratio: 1; transform: translate(-50%, -50%); z-index: 2; filter: drop-shadow(0 calc(var(--cell) * .12) calc(var(--cell) * .18) rgba(0,0,0,.45)); }
+.center .title.logo .mlogo { display: block; width: 100%; height: 100%; animation: logoFloat 6s ease-in-out infinite; }
+@keyframes logoFloat { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-2.5%) rotate(3deg); } }
+.mlogo .shine { animation: logoShine 5s ease-in-out infinite; }
+@keyframes logoShine { 0%, 60% { transform: translateX(-160px); } 85%, 100% { transform: translateX(160px); } }
+.stk { width: 92px; height: 92px; flex: none; }
+.stk .mlogo { width: 100%; height: 100%; display: block; animation: stkPop .5s cubic-bezier(.3,1.6,.5,1) both, logoFloat 5s ease-in-out .5s infinite; }
+@keyframes stkPop { from { transform: scale(.3) rotate(-25deg); opacity: 0; } }
+.cmsg .stk, .chat-row .stk { margin: 2px 0; }
+.dm-msg .bub.stkbub { background: none !important; padding: 0; }
+.sprev .stk { width: 78%; height: auto; aspect-ratio: 1; }
+.sprev.big .stk { width: 130px; height: 130px; }
+.stk-btn { background: linear-gradient(135deg, #f5c542, #d4931a) !important; color: #3a2400 !important; }
+.stk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 10px; }
+.stk-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.07); text-align: center; }
+.stk-item.locked .stk { filter: saturate(.85); }
+.stk-item .stk-buy { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.stk-item small { opacity: .8; }
+.rtag.r-premium { background: linear-gradient(135deg, #f5c542, #22c55e); color: #10240f; }
+.sitem.r-premium { box-shadow: inset 0 0 0 2px rgba(245,197,66,.55); }
+.giftmode-btn { border: 0; border-radius: 99px; padding: 7px 14px; font: inherit; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ec4899, #8b5cf6); cursor: pointer; }
+.giftmode-btn.on { background: #fff; color: #8b2bd6; box-shadow: 0 0 0 3px #ec4899; }
+.tag.gift { background: linear-gradient(135deg, #ec4899, #8b5cf6); color: #fff; display: inline-flex; align-items: center; gap: 4px; }
+.gift-friends { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; max-height: 210px; overflow-y: auto; }
+.gfr { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 99px; padding: 5px 12px 5px 5px; font: inherit; font-weight: 700; color: inherit; background: rgba(255,255,255,.1); cursor: pointer; }
+.gfr.on { background: linear-gradient(135deg, #ec4899, #8b5cf6); color: #fff; }
+.gift-state { min-height: 1.3em; }
+.paidlist { margin-top: 4px; }
+.mlogo .wins { animation: logoWin 3.2s ease-in-out infinite; }
+@keyframes logoWin { 0%, 100% { opacity: 1; } 45% { opacity: .55; } 55% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mlogo, .mlogo * { animation: none !important; } }
+/* Nachrichten: sehen, ob der Freund im Chat ist oder schreibt */
+.dm-who { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.dm-status { font-size: .78em; font-weight: 700; color: #86efac; min-height: 1em; }
+.dm-status.typing { color: #fcd34d; animation: dmTyping 1.2s ease-in-out infinite; }
+@keyframes dmTyping { 50% { opacity: .45; } }
+.dm-ci .dm-live { color: #fcd34d; font-weight: 800; opacity: 1; }
+.dm-ci .dm-live:empty { display: none; }
+.dm-conv.live .dm-live:not(:empty) + .dm-prev { display: none; }
+.dm-conv.live .avatar, .dm-conv.live > :first-child { box-shadow: 0 0 0 2px #22c55e; border-radius: 50%; }

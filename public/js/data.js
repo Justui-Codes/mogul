@@ -259,6 +259,10 @@ export const DICE = [
   { id: 'mogul',    name: 'Mogul-Imperial', price: 100000, desc: 'Schwarzgold mit Glanz – der ultimative Flex' },
 ];
 // Seltenheit nach Preis
+// Sticker für Chat und Nachrichten – gegen Echtgeld, mit Vorschau im Shop
+export const STICKERS = [
+  { id: 'logo', name: 'Mogul-Logo', price: SECRET, eur: 99, desc: 'Unser offizielles Logo als Sticker – für den Spiel-Chat und deine Nachrichten' },
+];
 export const RARITY = [
   { id: 'free', name: 'Standard', min: 0 }, { id: 'common', name: 'Gewöhnlich', min: 1 }, { id: 'rare', name: 'Selten', min: 1500 },
   { id: 'epic', name: 'Episch', min: 5000 }, { id: 'legend', name: 'Legendär', min: 20000 }, { id: 'myth', name: 'Mythisch', min: 60000 },

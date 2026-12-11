@@ -3,8 +3,19 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.6.1';
+export const VERSION = '1.7.0';
 export const UPDATES = [
+  {
+    v: '1.7.0', name: 'Geschenke-Update', icon: '🎁', date: 'Dezember 2026',
+    intro: 'Mogul hat ein eigenes Logo – und ihr könnt euch jetzt gegenseitig etwas schenken.',
+    items: [
+      ['🪙', 'Unser Logo', 'In der Mitte des Spielbretts glänzt jetzt das neue Mogul-Logo: eine goldene Münze mit Zylinder, Häuser-M und rotem Banner.'],
+      ['🏷️', 'Logo-Sticker', 'Das Logo gibt es als animierten Sticker für 0,99 € im Shop (neuer Reiter „Sticker“). Die Vorschau siehst du vorher. Gekauft schickst du ihn mit dem 🏷️-Knopf im Spiel-Chat und in Nachrichten.'],
+      ['🎁', 'Verschenken', 'Im Shop gibt es den Knopf „🎁 Verschenken“: Such etwas aus, wähle einen Freund – es wird neu gekauft und landet direkt bei ihm. Du musst es selbst nicht haben, und deine eigenen Sachen behältst du. Was dein Freund schon hat, kannst du ihm nicht schenken.'],
+      ['✍️', 'Wer ist im Chat?', 'In den Nachrichten siehst du jetzt, ob dein Freund gerade im Chat mit dir ist (👀) oder schreibt (✍️ schreibt …). Ein Vorschlag aus der Community – danke!'],
+      ['💶', 'Auch Echtgeld-Sachen', 'Auch Sticker und geheime Figuren kann man verschenken – was drin ist, sieht nur der Beschenkte.'],
+    ],
+  },
   {
     v: '1.6.1', name: '', icon: '❓', date: 'Dezember 2026',
     intro: 'Die geheimen Figuren sind jetzt noch besonderer.',

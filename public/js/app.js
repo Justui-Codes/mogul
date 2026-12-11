@@ -11,9 +11,10 @@ import * as chat from './chat.js';
 import { openFeedback, fb } from './feedback.js';
 import { openLeaderboard } from './leaderboard.js';
 import { openChest } from './chest.js';
-import { openMessages, refreshUnread, onIncoming, DM } from './dm.js';
+import { openMessages, refreshUnread, onIncoming, onDmState, DM } from './dm.js';
 import { openPolls, refreshPolls, onPoll, POLLS } from './polls.js';
 import { openUpdates, hasNew, VERSION, UPDATES } from './updates.js';
+import { stickerHtml } from './logo.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
 const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
@@ -475,13 +476,16 @@ async function shareCode(p) {
 
 // ═════════════════════════ Shop ═════════════════════════
 
-const SV = { cat: 'token', filter: 'all' };
+const SV = { cat: 'token', filter: 'all', gift: false };
+const PREMIUM = { id: 'premium', name: '💶 Premium' };
+const rarOf = (it) => (it.eur && !it.secret ? PREMIUM : rarityOf(it.price));
 function preview(cat, it, p) {
   switch (cat) {
     case 'token': return pawn(it.id, p.equip.skin, it.color);
     case 'skin': return pawn(p.token, it.id, tokOf(p.token).color);
     case 'board': return h('div', { class: `bprev brd-${it.id}` }, Array.from({ length: 9 }, (_, i) => h('i', { class: i === 4 ? 'c' : '' }, i === 4 ? h('span', {}, 'M') : null)));
     case 'table': return h('div', { class: `tprev tbl-${it.id}` });
+    case 'sticker': return h('div', { class: 'stk', html: stickerHtml(it.id) });
     case 'dice': return h('div', { class: `dprev dice-${it.id}` }, h('div', { class: 'face' }, [1, 3, 5, 7, 9].map((c) => h('b', { style: `grid-area:${Math.ceil(c / 3)}/${((c - 1) % 3) + 1}` }))));
     default: return h('div');
   }
@@ -513,6 +517,7 @@ function renderShop(cat) {
   const seg = (k, label) => h('button', { class: SV.filter === k ? 'on' : '', onclick: () => { SV.filter = k; sfx.tap(); renderShop(); } }, label);
   sheet.append(h('div', { class: 'shop-bar' },
     h('div', { class: 'seg' }, seg('all', 'Alle'), seg('afford', '💰 Leistbar'), seg('own', '✓ Meine'), seg('top', '🔥 Legendär+')),
+    h('button', { class: 'giftmode-btn' + (SV.gift ? ' on' : ''), onclick: () => { if (!SV.gift && !A.server) return needServer(); SV.gift = !SV.gift; sfx.tap(); renderShop(); } }, SV.gift ? '✓ Verschenken an' : '🎁 Verschenken'),
     h('div', { class: 'prog' }, `📦 Sammlung: ${have} / ${all.length}`)));
   const items = [...C.items].sort((x, y) => x.price - y.price).filter((it) => {
     const own = PF.owns(p, SV.cat, it.id);
@@ -520,11 +525,12 @@ function renderShop(cat) {
   });
   let lastR = null, grid = null;
   for (const it of items) {
-    const own = PF.owns(p, SV.cat, it.id), on = equipped(p, SV.cat, it.id), r = rarityOf(it.price);
-    if (r.id !== lastR) { lastR = r.id; sheet.append(h('div', { class: 'shop-sec' }, h('span', { class: `rtag r-${r.id}` }, r.name), r.id === 'secret' ? h('small', { class: 'sec-hint' }, 'Nur mit Echtgeld – was es ist, siehst du erst nach dem Kauf') : null)); grid = h('div', { class: 'sgrid' }); sheet.append(grid); }
-    if (it.secret && !own) {
+    const own = PF.owns(p, SV.cat, it.id), on = equipped(p, SV.cat, it.id), r = rarOf(it);
+    if (SV.gift && !(it.price > 0)) continue; // Standard-Sachen hat jeder schon
+    if (r.id !== lastR) { lastR = r.id; sheet.append(h('div', { class: 'shop-sec' }, h('span', { class: `rtag r-${r.id}` }, r.name), r.id === 'secret' ? h('small', { class: 'sec-hint' }, 'Nur mit Echtgeld – was es ist, siehst du erst nach dem Kauf') : r.id === 'premium' ? h('small', { class: 'sec-hint' }, 'Nur mit Echtgeld') : null)); grid = h('div', { class: 'sgrid' }); sheet.append(grid); }
+    if (it.secret && (!own || SV.gift)) {
       // Geheim: keine Vorschau, kein Name – nur ein Fragezeichen und der Preis
-      grid.append(h('button', { class: 'sitem r-secret secret', onclick: () => secretBuy(SV.cat, it) },
+      grid.append(h('button', { class: 'sitem r-secret secret', onclick: () => (SV.gift ? giftFlow(SV.cat, it) : payBuy(SV.cat, it)) },
         h('div', { class: 'sprev' }, h('div', { class: 'secretq' }, h('span', {}, '?'))),
         h('b', {}, 'Geheime Figur'), h('small', {}, 'Streng geheim – Überraschung!'),
         h('div', { class: 'sfoot' }, h('span', { class: 'eur' }, eurText(it.eur)))));
@@ -535,39 +541,77 @@ function renderShop(cat) {
       h('div', { class: 'sprev' }, preview(SV.cat, it, p)),
       h('b', {}, it.name),
       it.desc ? h('small', {}, it.desc) : null,
-      h('div', { class: 'sfoot' }, on ? h('span', { class: 'tag on' }, '✓ Ausgewählt') : own ? h('span', { class: 'tag' }, 'Auswählen') : coinsEl(it.price))));
+      h('div', { class: 'sfoot' }, SV.gift ? h('span', { class: 'tag gift' }, '🎁 ', it.eur ? eurText(it.eur) : coinsEl(it.price)) : on ? h('span', { class: 'tag on' }, '✓ Ausgewählt') : own ? h('span', { class: 'tag' }, SV.cat === 'sticker' ? '✓ Gehört dir' : 'Auswählen') : it.eur ? h('span', { class: 'eur' }, eurText(it.eur)) : coinsEl(it.price))));
   }
   if (!items.length) sheet.append(h('div', { class: 'empty', style: 'text-align:center;padding:30px 0;opacity:.8' }, SV.filter === 'afford' ? 'Gerade nichts Neues leistbar – spiel ein paar Runden! 🎲' : 'Nichts da.'));
-  const hint = SV.cat === 'board' || SV.cat === 'table' ? 'Brett und Tisch siehst du auf deinem Gerät.' : SV.cat === 'dice' ? '🎲 Deine Würfel sehen alle Mitspieler, wenn du würfelst!' : 'Deine Figur und ihre Oberfläche sehen auch deine Mitspieler.';
+  const hint = SV.gift ? '🎁 Tippe auf etwas, um es einem Freund zu schenken. Es wird neu gekauft – deine eigenen Sachen behältst du.' : SV.cat === 'sticker' ? '🏷️ Gekaufte Sticker sendest du mit dem 🏷️-Knopf im Spiel-Chat und in Nachrichten.' : SV.cat === 'board' || SV.cat === 'table' ? 'Brett und Tisch siehst du auf deinem Gerät.' : SV.cat === 'dice' ? '🎲 Deine Würfel sehen alle Mitspieler, wenn du würfelst!' : 'Deine Figur und ihre Oberfläche sehen auch deine Mitspieler.';
   sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, hint));
   el.append(sheet);
   show('setup');
 }
 
 const eurText = (cents) => (cents / 100).toFixed(2).replace('.', ',') + ' €';
-// Geheime Figur kaufen: Hinweise zum digitalen Inhalt, dann weiter zur Stripe-Bezahlseite
-function secretBuy(cat, it) {
+// Echtgeld-Kauf (geheime Figur, Sticker – auch als Geschenk): Hinweise zum digitalen Inhalt, dann weiter zu Stripe
+function payBuy(cat, it, to = null) {
   const p = me();
   if (!A.server) return needServer();
   let agree = false;
+  const label = `${eurText(it.eur)} bezahlen`;
   const go = h('button', { class: 'btn good dim', onclick: async () => {
     if (!agree) { sfx.error(); toast('Bitte bestätige zuerst den Hinweis.', 'err'); return; }
     go.disabled = true; go.textContent = 'Einen Moment …';
     try {
       await PF.flush().catch(() => {});
-      const r = await PF.payCheckout(p.id, cat, it.id);
+      const r = await PF.payCheckout(p.id, cat, it.id, to?.code);
       ls.set('mogul.payBack', A.screen); location.href = r.url;
-    } catch (e) { go.disabled = false; go.textContent = `${eurText(it.eur)} bezahlen`; toast(e.message, 'err'); sfx.error(); }
-  } }, `${eurText(it.eur)} bezahlen`);
+    } catch (e) { go.disabled = false; go.textContent = label; toast(e.message, 'err'); sfx.error(); }
+  } }, label);
+  const what = it.secret ? 'Geheime Figur' : it.name;
   openModal('secret', (card) => card.append(
-    h('div', { class: 'buybox' }, h('div', { class: 'sprev big' }, h('div', { class: 'secretq' }, h('span', {}, '?'))), h('h3', {}, 'Geheime Figur'),
-      h('p', { class: 'sub' }, 'Eine ganz besondere, animierte Figur. Was es ist, erfährst du erst nach dem Kauf.'),
+    h('div', { class: 'buybox' }, h('div', { class: 'sprev big' }, it.secret ? h('div', { class: 'secretq' }, h('span', {}, '?')) : preview(cat, it, p)),
+      h('h3', {}, to ? `🎁 ${what} für ${to.name}` : what),
+      h('p', { class: 'sub' }, it.secret ? (to ? `Eine ganz besondere, animierte Figur – auch du erfährst nicht, was es ist. ${to.name} sieht es beim Auspacken.` : 'Eine ganz besondere, animierte Figur. Was es ist, erfährst du erst nach dem Kauf.') : it.desc || ''),
       h('p', { class: 'sub' }, h('b', {}, eurText(it.eur)), ' · einmalig, kein Abo · sicher bezahlen über Stripe (Karte, Apple Pay, Google Pay …)')),
     h('label', { class: 'agree' }, h('input', { type: 'checkbox', onchange: (e) => { agree = e.target.checked; go.classList.toggle('dim', !agree); } }),
-      h('span', {}, 'Ich möchte, dass die Figur sofort nach der Zahlung freigeschaltet wird, und weiß, dass mein Widerrufsrecht damit erlischt. Bist du unter 18, frag bitte vorher deine Eltern.')),
-    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('secret') }, 'Abbrechen'), go)), { mw: 440 });
+      h('span', {}, `Ich möchte, dass ${to ? 'das Geschenk' : it.secret ? 'die Figur' : 'der Artikel'} sofort nach der Zahlung freigeschaltet wird, und weiß, dass mein Widerrufsrecht damit erlischt. Bist du unter 18, frag bitte vorher deine Eltern.`)),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('secret') }, 'Abbrechen'),
+      to ? null : h('button', { class: 'btn ghost', onclick: () => { closeModal('secret'); giftFlow(cat, it); } }, '🎁 Verschenken'), go)), { mw: 440 });
 }
-// Zurück von Stripe: Zahlung prüfen und die Figur feierlich enthüllen
+// Verschenken: Freund wählen, dann neu kaufen (Taler oder Echtgeld) – der Freund bekommt es direkt
+function giftFlow(cat, it) {
+  const p = me();
+  if (!A.server) return needServer();
+  if (!p.friends.length) { sfx.error(); toast('Füge erst Freunde hinzu – nur Freunden kannst du etwas schenken.', 'err'); return; }
+  const G = { to: null, has: null, busy: false };
+  const pick = async (f) => {
+    G.to = f; G.has = null; sfx.tap(); draw();
+    try { const r = await PF.giftCheck(p.id, f.code, `${cat}:${it.id}`); if (G.to === f) { G.has = r.has; draw(); } } catch (e) { toast(e.message, 'err'); }
+  };
+  const send = async () => {
+    if (!G.to || G.has !== false || G.busy) return;
+    if (it.eur) { closeModal('gift'); return payBuy(cat, it, G.to); }
+    if (p.coins < it.price) { sfx.error(); toast(`Dir fehlen noch ${num(it.price - p.coins)} Taler.`, 'err'); return; }
+    G.busy = true; draw();
+    try {
+      const r = await PF.giftBuy(p.id, G.to.code, cat, it.id);
+      closeModal('gift'); sfx.kaching(); fx.confetti(innerWidth / 2, innerHeight / 2, 60);
+      toast(`🎁 ${r.name} ist bei ${r.to} angekommen!`); renderShop();
+    } catch (e) { G.busy = false; draw(); sfx.error(); toast(e.message, 'err'); }
+  };
+  const draw = () => openModal('gift', (card) => {
+    card.innerHTML = '';
+    card.append(h('div', { class: 'buybox' }, h('div', { class: 'sprev big' }, it.secret ? h('div', { class: 'secretq' }, h('span', {}, '?')) : preview(cat, it, p)),
+      h('h3', {}, `🎁 ${it.secret ? 'Geheime Figur' : it.name} verschenken`),
+      h('p', { class: 'sub' }, 'Wird neu gekauft und direkt verschickt – du musst es selbst nicht haben. Preis: ', h('b', {}, it.eur ? eurText(it.eur) : `${num(it.price)} Taler`))),
+      h('h5', {}, 'An wen?'),
+      h('div', { class: 'gift-friends' }, p.friends.map((f) => h('button', { class: 'gfr' + (G.to === f ? ' on' : ''), onclick: () => pick(f) }, avatar(f.avatar, 'sm'), h('span', {}, f.name || f.code)))),
+      G.to ? h('p', { class: 'sub gift-state' }, G.has === null ? 'Prüfe …' : G.has ? `😕 ${G.to.name} hat das schon – such etwas anderes aus.` : `✓ ${G.to.name} hat das noch nicht.`) : h('p', { class: 'sub gift-state' }, 'Wähle einen Freund.'),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('gift') }, 'Abbrechen'),
+        h('button', { class: 'btn good' + (G.to && G.has === false && !G.busy ? '' : ' dim'), onclick: send }, G.busy ? 'Einen Moment …' : it.eur ? `Weiter (${eurText(it.eur)})` : h('span', {}, coinsEl(it.price), ' Schenken'))));
+  }, { mw: 460 });
+  draw();
+}
+// Zurück von Stripe: Zahlung prüfen und feierlich enthüllen (bzw. Geschenk bestätigen)
 async function paidReturn(session) {
   try {
     let r = null;
@@ -575,23 +619,37 @@ async function paidReturn(session) {
     if (!r?.ok) { toast(r?.msg || 'Die Zahlung ist noch nicht bestätigt – schau gleich nochmal in den Shop.', 'err'); return; }
     const [cat, id] = r.item.split(':'), it = PF.CATALOG[cat].items.find((x) => x.id === id), p = me();
     applyLook();
+    const gift = r.gift;
+    const pv = gift && it.secret ? h('div', { class: 'secretq' }, h('span', {}, '🎁')) : cat === 'token' ? pawn(id, p?.equip?.skin || 'silver', it.color) : preview(cat, it, p);
+    const msg = gift ? `Dein Geschenk ist bei ${gift} angekommen. Danke für deine Unterstützung! 💛`
+      : cat === 'token' ? 'Die Figur gehört jetzt dir und ist schon ausgewählt. Danke für deine Unterstützung! 💛'
+      : cat === 'sticker' ? 'Den Sticker kannst du jetzt mit dem 🏷️-Knopf im Spiel-Chat und in Nachrichten senden. Danke für deine Unterstützung! 💛'
+      : 'Gehört jetzt dir. Danke für deine Unterstützung! 💛';
     openModal('reveal', (card) => card.append(h('div', { class: 'buybox reveal' },
-      h('div', { class: 'sprev big' }, pawn(id, p?.equip?.skin || 'silver', it.color)),
-      h('h3', {}, `🎉 ${it.name}!`), h('p', { class: 'sub' }, it.desc || ''), h('p', { class: 'sub' }, 'Die Figur gehört jetzt dir und ist schon ausgewählt. Danke für deine Unterstützung! 💛')),
+      h('div', { class: 'sprev big' }, pv),
+      h('h3', {}, gift ? '🎁 Geschenk verschickt!' : `🎉 ${it.name}!`), gift ? null : h('p', { class: 'sub' }, it.desc || ''), h('p', { class: 'sub' }, msg)),
       h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('reveal') }, 'Juhu!'))), { mw: 420 });
     sfx.kaching(); fx.fireworks(6); fx.confetti(innerWidth / 2, innerHeight / 2, 90);
     if (A.screen === 'shop') renderShop(); else if (A.screen === 'home') renderHome();
   } catch (e) { toast(e.message, 'err'); }
 }
+// Sticker-Knopf im Chat: zum Shop springen (nicht mitten im Spiel)
+window.addEventListener('mogul:shop', (e) => {
+  if (A.inGame) { toast('🏷️ Den Sticker findest du nach dem Spiel im Shop unter „Sticker“.'); return; }
+  closeAllModals(); renderShop(e.detail || 'sticker');
+});
 
 function shopClick(cat, it) {
   const p = me();
-  if (it.secret && !PF.owns(p, cat, it.id)) return secretBuy(cat, it);
+  if (SV.gift) return giftFlow(cat, it);
+  if (it.eur && !PF.owns(p, cat, it.id)) return payBuy(cat, it);
+  if (cat === 'sticker') { sfx.pop(); toast('🏷️ Gehört dir! Senden kannst du ihn mit dem 🏷️-Knopf im Chat und in Nachrichten.'); return; }
   if (PF.owns(p, cat, it.id)) { PF.equip(p, cat, it.id); sfx.pop(); applyLook(); renderShop(); return; }
   if (p.coins < it.price) { sfx.error(); toast(`Dir fehlen noch ${num(it.price - p.coins)} Taler – spiel eine Runde!`, 'err'); return; }
   openModal('buy', (card) => card.append(
     h('div', { class: 'buybox' }, h('div', { class: 'sprev big' }, preview(cat, it, p)), h('h3', {}, `${it.name} kaufen?`), h('p', { class: 'sub' }, 'Danach hast du noch ', h('b', {}, num(p.coins - it.price)), ' Taler.')),
     h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('buy') }, 'Abbrechen'),
+      A.server ? h('button', { class: 'btn ghost', onclick: () => { closeModal('buy'); giftFlow(cat, it); } }, '🎁 Verschenken') : null,
       h('button', { class: 'btn good', onclick: () => {
         const e = PF.buy(p, cat, it.id); closeModal('buy');
         if (e) { toast(e, 'err'); return; }
@@ -1228,7 +1286,12 @@ async function openAccount(id) {
         h('button', { class: 'btn sm blue', onclick: () => refresh({ op: 'level', delta: 1 }, 'Level +1') }, 'Level +1'),
         h('button', { class: 'btn sm blue', onclick: () => refresh({ op: 'level', delta: 5 }, 'Level +5') }, 'Level +5'),
         h('button', { class: 'btn sm good', onclick: () => refresh({ op: 'unlock' }, 'Alle Gegenstände freigeschaltet') }, '🔓 Alles freischalten'),
+        h('button', { class: 'btn sm good', onclick: () => refresh({ op: 'unlockPaid' }, 'Echtgeld-Sachen freigeschaltet') }, '💶 Kostenpflichtiges freigeben'),
         h('button', { class: 'btn sm bad', onclick: () => confirmAdmin(`Fortschritt von ${a.name} zurücksetzen?`, 'Taler, Level, Statistik und Käufe werden auf den Anfang gesetzt. Freunde bleiben.', () => refresh({ op: 'reset' }, 'Zurückgesetzt')) }, '↺ Zurücksetzen')),
+      h('div', { class: 'ac-quick paidlist' }, Object.entries(PF.CATALOG).flatMap(([cat, c]) => c.items.filter((i) => i.eur).map((i) => {
+        const key = `${cat}:${i.id}`, on = a.owned.includes(key);
+        return h('button', { class: 'btn sm ' + (on ? 'blue' : 'ghost'), title: on ? 'Wieder wegnehmen' : 'Freigeben', onclick: () => refresh({ op: 'paidItem', key, on: !on }, on ? `${i.name} entfernt` : `${i.name} freigegeben`) }, `${on ? '✓' : '💶'} ${i.name} · ${eurText(i.eur)}`);
+      }))),
       h('h5', {}, '👤 Person zuordnen'),
       h('div', { class: 'ac-line' },
         h('input', { class: 'nm', maxlength: 14, value: f.name, placeholder: 'Name', oninput: (e) => { f.name = e.target.value; } }),
@@ -1311,6 +1374,7 @@ addEventListener('focus', () => checkUpdate());
 addEventListener('pageshow', () => checkUpdate());
 presence.on('up', (on) => { if (on) checkUpdate(); });
 presence.on('dm', (m) => onIncoming(m));
+presence.on('dmstate', (m) => onDmState(m));
 presence.on('poll', (m) => onPoll(m));
 POLLS.onCount = (n) => { for (const b of document.querySelectorAll('.poll-count')) { b.textContent = String(n); b.hidden = !n; } updateMenuBadges(); };
 presence.on('up', (on) => { if (on) { refreshUnread(); refreshPolls(); } });

@@ -81,7 +81,11 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 3. Close the issue.
 4. On startup the server reads that file and sends the reply to the player.
 
-## Secret tokens (real money)
+## Real-money items (secret tokens, stickers, gifts)
+
+- Any catalog item with `eur` (cents) is real-money only: secret tokens (`secret: true`) and stickers (`STICKERS` in `data.js`, catalog `sticker`). Admins can grant them per account in the in-app admin menu (`unlockPaid`, `paidItem`).
+- Stickers are sent as the chat/DM text `[sticker:<id>]` (`logo.js`, `sticker.js`). The server rejects that text unless the sender owns the sticker.
+- Gifts: friends only, always a new purchase (Taler via `/api/me/gift`, real money via `/api/me/pay` with `to`, Stripe metadata `to`). Nobody can give away items they own; recipients who already own the item are refused.
 
 - Tokens with `secret: true` in `data.js` (price `SECRET`, `eur` in cents) are sold only via Stripe Checkout (`pay.js`, routes `/api/me/pay`, `/api/me/paid`, `/api/pay/webhook`).
 - They must never be revealed before purchase: the shop shows only a "?" card, changelog entries stay vague, they are excluded from Taler buys, the chest and admin "unlock all", and the server refuses them as seat tokens for accounts that do not own them.

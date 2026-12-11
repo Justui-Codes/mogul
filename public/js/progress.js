@@ -1,6 +1,6 @@
 // Fortschritt eines Kontos: Level, Shop, Belohnungen, Freunde.
 // Dieselben Regeln laufen im Browser (sofort sichtbar) und auf dem Server (verbindlich).
-import { TOKENS, SKINS, BOARDS, TABLES, DICE, AVATARS } from './data.js';
+import { TOKENS, SKINS, BOARDS, TABLES, DICE, AVATARS, STICKERS } from './data.js';
 import { placeOf, teamsOn, netWorth } from './engine.js';
 
 export const CATALOG = {
@@ -9,6 +9,7 @@ export const CATALOG = {
   board: { title: 'Spielbretter', icon: '🗺️', items: BOARDS },
   table: { title: 'Tische', icon: '🪵', items: TABLES },
   dice: { title: 'Würfel', icon: '🎲', items: DICE },
+  sticker: { title: 'Sticker', icon: '🏷️', items: STICKERS },
 };
 export const itemOf = (cat, id) => CATALOG[cat]?.items.find((i) => i.id === id) || null;
 
@@ -53,9 +54,10 @@ export function owns(p, cat, id) {
   return !!it && (it.price === 0 || p.owned.includes(`${cat}:${id}`));
 }
 export const ownedTokens = (p) => TOKENS.filter((t) => !p || owns(p, 'token', t.id));
-export const allPaidItems = () => Object.entries(CATALOG).flatMap(([cat, c]) => c.items.filter((i) => i.price > 0 && !i.secret).map((i) => `${cat}:${i.id}`));
+export const allPaidItems = () => Object.entries(CATALOG).flatMap(([cat, c]) => c.items.filter((i) => i.price > 0 && !i.eur).map((i) => `${cat}:${i.id}`));
 // Geheime Figuren gibt es nur gegen Echtgeld – Preis in Cent
 export const isSecret = (cat, id) => !!itemOf(cat, id)?.secret;
+export const isPaid = (cat, id) => !!itemOf(cat, id)?.eur;
 export const eurText = (cents) => (cents / 100).toFixed(2).replace('.', ',') + ' €';
 
 // ───────── Belohnung nach dem Spiel ─────────
@@ -97,7 +99,7 @@ export function applyOp(p, op) {
       const it = itemOf(op.cat, op.id);
       if (!it) return 'Gibt es nicht.';
       if (owns(p, op.cat, op.id)) return null;
-      if (it.secret) return 'Diese Figur gibt es nur im Shop gegen Echtgeld.';
+      if (it.eur) return 'Das gibt es nur im Shop gegen Echtgeld.';
       if (p.coins < it.price) return `Dir fehlen noch ${it.price - p.coins} Taler.`;
       p.coins -= it.price; p.owned.push(`${op.cat}:${op.id}`);
       return null;
@@ -198,7 +200,7 @@ export const CHEST_TIERS = [
 const RAR_MIN = { common: 1, rare: 1500, epic: 5000, legend: 20000, myth: 60000 }, RAR_ORDER = ['common', 'rare', 'epic', 'legend', 'myth'];
 export function chestPool(rarity) {
   const i = RAR_ORDER.indexOf(rarity), lo = RAR_MIN[rarity], hi = RAR_MIN[RAR_ORDER[i + 1]] ?? Infinity;
-  return Object.entries(CATALOG).flatMap(([cat, c]) => c.items.filter((it) => !it.secret && it.price >= lo && it.price < hi).map((it) => ({ cat, id: it.id, it })));
+  return Object.entries(CATALOG).flatMap(([cat, c]) => c.items.filter((it) => !it.eur && it.price >= lo && it.price < hi).map((it) => ({ cat, id: it.id, it })));
 }
 export const chestDay = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 export const chestReady = (p, t = Date.now()) => !p?.chest || p.chest.day !== chestDay(t);
