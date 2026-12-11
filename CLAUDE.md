@@ -81,6 +81,13 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 3. Close the issue.
 4. On startup the server reads that file and sends the reply to the player.
 
+## Player auctions and GO salary
+
+- Players can auction their own street live (`paStart` / `paBid` / `paCancel` / `paEnd`, state `st.pa`). It runs in parallel to turns and is timed with `Date.now()` (30 s; a bid in the last 10 s adds 10 s).
+- `paEnd` is sent by the server timer (`schedulePa` in server.js) or, in local games, by game.js. Bots bid via `botPaBid` in bot.js.
+- While `st.pa` is open the street is not tradable, mortgageable or buildable in its colour group.
+- GO salary is `goSalary(st)`: 400 by default, 200 with `opts.go200`, doubled in fast mode.
+
 ## Real-money items (secret tokens, stickers, gifts)
 
 - Any catalog item with `eur` (cents) is real-money only: secret tokens (`secret: true`) and stickers (`STICKERS` in `data.js`, catalog `sticker`). Admins can grant them per account in the in-app admin menu (`unlockPaid`, `paidItem`).

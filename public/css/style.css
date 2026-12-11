@@ -1782,3 +1782,34 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 .lobby-title { display: flex; align-items: center; gap: 10px; }
 .mini-logo { width: 46px; height: 46px; flex: none; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
 .mini-logo .mlogo { width: 100%; height: 100%; display: block; }
+/* Logo im Stil des App-Icons: Rauch, Münzdrehung, Dachglanz */
+.mlogo .puff { transform-box: fill-box; transform-origin: center; animation: logoPuff 3.3s ease-out infinite; }
+@keyframes logoPuff { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 20% { opacity: .65; } 100% { opacity: 0; transform: translate(-36px, -110px) scale(2.2); } }
+.mlogo .spin { transform-box: fill-box; transform-origin: center; animation: logoCoin 4.5s ease-in-out infinite; }
+@keyframes logoCoin { 0%, 70%, 100% { transform: scaleX(1); } 78% { transform: scaleX(.06); } 86% { transform: scaleX(1.06); } 92% { transform: scaleX(1); } }
+.mlogo .glint { animation: logoGlint 4s ease-in-out infinite; }
+@keyframes logoGlint { 0% { stroke-dashoffset: 120; } 60%, 100% { stroke-dashoffset: -560; } }
+.mlogo .blob { transform-box: fill-box; transform-origin: center; animation: logoBlob 9s ease-in-out infinite alternate; }
+.mlogo .b2 { animation-delay: -4s; }
+@keyframes logoBlob { to { transform: translate(-14px, 12px) scale(1.12); } }
+@keyframes logoShine { 0%, 55% { transform: translateX(-560px); } 85%, 100% { transform: translateX(560px); } }
+.hero-logo { width: clamp(110px, 21vmin, 170px); margin-bottom: -6px; }
+.hero-logo .mlogo { filter: drop-shadow(0 10px 18px rgba(0,0,0,.4)); }
+.center .title.logo { width: calc(var(--cell) * 2.7); }
+/* Spieler-Auktion (live) */
+.pa-panel { position: fixed; z-index: 61; top: calc(env(safe-area-inset-top) + 54px); left: 50%; transform: translateX(-50%); width: min(400px, 94vw); padding: 12px 14px; border-radius: 18px; background: rgba(20,14,40,.94); color: #fff; box-shadow: 0 0 0 3px var(--gc), 0 14px 34px rgba(0,0,0,.5); backdrop-filter: blur(8px); animation: watchIn .45s cubic-bezier(.3,1.5,.5,1) both; display: flex; flex-direction: column; gap: 8px; }
+.pa-head { display: flex; align-items: center; gap: 10px; }
+.pa-ham { font-size: 28px; display: inline-block; transform-origin: 80% 80%; animation: paHam 1.6s ease-in-out infinite; }
+@keyframes paHam { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-35deg); } 80% { transform: rotate(8deg); } }
+.pa-ti { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pa-ti small { opacity: .75; }
+.pa-time { font-weight: 900; font-size: 22px; font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+.pa-panel.late .pa-time { color: #fca5a5; animation: dmTyping .6s ease-in-out infinite; }
+.pa-bar { height: 7px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+.pa-bar i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #facc15); transition: width .25s linear; }
+.pa-panel.late .pa-bar i { background: linear-gradient(90deg, #ef4444, #f97316); }
+.pa-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .pa-top small { opacity: .75; }
+.pa-amt { font-size: 22px; color: #fde047; }
+.pa-who, .pa-name { font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--c); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.pa-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .pa-row small { flex: 1; opacity: .8; }
+.pa-lead { font-weight: 800; color: #fde047; }
+.pa-min { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; } .pa-min .nm { width: 110px; }

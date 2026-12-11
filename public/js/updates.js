@@ -3,8 +3,19 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.7.1';
+export const VERSION = '1.8.0';
 export const UPDATES = [
+  {
+    v: '1.8.0', name: 'Auktions-Update', icon: '🔨', date: 'Dezember 2026',
+    intro: 'Drei Ideen aus der Community – und das Logo sieht jetzt aus wie die App.',
+    items: [
+      ['🔨', 'Eigene Straßen versteigern', 'Tippe auf eine deiner Straßen und wähle „Versteigern“. Du legst den Mindestpreis fest, alle anderen bieten live 30 Sekunden lang. Ein Gebot in den letzten 10 Sekunden verlängert um 10 Sekunden. Der Höchstbietende bekommt die Straße, du das Geld.'],
+      ['💰', '400 über Los', 'Wer über Los zieht oder darauf landet, bekommt jetzt 400 statt 200. Wer es klassisch mag, stellt im Warteraum „Los-Geld: 200 klassisch“ ein.'],
+      ['🏠', 'Logo wie die App', 'Das Mogul-Logo sieht jetzt aus wie das App-Icon – mit rauchendem Schornstein und drehender €-Münze. Du findest es im Hauptmenü, im Warteraum und in der Brettmitte.'],
+      ['🎈', 'Lebendiges Hauptmenü', 'Im Hintergrund schweben jetzt viel mehr Figuren – von der Bank bis zum Ufo.'],
+      ['🔍', 'Brett bleibt ruhig', 'Das Brett wird beim Würfeln nicht mehr automatisch vergrößert, damit Knöpfe wie Geld schicken immer erreichbar sind. Wer es mag, schaltet es im Menü wieder ein.'],
+    ],
+  },
   {
     v: '1.7.1', name: '', icon: '👀', date: 'Dezember 2026',
     intro: 'Ein neues Logo und mehr Durchblick beim Zuschauen.',

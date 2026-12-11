@@ -10,7 +10,9 @@ const GO_SALARY = 200;
 export const FAST_MS = 12 * 60 * 1000;
 export const FAST_MAX_ROUNDS = 30;
 const FAST_GAP = 30000; // Pausen zählen höchstens 30 s, damit Unterbrechungen die Uhr nicht leerlaufen lassen
-const salary = () => (S.opts.fast ? GO_SALARY * 2 : GO_SALARY);
+// LOS-Geld: 400 (Vorschlag aus der Community), mit Option „klassisch“ 200; im Schnellmodus doppelt
+export const goSalary = (st) => (st.opts.go200 ? GO_SALARY : GO_SALARY * 2) * (st.opts.fast ? 2 : 1);
+const salary = () => goSalary(S);
 // Gespielte Zeit inkl. der laufenden Pause (für die Anzeige)
 export const fastLeft = (st, now = Date.now()) => Math.max(0, FAST_MS - ((st.clock || 0) + (st._t ? Math.min(Math.max(0, now - st._t), FAST_GAP) : 0)));
 
@@ -150,6 +152,7 @@ export function liquidValue(st, pid) {
 
 export function tradable(st, pid, id) {
   const pr = st.props[id], t = TILES[id];
+  if (st.pa && st.pa.tile === id) return false; // wird gerade versteigert
   if (!pr || !allied(st, pr.o, pid)) return false; // im Teammodus: alle Team-Straßen
   if (t.group && GROUP_TILES[t.group].some((i) => st.props[i].h > 0)) return false;
   return true;
@@ -222,6 +225,7 @@ export function eventDuration(e) {
     case 'double': return 700;
     case 'teamfree': return 1100;
     case 'gift': return 900;
+    case 'pa': return e.kind === 'end' ? 1400 : 350;
     default: return 0;
   }
 }
@@ -740,6 +744,7 @@ function finishAuction(sold) {
 
 function bankrupt(p) {
   if (S.trade && (S.trade.from === p.id || S.trade.to === p.id)) { E.push({ t: 'trade', kind: 'cancel', trade: S.trade }); S.trade = null; }
+  if (S.pa && (S.pa.seller === p.id || S.pa.bidder === p.id)) paStop('Die Auktion wird abgebrochen – ein Beteiligter ist pleite.');
   const d = S.debt;
   let creditor = d && typeof d.to === 'number' ? d.to : null;
   // Teammodus: Schulden bei der Bank → der Besitz bleibt im Team (geht an den reichsten Teamkollegen)
@@ -834,7 +839,51 @@ const describeSide = (s) => {
   return parts.length ? parts.join(', ') : 'nichts';
 };
 
+// ───── Spieler-Auktion (Vorschlag aus der Community): eigene Straße live versteigern ─────
+// Läuft neben dem normalen Spiel her. Alle (außer dem Besitzer und seinem Team) dürfen jederzeit bieten.
+export const PA_MS = 30000, PA_LATE = 10000, PA_EXTRA = 10000;
+export const paMinNext = (st) => (st.pa ? (st.pa.bidder === null ? st.pa.min : st.pa.bid + BID_STEP) : 0);
+export function paCanStart(st, pid, tile) {
+  const pr = st.props[tile], t = TILES[tile];
+  if (!pr || !t || !t.price) return 'Das ist keine Straße.';
+  if (st.pa) return 'Es läuft schon eine Auktion.';
+  if (st.phase === 'auction' || st.phase === 'gameover') return 'Gerade nicht möglich.';
+  if (pr.o !== pid) return 'Die Straße gehört dir nicht.';
+  if (pr.m) return 'Verpfändete Straßen kannst du nicht versteigern.';
+  if (t.group && GROUP_TILES[t.group].some((i) => st.props[i].h > 0)) return 'Erst alle Häuser dieser Farbe verkaufen.';
+  if (st.trade && [...st.trade.give.props, ...st.trade.get.props].includes(tile)) return 'Die Straße steckt in einem offenen Handel.';
+  if (!st.players.some((q) => !q.out && q.id !== pid && !mates(st, q.id, pid))) return 'Niemand kann mitbieten.';
+  return null;
+}
+function paStop(msg) {
+  const pa = S.pa; if (!pa) return;
+  S.pa = null;
+  E.push({ t: 'pa', kind: 'end', tile: pa.tile, seller: pa.seller, winner: null, bid: 0 });
+  log(`🔨 ${msg}`);
+}
+function paFinish() {
+  const pa = S.pa, t = TILES[pa.tile], seller = S.players[pa.seller];
+  S.pa = null;
+  const w = pa.bidder === null ? null : S.players[pa.bidder];
+  const still = S.props[pa.tile].o === pa.seller && !S.props[pa.tile].m && !(t.group && GROUP_TILES[t.group].some((i) => S.props[i].h > 0));
+  if (w && !w.out && still && w.cash >= pa.bid) {
+    transfer(w.id, seller.id, pa.bid, 'Auktion');
+    setOwner(pa.tile, w.id); stat(w, 'auctions');
+    E.push({ t: 'pa', kind: 'end', tile: pa.tile, seller: seller.id, winner: w.id, bid: pa.bid });
+    log(`🔨 Zuschlag! ${w.name} ersteigert ${t.name} von ${seller.name} für ${fmt(pa.bid)}.`);
+  } else {
+    E.push({ t: 'pa', kind: 'end', tile: pa.tile, seller: seller.id, winner: null, bid: 0 });
+    log(w ? `🔨 Die Auktion für ${t.name} platzt – ${w.name} kann nicht mehr zahlen. Die Straße bleibt bei ${seller.name}.` : `🔨 Kein Gebot über dem Mindestpreis – ${t.name} bleibt bei ${seller.name}.`);
+  }
+}
+
 function dispatch(a) {
+  if (a.type === 'paEnd') {
+    // Ende der Auktion: darf jeder melden (der Server tut es automatisch), zählt aber erst nach Ablauf
+    if (!S.pa) return 'Keine Auktion.';
+    if (Date.now() < S.pa.ends) return 'Die Auktion läuft noch.';
+    paFinish(); return null;
+  }
   const by = a.by;
   const p = S.players[by];
   if (!p || p.out) return 'Ungültiger Spieler.';
@@ -859,7 +908,7 @@ function dispatch(a) {
     log(`${p.name} ${counter ? 'macht' : 'bietet'} ${q.name} ${counter ? 'ein Gegenangebot' : 'einen Handel an'}: ${describeSide(give)} gegen ${describeSide(get)}.`);
     return null;
   }
-  const manageOk = () => (S.phase !== 'auction' ? null : 'Während einer Versteigerung nicht möglich.');
+  const manageOk = () => (S.phase === 'auction' ? 'Während einer Versteigerung nicht möglich.' : S.pa && a.tile === S.pa.tile ? 'Diese Straße wird gerade versteigert.' : null);
 
   switch (a.type) {
     case 'roll': {
@@ -914,7 +963,7 @@ function dispatch(a) {
       advanceAuction(); return null;
     }
     case 'build': {
-      const e = manageOk() || (S.phase === 'debt' ? 'Erst die Schulden begleichen.' : null) || canBuild(S, by, a.tile);
+      const e = manageOk() || (S.pa && TILES[a.tile]?.group && TILES[a.tile].group === TILES[S.pa.tile].group ? 'In dieser Farbe wird gerade eine Straße versteigert.' : null) || (S.phase === 'debt' ? 'Erst die Schulden begleichen.' : null) || canBuild(S, by, a.tile);
       if (e) return e;
       const t = TILES[a.tile], pr = S.props[a.tile];
       transfer(by, 'bank', t.house, 'Bau');
@@ -953,6 +1002,39 @@ function dispatch(a) {
       E.push({ t: 'mortgage', tile: a.tile, m: false, pid: by });
       log(`${p.name} löst die Hypothek auf ${t.name} ab.`);
       return null;
+    }
+    case 'paStart': {
+      const e = paCanStart(S, by, a.tile); if (e) return e;
+      const min = a.min;
+      if (!Number.isInteger(min) || min < BID_STEP || min > 100000) return `Mindestpreis: ab ${fmt(BID_STEP)}.`;
+      const now = Date.now();
+      S.pa = { tile: a.tile, seller: by, min, bid: 0, bidder: null, start: now, ends: now + PA_MS, n: 0 };
+      E.push({ t: 'pa', kind: 'start', tile: a.tile, seller: by, min });
+      log(`🔨 ${p.name} versteigert ${TILES[a.tile].name}! Mindestpreis ${fmt(min)} – 30 Sekunden, jeder darf bieten.`);
+      return null;
+    }
+    case 'paBid': {
+      const pa = S.pa; if (!pa) return 'Gerade läuft keine Auktion.';
+      const now = Date.now();
+      if (now >= pa.ends) return 'Die Auktion ist schon vorbei.';
+      if (by === pa.seller) return 'Auf deine eigene Straße kannst du nicht bieten.';
+      if (mates(S, by, pa.seller)) return 'Teamkollegen können nicht mitbieten.';
+      if (by === pa.bidder) return 'Du hast schon das höchste Gebot.';
+      const amt = a.amount, need = paMinNext(S);
+      if (!Number.isInteger(amt) || amt < need) return `Gebot zu niedrig – mindestens ${fmt(need)}.`;
+      if (amt > p.cash) return 'So viel Bargeld hast du nicht.';
+      pa.bid = amt; pa.bidder = by; pa.n++;
+      const late = pa.ends - now <= PA_LATE;
+      if (late) pa.ends += PA_EXTRA;
+      E.push({ t: 'pa', kind: 'bid', pid: by, amount: amt, late });
+      log(`🔨 ${p.name} bietet ${fmt(amt)} für ${TILES[pa.tile].name}${late ? ' – Verlängerung um 10 Sekunden!' : '.'}`);
+      return null;
+    }
+    case 'paCancel': {
+      const pa = S.pa;
+      if (!pa || by !== pa.seller) return 'Keine Auktion von dir.';
+      if (pa.bidder !== null) return 'Es gibt schon ein Gebot – die Auktion läuft bis zum Ende.';
+      paStop(`${p.name} bricht die Auktion für ${TILES[pa.tile].name} ab.`); return null;
     }
     case 'endTurn': {
       if (S.phase !== 'end' || by !== S.cur) return 'Du bist gerade nicht am Zug.';

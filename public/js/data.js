@@ -81,12 +81,12 @@ export const MAX_HOTELS = 12;
 
 // a = Aktion: cash | goto | nearestRail | nearestUtil | back | jail | jailcard | collect | payEach | repairs
 export const CHEST = [
-  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie 200 \uE000 ein.', a: 'goto', tile: 0 },
-  { text: 'Bankirrtum zu Ihren Gunsten. Ziehen Sie 200 \uE000 ein.', a: 'cash', n: 200 },
+  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie das Los-Geld ein.', a: 'goto', tile: 0 },
+  { text: 'Bankirrtum zu Ihren Gunsten. Ziehen Sie das Los-Geld ein.', a: 'cash', n: 200 },
   { text: 'Arztkosten. Zahlen Sie 50 \uE000.', a: 'cash', n: -50 },
   { text: 'Aus Lagerverkäufen erhalten Sie 50 \uE000.', a: 'cash', n: 50 },
   { text: 'Sie kommen aus dem Gefängnis frei. Diese Karte müssen Sie behalten, bis Sie sie benötigen oder verkaufen.', a: 'jailcard' },
-  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie nicht 200 \uE000 ein.', a: 'jail' },
+  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie kein Los-Geld ein.', a: 'jail' },
   { text: 'Urlaubsgeld! Sie erhalten 100 \uE000.', a: 'cash', n: 100 },
   { text: 'Einkommensteuerrückerstattung. Ziehen Sie 20 \uE000 ein.', a: 'cash', n: 20 },
   { text: 'Es ist Ihr Geburtstag. Ziehen Sie von jedem Spieler 10 \uE000 ein.', a: 'collect', n: 10 },
@@ -100,20 +100,20 @@ export const CHEST = [
 ];
 
 export const CHANCE = [
-  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie 200 \uE000 ein.', a: 'goto', tile: 0 },
+  { text: 'Rücken Sie vor bis auf Los. Ziehen Sie das Los-Geld ein.', a: 'goto', tile: 0 },
   { text: 'Rücken Sie vor bis zur Schlossallee.', a: 'goto', tile: 39 },
-  { text: 'Rücken Sie vor bis zum Opernplatz. Wenn Sie über Los kommen, ziehen Sie 200 \uE000 ein.', a: 'goto', tile: 24 },
-  { text: 'Rücken Sie vor bis zur Seestraße. Wenn Sie über Los kommen, ziehen Sie 200 \uE000 ein.', a: 'goto', tile: 11 },
+  { text: 'Rücken Sie vor bis zum Opernplatz. Wenn Sie über Los kommen, ziehen Sie das Los-Geld ein.', a: 'goto', tile: 24 },
+  { text: 'Rücken Sie vor bis zur Seestraße. Wenn Sie über Los kommen, ziehen Sie das Los-Geld ein.', a: 'goto', tile: 11 },
   { text: 'Rücken Sie vor bis zum nächsten Versorgungswerk. Ist es noch frei, können Sie es kaufen. Gehört es einem Mitspieler, würfeln Sie und zahlen Sie das Zehnfache der Augenzahl.', a: 'nearestUtil' },
   { text: 'Rücken Sie vor bis zum nächsten Bahnhof. Gehört er einem Mitspieler, zahlen Sie ihm das Doppelte der Miete. Ist er noch frei, können Sie ihn kaufen.', a: 'nearestRail' },
   { text: 'Rücken Sie vor bis zum nächsten Bahnhof. Gehört er einem Mitspieler, zahlen Sie ihm das Doppelte der Miete. Ist er noch frei, können Sie ihn kaufen.', a: 'nearestRail' },
   { text: 'Die Bank zahlt Ihnen eine Dividende von 50 \uE000.', a: 'cash', n: 50 },
   { text: 'Sie kommen aus dem Gefängnis frei. Diese Karte müssen Sie behalten, bis Sie sie benötigen oder verkaufen.', a: 'jailcard' },
   { text: 'Gehen Sie 3 Felder zurück.', a: 'back', n: 3 },
-  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie nicht 200 \uE000 ein.', a: 'jail' },
+  { text: 'Gehen Sie in das Gefängnis. Begeben Sie sich direkt dorthin. Gehen Sie nicht über Los. Ziehen Sie kein Los-Geld ein.', a: 'jail' },
   { text: 'Lassen Sie alle Ihre Häuser renovieren! Zahlen Sie an die Bank: 25 \uE000 je Haus, 100 \uE000 je Hotel.', a: 'repairs', house: 25, hotel: 100 },
   { text: 'Strafe für zu schnelles Fahren: 15 \uE000.', a: 'cash', n: -15 },
-  { text: 'Machen Sie einen Ausflug zum Südbahnhof. Wenn Sie über Los kommen, ziehen Sie 200 \uE000 ein.', a: 'goto', tile: 5 },
+  { text: 'Machen Sie einen Ausflug zum Südbahnhof. Wenn Sie über Los kommen, ziehen Sie das Los-Geld ein.', a: 'goto', tile: 5 },
   { text: 'Sie sind zum Vorstand gewählt worden. Zahlen Sie jedem Spieler 50 \uE000.', a: 'payEach', n: 50 },
   { text: 'Ihr Bausparvertrag wird fällig. Sie erhalten 150 \uE000.', a: 'cash', n: 150 },
 ];

@@ -149,10 +149,14 @@ function openInstall() {
 }
 
 function floaters() {
-  const em = ['🎩', '🏎️', '🐕', '🏠', '🏨', '💵', '🎲', '🚂', '🔑', '🐧', '🦆', '👢', '🚢', '🐈'];
-  return h('div', { class: 'floaters' }, Array.from({ length: 16 }, (_, i) => h('i', {
-    style: `--s:${30 + Math.random() * 46}px;--x:${(i / 16) * 100 + Math.random() * 5}%;--d:${16 + Math.random() * 18}s;--dl:${-Math.random() * 30}s;--r:${(Math.random() - 0.5) * 540}deg`,
-  }, em[i % em.length])));
+  // Vorschlag aus der Community: mehr Figuren im Hintergrund – alle Spielfiguren (ohne die geheimen), dazu Spielsachen
+  const figs = TOKENS.filter((t) => !t.secret).map((t) => t.emoji);
+  const extra = ['🏠', '🏨', '💵', '🎲', '🔑', '🪙'];
+  const em = [...figs, ...extra].sort(() => Math.random() - 0.5);
+  const n = Math.min(36, em.length);
+  return h('div', { class: 'floaters' }, Array.from({ length: n }, (_, i) => h('i', {
+    style: `--s:${26 + Math.random() * 40}px;--x:${(i / n) * 100 + Math.random() * 3}%;--d:${16 + Math.random() * 20}s;--dl:${-Math.random() * 36}s;--r:${(Math.random() - 0.5) * 540}deg`,
+  }, em[i])));
 }
 
 const needServer = () => toast('Dafür braucht Mogul den Online-Server (siehe README).', 'err');
@@ -175,7 +179,8 @@ function renderHome() {
     : h('div', { class: 'topbar' }, h('div', { class: 'pchip guest' }, avatar('👤'), h('div', { class: 'pc-txt' }, h('b', {}, 'Gast'), h('small', {}, 'ohne Konto'))),
       h('div', { class: 'tb-right' }, menuButton()));
   const hero = h('div', { class: 'hero' },
-    h('h1', { class: 'hero-logo', 'aria-label': 'Mogul', html: logoSvg() }),
+    h('div', { class: 'hero-logo', html: logoSvg() }),
+    h('h1', { class: 'logo' }, [...'MOGUL'].map((c, i) => h('span', { style: `--i:${i}` }, c))),
     h('p', { class: 'tagline' }, 'Kaufen · Bauen · Kassieren'));
   const stack = h('div', { class: 'stack' });
   if (p && PF.isExpired(p.id)) stack.append(h('button', { class: 'btn bad', onclick: () => renderAuth({ mode: 'login', email: p.email }) }, h('span', { class: 'ic' }, '🔑'), 'Bitte neu anmelden', h('small', {}, p.email)));
@@ -772,6 +777,7 @@ function optionsBlock(o, onChange, lock = false, preset = null) {
     h('div', { class: 'opt' }, h('label', {}, 'Startkapital'), segment([[1000, '1.000 \uE000'], [1500, '1.500 \uE000'], [2500, '2.500 \uE000']], o.cash, (v) => onChange({ cash: v }), lock)),
     h('div', { class: 'opt wide' }, h('label', {}, 'Spieldauer'), segment([['fast', '⚡ Schnell'], [0, '💀 Bis Pleite'], [20, '20 Runden'], [40, '40 Runden']], o.fast ? 'fast' : o.rounds, (v) => onChange(v === 'fast' ? { fast: true, rounds: 0 } : { fast: false, rounds: v }), lock)),
     o.fast ? h('p', { class: 'sub teamhint fasthint' }, '⚡ Schnellmodus · ca. 10–15 Minuten: Alle starten mit 2 geschenkten Straßen, Los bringt das doppelte Gehalt und alles läuft flotter. Nach 12 Minuten Spielzeit wird die Runde zu Ende gespielt – dann gewinnt das größte Vermögen.') : null,
+    h('div', { class: 'opt' }, h('label', {}, 'Los-Geld'), h('small', { class: 'opt-hint' }, o.go200 ? 'Wie früher: 200 pro Runde' : 'Neu: 400 pro Runde über Los'), segment([[false, '💰 400'], [true, '200 klassisch']], !!o.go200, (v) => onChange({ go200: v }), lock)),
     h('div', { class: 'opt' }, h('label', {}, 'Frei Parken'), h('small', { class: 'opt-hint' }, o.jackpot ? 'Steuern & Strafen landen im Topf' : 'Frei Parken bringt nichts'), segment([[true, '💰 Jackpot'], [false, 'Nichts']], o.jackpot, (v) => onChange({ jackpot: v }), lock)),
     h('div', { class: 'opt' }, h('label', {}, 'Häuser bauen'), h('small', { class: 'opt-hint' }, o.freeBuild !== false ? 'Jederzeit & unbegrenzt' : 'Nur mit ganzer Farbgruppe'), segment([[true, '🏗️ Frei'], [false, 'Klassisch']], o.freeBuild !== false, (v) => onChange({ freeBuild: v }), lock)),
     h('div', { class: 'opt' }, h('label', {}, '⭐ Sonderkarten'), segment([[true, '⭐ An'], [false, 'Aus']], !!o.special, (v) => onChange({ special: v }), lock)),

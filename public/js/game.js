@@ -4,8 +4,9 @@ import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES, DICE } from './dat
 import {
   expectedActor, rentFor, canBuild, canSell, canMortgage, canUnmortgage, unmortgageCost, ownedBy, ownsAll,
   houseSupply, netWorth, liquidValue, tradable, ranking, TEAMS, teamsOn, mates, allied, teamWorth, fastLeft,
+  goSalary, paCanStart, paMinNext,
 } from './engine.js';
-import { botAction } from './bot.js';
+import { botAction, botPaBid } from './bot.js';
 import { board, tokenOf, CHEST_SVG } from './board.js';
 import { qmark } from './art.js';
 import { settle, levelInfo, titleOf } from './profile.js';
@@ -47,6 +48,7 @@ function start({ session, onExit, onRematch, credits, social, spectator = false 
 function stop(keepSession = false) {
   clearTimeout(G.botT);
   if (G.session && !keepSession) G.session.close();
+  paClear();
   G.session = null; G.cur = null; G.queue = []; G.playing = false; G.focus = false; clearTimeout(G.focusT); applyFocus();
   if (!keepSession) { G.spectator = false; $('#game')?.classList.remove('spectating'); $('#game .spec-badge')?.remove(); }
   $('#game .watch-badge')?.remove(); G.watchSeen = null; G.watchKeys = null;
@@ -94,7 +96,7 @@ function fitBoard() {
 }
 
 // ───── Fokus beim Würfeln: Brett groß, Seitenleiste weg – nach dem Zug wieder normal ─────
-const zoomOn = () => ls.get('mogul.zoom') !== false;
+const zoomOn = () => ls.get('mogul.zoom') === true; // standardmäßig aus – im Menü einschaltbar
 function applyFocus() {
   const game = $('#game'), stage = $('#stage');
   if (!game || !stage) return;
@@ -213,7 +215,83 @@ function afterIdle() {
   if (st.trade && v !== null && st.trade.to === v && !isOpen('tradeIn') && !isOpen('trade') && G.tradeShown !== tkey) { G.tradeShown = tkey; openTradeIn(); }
   if ((!st.trade || st.trade.to !== v) && isOpen('tradeIn')) closeModal('tradeIn');
   if (st.phase === 'gameover') showWin();
+  renderPa();
   kickBots();
+}
+
+// ───── Spieler-Auktion (live, 30 s): Anzeige für alle, Bieten für alle außer dem Besitzer ─────
+function paBidders(st) {
+  if (!st.pa || G.spectator) return [];
+  const ok = (q) => !q.out && q.id !== st.pa.seller && !mates(st, q.id, st.pa.seller);
+  if (G.session.mode === 'remote') return G.me !== null && ok(st.players[G.me]) ? [st.players[G.me]] : [];
+  return st.players.filter((q) => !q.bot && ok(q));
+}
+async function paSend(action) {
+  unlock();
+  const r = await G.session.send(G.session.mode === 'local' ? action : { ...action, by: undefined });
+  if (r?.error) { toast(r.error, 'err'); sfx.error(); }
+}
+function paClear() {
+  clearInterval(G.paTick); clearTimeout(G.paEndT); clearTimeout(G.paBotT); G.paTick = G.paEndT = G.paBotT = null;
+  $('#game .pa-panel')?.remove();
+}
+function paTime() {
+  const pa = G.cur?.pa, el = $('#game .pa-panel'); if (!pa || !el) return;
+  const left = Math.max(0, pa.ends - Date.now());
+  el.querySelector('.pa-time').textContent = `${Math.ceil(left / 1000)} s`;
+  el.querySelector('.pa-bar i').style.width = `${Math.min(100, left / 300)}%`;
+  el.classList.toggle('late', left <= 10000);
+  el.classList.toggle('over', left <= 0);
+}
+function renderPa() {
+  const game = $('#game'), st = G.cur, pa = st?.pa;
+  if (!game || !pa || st.phase === 'gameover') return paClear();
+  let el = game.querySelector('.pa-panel');
+  if (!el) { el = h('div', { class: 'pa-panel' }); game.append(el); }
+  const t = TILES[pa.tile], seller = st.players[pa.seller], top = pa.bidder === null ? null : st.players[pa.bidder];
+  const need = paMinNext(st);
+  el.innerHTML = '';
+  el.style.setProperty('--gc', GROUPS[t.group]?.color || '#94a3b8');
+  el.append(
+    h('div', { class: 'pa-head' }, h('span', { class: 'pa-ham' }, '🔨'),
+      h('div', { class: 'pa-ti' }, h('b', {}, t.name), h('small', {}, `Auktion von ${seller.name} · ab ${fmt(pa.min)}`)),
+      h('div', { class: 'pa-time' }, '')),
+    h('div', { class: 'pa-bar' }, h('i')),
+    h('div', { class: 'pa-top' }, top
+      ? [h('small', {}, 'Höchstgebot'), h('b', { class: 'pa-amt' }, fmt(pa.bid)), h('span', { class: 'pa-who', style: `--c:${top.color}` }, top.name)]
+      : h('small', {}, 'Noch kein Gebot')));
+  for (const q of paBidders(st)) {
+    const row = h('div', { class: 'pa-row' }, G.session.mode === 'local' ? h('span', { class: 'pa-name', style: `--c:${q.color}` }, q.name) : null);
+    if (pa.bidder === q.id) row.append(h('span', { class: 'pa-lead' }, '👑 Du führst'));
+    else for (const amt of [need, need + 40, need + 90]) row.append(h('button', { class: 'btn sm good' + (amt > q.cash ? ' dim' : ''), disabled: amt > q.cash, onclick: () => paSend({ type: 'paBid', amount: amt, by: q.id }) }, fmt(amt)));
+    el.append(row);
+  }
+  const sellerHere = G.session.mode === 'remote' ? G.me === pa.seller : !seller.bot;
+  if (sellerHere && pa.bidder === null) el.append(h('div', { class: 'pa-row' }, h('small', {}, 'Deine Straße – du kannst nicht mitbieten.'), h('button', { class: 'btn sm ghost', onclick: () => paSend({ type: 'paCancel', by: pa.seller }) }, 'Abbrechen')));
+  else if (sellerHere) el.append(h('div', { class: 'pa-row' }, h('small', {}, 'Deine Straße – das Geld bekommst du beim Zuschlag.')));
+  paTime();
+  if (!G.paTick) G.paTick = setInterval(paTime, 250);
+  // am selben Gerät: Ende melden und Computer bieten lassen (online macht das der Server)
+  if (G.session.mode === 'local') {
+    clearTimeout(G.paEndT); clearTimeout(G.paBotT);
+    G.paEndT = setTimeout(() => { if (G.session && G.cur?.pa) G.session.send({ type: 'paEnd', by: G.cur.pa.seller }); }, Math.max(0, pa.ends - Date.now()) + 80);
+    G.paBotT = setTimeout(() => { const b = G.cur && botPaBid(G.cur); if (b && G.session) G.session.send(b); }, 900 + Math.random() * 1800);
+  }
+}
+function openPaStart(id) {
+  const st = G.cur, pr = st?.props[id], t = TILES[id]; if (!pr) return;
+  const owner = pr.o;
+  let min = Math.max(10, Math.round(t.price / 2 / 10) * 10);
+  openModal('pastart', (card) => {
+    card.innerHTML = '';
+    const inp = h('input', { class: 'nm', type: 'number', inputmode: 'numeric', min: 10, step: 10, value: min, oninput: (e) => { min = Math.trunc(+e.target.value) || 0; } });
+    card.append(h('h3', {}, `🔨 ${t.name} versteigern`),
+      h('p', { class: 'sub' }, 'Alle anderen Spieler können 30 Sekunden lang bieten. Kommt in den letzten 10 Sekunden ein Gebot, verlängert sich die Auktion um 10 Sekunden. Wird der Mindestpreis nicht erreicht, behältst du die Straße.'),
+      h('label', { class: 'sub' }, 'Mindestpreis'),
+      h('div', { class: 'pa-min' }, inp, [0.5, 1, 1.5].map((f) => h('button', { class: 'btn sm ghost', onclick: () => { min = Math.round((t.price * f) / 10) * 10; inp.value = min; } }, fmt(Math.round((t.price * f) / 10) * 10)))),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('pastart') }, 'Abbrechen'),
+        h('button', { class: 'btn good', onclick: () => { closeModal('pastart'); closeModal('deed'); paSend({ type: 'paStart', tile: id, min, by: owner }); } }, '🔨 Auktion starten')));
+  }, { mw: 420 });
 }
 
 function kickBots() {
@@ -593,6 +671,12 @@ function banner(text, color, emoji = '', ms = 1600) {
 const QUICK_PAY = new Set(['Bau', 'Gebäudeverkauf', 'Hypothek', 'Hypothek getilgt']);
 const H = {
   log: (e) => { appendLog(e.msg); },
+  pa(e, st) {
+    const t = TILES[e.tile];
+    if (e.kind === 'start') { sfx.kaching(); toast(`🔨 ${st.players[e.seller].name} versteigert ${t.name} – jetzt bieten!`); }
+    else if (e.kind === 'bid') { sfx.pop(); if (e.late) toast('⏱️ Gebot in letzter Sekunde – Verlängerung um 10 Sekunden!'); }
+    else if (e.kind === 'end') { if (e.winner !== null) { sfx.kaching(); toast(`🔨 Zuschlag: ${st.players[e.winner].name} kauft ${t.name} für ${fmt(e.bid)}!`); fx.confetti(innerWidth / 2, innerHeight / 3, 50); } }
+  },
 
   async turn(e, st) {
     G.activePid = e.pid; board.setActive(e.pid);
@@ -879,9 +963,15 @@ function openDeed(id) {
       card.append(h('div', { class: 'deedwrap', style: 'width:min(300px,100%);font-size:16px' }, deedEl(id, st)));
       const pr = st.props[id], v = viewer();
       if (pr && pr.o !== null && pr.m === false) card.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:12px' }, `Aktuelle Miete: ${fmt(rentFor(st, id, 7))}${t.type === 'util' ? ' (bei 7 gewürfelt)' : ''}`));
+      // eigene Straße live versteigern
+      const mineHere = pr && pr.o !== null && !G.spectator && (G.session.mode === 'remote' ? pr.o === G.me : !st.players[pr.o].bot);
+      if (mineHere) {
+        const why = paCanStart(st, pr.o, id);
+        card.append(h('div', { class: 'row-actions', style: 'margin-top:10px' }, h('button', { class: 'btn' + (why ? ' dim' : ' gold'), title: why || '', onclick: () => (why ? toast(why, 'err') : openPaStart(id)) }, '🔨 Versteigern')));
+      }
     } else {
       const info = {
-        go: 'Jedes Mal, wenn du über Los kommst oder darauf landest, bekommst du 200 \uE000.',
+        go: `Jedes Mal, wenn du über Los kommst oder darauf landest, bekommst du ${fmt(goSalary(st))}.`,
         jail: 'Hier bist du nur zu Besuch – oder du sitzt ein. Raus kommst du mit einem Pasch, 50 \uE000 Kaution oder einer Freikarte.',
         parking: st.opts.jackpot ? `Wer hier landet, bekommt den Topf: Einkommensteuer, Zusatzsteuer, Kautionen und Strafen der anderen. Gerade liegen ${fmt(st.pot)} drin!` : 'Ausruhen. Hier passiert nichts.',
         gotojail: 'Direkt ins Gefängnis – ohne über Los zu gehen.',
@@ -1006,14 +1096,15 @@ function openRules() {
   openModal('rules', (card) => card.append(h('h3', {}, 'Spielregeln'), h('div', { class: 'rules', html: `
     <h4>Ziel</h4><p>Kaufe Straßen, kassiere Miete und treibe die anderen in die Pleite. Wer als Letzter übrig bleibt, gewinnt.</p>
     <h4>Ein Zug</h4><ul><li>Würfeln und ziehen. Bei einem <b>Pasch</b> darfst du nochmal – beim dritten Pasch in Folge geht's ins Gefängnis.</li>
-    <li>Über <b>Los</b> gibt es 200 \uE000.</li><li>Unbesetzte Straße: <b>kaufen</b> oder <b>versteigern</b> (alle bieten).</li><li>Fremde Straße: <b>Miete</b> zahlen.</li></ul>
+    <li>Über <b>Los</b> gibt es 400 \uE000 (mit der Option „200 klassisch“ wie früher 200 \uE000).</li><li>Unbesetzte Straße: <b>kaufen</b> oder <b>versteigern</b> (alle bieten).</li><li>Fremde Straße: <b>Miete</b> zahlen.</li></ul>
     <h4>Bauen</h4><ul><li>Gehört dir eine ganze Farbgruppe, verdoppelt sich die Miete – und du darfst <b>Häuser</b> bauen (gleichmäßig!). Vier Häuser werden zum <b>Hotel</b>.</li>
     <li>Die Bank hat nur 32 Häuser und 12 Hotels.</li></ul>
     <h4>Geld knapp?</h4><ul><li><b>Hypothek:</b> Verpfände Straßen für die Hälfte des Preises (keine Miete mehr dafür). Auslösen kostet 10 % extra.</li><li>Gebäude kannst du für den halben Preis zurückverkaufen.</li><li>Kannst du nicht zahlen, bist du <b>pleite</b>.</li></ul>
     <h4>Gefängnis</h4><ul><li>Raus mit einem Pasch (3 Versuche), 50 \uE000 Kaution oder einer Freikarte. Mieten kassierst du auch im Gefängnis.</li></ul>
     <h4>Handeln</h4><ul><li>Tausche Straßen, Geld und Freikarten mit Mitspielern. Straßen mit Gebäuden sind vom Handel ausgeschlossen.</li></ul>
     <h4>⭐ Sonderkarten</h4><ul><li>Wenn in der Lobby eingeschaltet, ist etwa jede dritte Gemeinschafts- oder Ereigniskarte eine Sonderkarte: Turbo-Boost (nochmal würfeln), Jackpot-Knacker, Taschendieb, Robin Hood, Platztausch, Mietschutz-Schild 🛡️, Mietverdoppler ⚡, Bauamt-Bonus, Teleporter, Börsencrash und Eiszeit.</li></ul>
-    <h4>⚡ Schnellmodus</h4><ul><li>Eine Partie dauert etwa <b>10–15 Minuten</b>.</li><li>Alle starten mit <b>2 geschenkten Straßen</b>, über Los gibt es <b>400 \uE000</b> und alles läuft flotter.</li>
+    <h4>🔨 Eigene Straße versteigern</h4><ul><li>Tippe auf eine deiner Straßen und wähle <b>Versteigern</b>. Du legst einen <b>Mindestpreis</b> fest.</li><li>Alle anderen (außer deinem Team) können <b>30 Sekunden</b> lang bieten – jedes Gebot muss höher sein. Ein Gebot in den <b>letzten 10 Sekunden</b> verlängert die Auktion um 10 Sekunden.</li><li>Am Ende bekommt der Höchstbietende die Straße, du bekommst das Geld. Wird der Mindestpreis nicht erreicht, bleibt sie bei dir.</li><li>Während der Auktion kann die Straße nicht gehandelt, verpfändet oder bebaut werden. Häuser in der Farbe müssen vorher verkauft sein.</li></ul>
+    <h4>⚡ Schnellmodus</h4><ul><li>Eine Partie dauert etwa <b>10–15 Minuten</b>.</li><li>Alle starten mit <b>2 geschenkten Straßen</b>, über Los gibt es <b>doppeltes Los-Geld</b> und alles läuft flotter.</li>
     <li>Oben läuft die Uhr: Nach <b>12 Minuten Spielzeit</b> wird die Runde zu Ende gespielt, dann gewinnt das <b>größte Vermögen</b> (Geld + Straßen + Häuser). Längere Pausen zählen nicht voll mit.</li></ul>
     <h4>👥 Teammodus</h4><ul><li><b>Gewinnen:</b> Ein Team gewinnt, wenn alle Gegner pleite sind – alle aus dem Siegerteam bekommen den Sieg.</li>
     <li><b>Mietfrei:</b> Bei Teamkollegen zahlst du keine Miete.</li>

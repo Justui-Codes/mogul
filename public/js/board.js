@@ -151,7 +151,7 @@ export const board = {
         return tin(`<div class="tname">${t.label}</div><div class="ticon big">${CHEST_SVG}</div><div class="tprice"></div>`);
       case 'chance':
         return tin(`<div class="tname">${t.label}</div><div class="ticon big">${qmark(QM_COLOR[t.id] || '#f07c1a')}</div><div class="tprice"></div>`);
-      case 'go': return `<div class="cin"><div class="small">Sie erhalten<br>200 \uE000 Gehalt,<br>wenn Sie über Los gehen</div><div class="los">LOS</div></div>${ARROW_SVG}`;
+      case 'go': return `<div class="cin"><div class="small">Sie erhalten<br>Los-Geld,<br>wenn Sie über Los gehen</div><div class="los">LOS</div></div>${ARROW_SVG}`;
       case 'jail': return `<div class="cell">${PRISONER_SVG}<div class="bars"></div><div class="lbl">Im<br>Gefängnis</div></div><div class="nur">Nur zu</div><div class="besuch">Besuch</div>`;
       case 'parking': return `<div class="cin"><div class="lbl">Frei</div><div class="ticon">${CAR_SVG}</div><div class="lbl">Parken</div></div>`;
       case 'gotojail': return `<div class="cin"><div class="lbl">Gehen Sie in das</div><div class="ticon">${COP_SVG}</div><div class="lbl">Gefängnis</div></div>`;

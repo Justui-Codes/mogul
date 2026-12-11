@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createGame, apply, publicState, eventDuration } from './public/js/engine.js';
-import { botAction } from './public/js/bot.js';
+import { botAction, botPaBid } from './public/js/bot.js';
 import { TOKENS, AVATARS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS } from './public/js/data.js';
 import { levelOf } from './public/js/progress.js';
 import * as ACC from './accounts.js';
@@ -130,6 +130,7 @@ function sendTo(client, room, events = [], first = false) {
 
 function broadcast(room, events = []) {
   room.touched = Date.now(); room._seal = null;
+  schedulePa(room);
   for (const c of room.clients) sendTo(c, room, events);
   for (const s of room.seats) if (s.pcode) notifyStatus(s.pcode);
   saveSoon();
@@ -280,6 +281,22 @@ function runBot(room) {
   scheduleBot(room, r.events);
 }
 
+// Spieler-Auktion: Ende automatisch melden, Computergegner bieten lassen
+function schedulePa(room) {
+  clearTimeout(room.paEndT); clearTimeout(room.paBotT);
+  const pa = room.state?.pa; if (!pa || room.state.phase === 'gameover') return;
+  room.paEndT = setTimeout(() => paApply(room, { type: 'paEnd', by: pa.seller }), Math.max(0, pa.ends - Date.now()) + 60);
+  room.paBotT = setTimeout(() => { const b = room.state && botPaBid(room.state); if (b) paApply(room, b); }, 1000 + Math.random() * 1800);
+}
+function paApply(room, a) {
+  if (!room.state?.pa) return;
+  const r = apply(room.state, a);
+  if (r.error) return;
+  room.state = r.state;
+  broadcast(room, r.events);
+  scheduleBot(room, r.events);
+}
+
 // ───────────────────────── Persistenz ─────────────────────────
 
 let saveTimer = null;
@@ -306,7 +323,7 @@ function loadRooms() {
     for (const r of list) {
       if (Date.now() - r.touched > ROOM_TTL) continue;
       rooms.set(r.code, { ...r, clients: new Set(), botTimer: null });
-      scheduleBot(rooms.get(r.code));
+      scheduleBot(rooms.get(r.code)); schedulePa(rooms.get(r.code));
     }
     if (rooms.size) console.log(`${rooms.size} gespeicherte Räume geladen.`);
   } catch { /* noch nichts gespeichert */ }
@@ -606,6 +623,7 @@ async function handleApi(req, res, url) {
         const o = body.opts || {};
         if ([1000, 1500, 2500].includes(o.cash)) room.opts.cash = o.cash;
         if (typeof o.jackpot === 'boolean') room.opts.jackpot = o.jackpot;
+        if (typeof o.go200 === 'boolean') room.opts.go200 = o.go200;
         if ([0, 20, 40].includes(o.rounds)) room.opts.rounds = o.rounds;
         if (typeof o.freeBuild === 'boolean') room.opts.freeBuild = o.freeBuild;
         if (typeof o.special === 'boolean') room.opts.special = o.special;

@@ -171,3 +171,18 @@ export function botAction(st) {
   if (a) a.by = who;
   return a;
 }
+
+// Spieler-Auktion: Bietet ein Computer mit? Höchstens einer pro Aufruf; Grenze = Wert der Straße für ihn.
+export function botPaBid(st, now = Date.now()) {
+  const pa = st.pa; if (!pa || now >= pa.ends) return null;
+  const need = pa.bidder === null ? pa.min : pa.bid + 10;
+  let best = null;
+  for (const q of st.players) {
+    if (!q.bot || q.out || q.id === pa.seller || q.id === pa.bidder || mates(st, q.id, pa.seller)) continue;
+    const limit = Math.min(Math.floor(worth(st, q.id, pa.tile, (i) => (i === pa.tile ? q.id : st.props[i].o)) * 0.95), q.cash - 150);
+    if (limit >= need && (!best || limit > best.limit)) best = { q, limit };
+  }
+  if (!best) return null;
+  const step = 10 * (1 + Math.floor(Math.random() * 3));
+  return { type: 'paBid', by: best.q.id, amount: Math.min(best.limit, need + step - 10) };
+}
