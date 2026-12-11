@@ -1,5 +1,5 @@
 // Start, Konten, Profile, Shop, Freunde, Admin, Einrichtung, Lobby – und das Zusammenspiel mit dem Spielbildschirm
-import { TOKENS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS, AVATARS, AVATAR_GROUPS, fmt, rarityOf } from './data.js';
+import { TOKENS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS, MAX_PLAYERS, AVATARS, AVATAR_GROUPS, fmt, rarityOf } from './data.js';
 import { createGame, TEAMS } from './engine.js';
 import { h, $, toast, closeAllModals, openModal, closeModal, isOpen } from './dom.js';
 import { ls, api, serverAvailable, LocalSession, RemoteSession, Presence } from './net.js';
@@ -198,7 +198,7 @@ function renderHome() {
   hero.append(stack);
   if (hasNew() && !A.updShown && !A.inGame) { A.updShown = true; setTimeout(() => { if (A.screen === 'home') { openUpdates(); renderHome(); } }, 700); }
   if (!A.server) hero.append(h('div', { class: 'hint-card' }, h('b', {}, 'Offline-Modus: '), 'Spielen am gleichen iPad (mit Computergegnern) geht jederzeit. Online-Räume, Freunde und das Speichern deiner Taler brauchen den Mogul-Server.'));
-  el.append(floaters(), top, hero, h('div', { class: 'ver' }, `Mogul ${VERSION} „${UPDATES.find((u) => u.name)?.name}“ · ein Brettspiel für 2–8 Spieler`));
+  el.append(floaters(), top, hero, h('div', { class: 'ver' }, `Mogul ${VERSION} „${UPDATES.find((u) => u.name)?.name}“ · ein Brettspiel für 2–9 Spieler`));
   show('home');
   if (isOpen('menu')) openMenu();
 }
@@ -648,9 +648,19 @@ function teamChip(n, team, onPick, can = true) {
   return h('button', { class: 'teamchip' + (can ? '' : ' lock'), style: `--tc:${T.color}`, title: can ? 'Team wechseln' : T.name, onclick: (e) => { e.stopPropagation(); if (!can) return; sfx.pop(); onPick((team + 1) % n); } }, T.emoji, h('span', {}, T.name.replace('Team ', '')));
 }
 
-function optionsBlock(o, onChange, lock = false) {
+// Schnellwahl für Teamspiele: [Teams, Spieler pro Team]
+const PRESETS = [[2, 2, '⚔️ 2v2'], [3, 2, '⚔️ 2v2v2'], [3, 3, '⚔️ 3v3v3']];
+function presetOf(o, teams) {
+  if (!(o.teams >= 2) || !teams) return null;
+  const size = teams.length / o.teams;
+  if (!Number.isInteger(size) || teams.some((t) => teams.filter((x) => x === t).length !== size)) return null;
+  const p = PRESETS.find(([T, S]) => T === o.teams && S === size);
+  return p ? p[2] : null;
+}
+function optionsBlock(o, onChange, lock = false, preset = null) {
   return h('div', { class: 'opts' },
     h('div', { class: 'opt' }, h('label', {}, 'Modus'), segment([[0, '👤 Solo'], [2, '👥 2 Teams'], [3, '3 Teams'], [4, '4 Teams']], o.teams || 0, (v) => onChange({ teams: v }), lock)),
+    preset ? h('div', { class: 'opt' }, h('label', {}, 'Teamspiel-Schnellwahl'), h('small', { class: 'opt-hint' }, 'Stellt Teams ein und füllt mit Computergegnern auf'), segment(PRESETS.map(([, , l]) => [l, l]), presetOf(o, preset.teams), (l) => { const [T, S] = PRESETS.find((p) => p[2] === l); preset.pick(T, S); }, lock)) : null,
     o.teams >= 2 ? h('p', { class: 'sub teamhint' }, '👥 Teammodus: mietfrei bei Teamkollegen, gemeinsame Farbgruppen, Geld schicken, Straßen bleiben im Team – gewonnen hat das Team, das übrig bleibt. Tippe auf das Team-Abzeichen, um Spieler einzuteilen.') : null,
     h('div', { class: 'opt' }, h('label', {}, 'Startkapital'), segment([[1000, '1.000 \uE000'], [1500, '1.500 \uE000'], [2500, '2.500 \uE000']], o.cash, (v) => onChange({ cash: v }), lock)),
     h('div', { class: 'opt wide' }, h('label', {}, 'Spieldauer'), segment([['fast', '⚡ Schnell'], [0, '💀 Bis Pleite'], [20, '20 Runden'], [40, '40 Runden']], o.fast ? 'fast' : o.rounds, (v) => onChange(v === 'fast' ? { fast: true, rounds: 0 } : { fast: false, rounds: v }), lock)),
@@ -699,15 +709,27 @@ function renderLocalSetup() {
     const nt = L.opts.teams || 0, cnt = (t) => L.players.filter((x, k) => (x.team ?? k % nt) === t).length;
     L.players.push({ name, token: TOKENS.find((t) => !used.has(t.id)).id, bot, pid: null, team: nt >= 2 ? [...Array(nt).keys()].sort((x, y) => cnt(x) - cnt(y))[0] : undefined }); sfx.pop(); renderLocalSetup();
   };
-  if (L.players.length < 8) sheet.append(h('div', { style: 'display:flex;gap:10px;margin-top:6px' },
+  if (L.players.length < MAX_PLAYERS) sheet.append(h('div', { style: 'display:flex;gap:10px;margin-top:6px' },
     h('button', { class: 'btn ghost sm', style: 'flex:1', onclick: () => addPlayer(false) }, '＋ 👤 Spieler'),
     h('button', { class: 'btn ghost sm', style: 'flex:1', onclick: () => addPlayer(true) }, '＋ 🤖 Computergegner')));
-  else sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:6px' }, 'Maximal 8 Spieler'));
+  else sheet.append(h('p', { class: 'sub', style: 'text-align:center;margin-top:6px' }, `Maximal ${MAX_PLAYERS} Spieler`));
   sheet.append(optionsBlock(L.opts, (patch) => {
     Object.assign(L.opts, patch);
     if ('teams' in patch) L.players.forEach((q, k) => { q.team = patch.teams >= 2 ? k % patch.teams : undefined; });
     renderLocalSetup();
-  }));
+  }, false, { teams: L.opts.teams >= 2 ? L.players.map((q, k) => q.team ?? k % L.opts.teams) : null, pick: (T, S) => {
+    const want = T * S;
+    if (L.players.filter((q) => !q.bot).length > want) { toast(`Zu viele Spieler für ${Array(T).fill(S).join('v')} – entferne erst jemanden.`, 'err'); return; }
+    for (let i = L.players.length - 1; i >= 0 && L.players.length > want; i--) if (L.players[i].bot) L.players.splice(i, 1);
+    while (L.players.length < want) {
+      const used = new Set(L.players.map((x) => x.token));
+      L.players.push({ name: BOT_NAMES.find((n) => !L.players.some((x) => x.name === n)) || 'Bot', token: TOKENS.find((t) => !used.has(t.id)).id, bot: true, pid: null });
+    }
+    L.opts.teams = T;
+    // Menschen zuerst auf verschiedene Teams, Bots füllen auf
+    [...L.players.keys()].sort((a, b) => L.players[a].bot - L.players[b].bot).forEach((pi, k) => { L.players[pi].team = k % T; });
+    sfx.pop(); renderLocalSetup();
+  } }));
   sheet.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn good xl', onclick: () => startLocal() }, h('span', { class: 'ic' }, '🎲'), 'Los geht’s!')));
   el.append(sheet);
   show('setup');
@@ -928,7 +950,7 @@ function renderLobby() {
   // Online-Freunde direkt einladen
   if (A.server && p) {
     const on = p.friends.map((f) => ({ f, s: presence.status.get(f.code) })).filter((x) => x.s?.online && !r.seats.some((s) => s.pcode === x.f.code));
-    if (on.length && r.seats.length < 8) {
+    if (on.length && r.seats.length < MAX_PLAYERS) {
       const box = h('div', { class: 'lb-friends' }, h('h5', {}, 'Freunde online'));
       for (const { f } of on.slice(0, 12)) box.append(h('button', { class: 'fchip' + (A.invited.has(f.code) ? ' done' : ''), onclick: () => inviteFriend(f) }, h('span', {}, f.avatar || '🙂'), f.name || f.code, h('em', {}, A.invited.has(f.code) ? '✓' : '📨')));
       sheet.append(box);
@@ -938,8 +960,9 @@ function renderLobby() {
   const taken = new Set(r.seats.map((s, i) => (i === meIdx ? null : s.token)));
   const picker = h('div', { class: 'tokrow', style: 'margin:12px 0 4px' }, PF.ownedTokens(p).map((t) => h('button', { class: 'tok' + (t.id === r.seats[meIdx]?.token ? ' sel' : '') + (taken.has(t.id) ? ' taken' : ''), style: `--c:${t.color}`, onclick: () => { sfx.pop(); PF.updateProfile(p.id, { token: t.id }); A.remote.lobby('profile', { token: t.id }).catch(() => {}); } }, t.emoji)));
   sheet.append(h('div', { class: 'field' }, h('label', {}, 'Deine Spielfigur'), picker));
-  if (isHost && r.seats.length < 8) sheet.append(h('button', { class: 'btn ghost sm block', onclick: () => A.remote.lobby('addBot').catch((e) => toast(e.message, 'err')) }, '🤖 Computergegner hinzufügen'));
-  sheet.append(optionsBlock(r.opts, (patch) => A.remote.lobby('opts', { opts: { ...r.opts, ...patch } }).catch((e) => toast(e.message, 'err')), !isHost));
+  if (isHost && r.seats.length < MAX_PLAYERS) sheet.append(h('button', { class: 'btn ghost sm block', onclick: () => A.remote.lobby('addBot').catch((e) => toast(e.message, 'err')) }, '🤖 Computergegner hinzufügen'));
+  sheet.append(optionsBlock(r.opts, (patch) => A.remote.lobby('opts', { opts: { ...r.opts, ...patch } }).catch((e) => toast(e.message, 'err')), !isHost,
+    { teams: r.opts.teams >= 2 ? r.seats.map((s) => s.team) : null, pick: (teams, size) => A.remote.lobby('preset', { teams, size }).catch((e) => toast(e.message, 'err')) }));
   if (isHost) sheet.append(h('div', { class: 'row-actions' }, h('button', { class: 'btn good xl' + (r.seats.length < 2 ? ' dim' : ''), onclick: async () => {
     try { await A.remote.lobby('start'); } catch (e) { toast(e.message, 'err'); }
   } }, h('span', { class: 'ic' }, '🎲'), r.seats.length < 2 ? 'Mindestens 2 Spieler' : 'Spiel starten')));

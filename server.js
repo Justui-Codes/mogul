@@ -21,7 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PORT = Number(process.env.PORT || 3000);
-const MAX_SEATS = 8;
+const MAX_SEATS = 9;
 const ROOM_TTL = 1000 * 60 * 60 * 24; // 24 h ohne Aktivität
 
 // Version der App = Prüfsumme aller Dateien in public/ – ändert sich mit jedem Update
@@ -516,6 +516,20 @@ async function handleApi(req, res, url) {
         if (room.seats.length >= MAX_SEATS) return fail(res, 'Der Raum ist voll.');
         const used = new Set(room.seats.map((s) => s.name));
         addSeat(room, { name: BOT_NAMES.find((n) => !used.has(n)) || 'Bot', token: null, bot: true });
+        break;
+      }
+      case 'preset': { // Schnellwahl: z. B. 2v2v2 – Teams einstellen, mit Bots auffüllen und gleichmäßig verteilen
+        if (!isHost || room.started) return fail(res, 'Nur der Gastgeber kann das.');
+        const T = Number(body.teams), size = Number(body.size);
+        if (![2, 3].includes(T) || ![2, 3].includes(size) || T * size > MAX_SEATS) return fail(res, 'Ungültig.');
+        const want = T * size;
+        if (room.seats.filter((s) => !s.bot).length > want) return fail(res, `Zu viele Spieler im Raum für ${Array(T).fill(size).join('v')}.`);
+        for (let i = room.seats.length - 1; i >= 0 && room.seats.length > want; i--) if (room.seats[i].bot) { room.seats.splice(i, 1); if (room.host > i) room.host--; }
+        room.opts.teams = T;
+        while (room.seats.length < want) { const used = new Set(room.seats.map((s) => s.name)); addSeat(room, { name: BOT_NAMES.find((n) => !used.has(n)) || 'Bot', token: null, bot: true }); }
+        // Menschen zuerst auf verschiedene Teams verteilen, Bots füllen auf
+        const order = [...room.seats.keys()].sort((a, b) => room.seats[a].bot - room.seats[b].bot);
+        order.forEach((si, k) => { room.seats[si].team = k % T; });
         break;
       }
       case 'remove': {

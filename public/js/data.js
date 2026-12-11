@@ -271,8 +271,8 @@ export const AVATAR_GROUPS = [
 ];
 export const AVATARS = [...new Set([...AV_OLD, ...AVATAR_GROUPS.flatMap((g) => g[1])])];
 
-export const BOT_NAMES = ['Robo-Rudi', 'Computer-Carla', 'Bot-Bruno', 'Pixel-Paula', 'Zahlen-Zoe', 'Mogul-Max', 'Chip-Charlie', 'Würfel-Wanda'];
-export const MAX_PLAYERS = 8;
+export const BOT_NAMES = ['Robo-Rudi', 'Computer-Carla', 'Bot-Bruno', 'Pixel-Paula', 'Zahlen-Zoe', 'Mogul-Max', 'Chip-Charlie', 'Würfel-Wanda', 'Glücks-Gustav'];
+export const MAX_PLAYERS = 9;
 
 export const DEFAULT_OPTS = { cash: 1500, jackpot: true, rounds: 0, freeBuild: true, teams: 0, special: false };
 export const BID_STEP = 10; // Versteigerung: mindestens 10 \uE000 und immer um mindestens 10 \uE000 erhöhen

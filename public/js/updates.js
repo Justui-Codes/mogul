@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.5.1';
+export const VERSION = '1.5.2';
 export const UPDATES = [
+  {
+    v: '1.5.2', name: '', icon: '⚔️', date: 'Dezember 2026',
+    intro: 'Teamschlachten mit drei Teams: 2v2v2 und 3v3v3.',
+    items: [
+      ['⚔️', 'Teamspiel-Schnellwahl', 'Beim Spielstart (am iPad und online) gibt es jetzt die Knöpfe 2v2, 2v2v2 und 3v3v3: Teams werden eingestellt, fehlende Plätze mit Computergegnern aufgefüllt und alle gleichmäßig verteilt – echte Spieler kommen dabei möglichst in verschiedene Teams.'],
+      ['👥', 'Bis zu 9 Spieler', 'Für 3v3v3 passen jetzt 9 Spieler in eine Partie – auch auf dem Brett und in der Spielerliste ist Platz für alle.'],
+    ],
+  },
   {
     v: '1.5.1', name: '', icon: '🐢', date: 'Dezember 2026',
     intro: 'Die neuen Figuren-Bewegungen sind jetzt ruhiger und sauberer.',
