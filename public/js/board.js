@@ -1,5 +1,6 @@
 // Spielbrett: DOM-Aufbau, Besitzer-Marken, Häuser, Spielfiguren und deren Hüpf-Animationen
 import { mountCity } from './city.js';
+import { tokArt, hasArt } from './tokart.js';
 import { TILES, GROUPS, TOKENS, fmt } from './data.js';
 import { speed, sleep, rand, dust } from './fx.js';
 import { sfx } from './sfx.js';
@@ -240,7 +241,7 @@ export const board = {
     const el = document.createElement('div');
     el.className = 'token skin-' + (p.skin || 'silver') + ' tk-' + p.token;
     el.style.setProperty('--c', p.color);
-    el.innerHTML = `<div class="shadow"></div><div class="base"></div><div class="pawn"><i class="tfx"></i><span>${tokenOf(p.token).emoji}</span></div>`;
+    el.innerHTML = `<div class="shadow"></div><div class="base"></div><div class="pawn"><i class="tfx"></i>${hasArt(p.token) ? `<span class="art3d">${tokArt(p.token)}</span>` : `<span>${tokenOf(p.token).emoji}</span>`}</div>`;
     this.layer.appendChild(el);
     const rec = { el, pawn: el.querySelector('.pawn'), shadow: el.querySelector('.shadow'), token: p.token, x: 0, y: 0, s: 1 };
     el.dataset.move = MOVE[p.token]?.g || 'hop';

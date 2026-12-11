@@ -3,8 +3,15 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.6.1';
 export const UPDATES = [
+  {
+    v: '1.6.1', name: '', icon: '❓', date: 'Dezember 2026',
+    intro: 'Die geheimen Figuren sind jetzt noch besonderer.',
+    items: [
+      ['🧊', 'Echte 3D-Figuren', 'Die drei geheimen Figuren sind jetzt eigens gezeichnete 3D-Figuren mit Licht und Schatten. Sie drehen sich leicht hin und her und haben viele bewegliche Kleinigkeiten. Was genau, verraten wir natürlich nicht … ❓'],
+    ],
+  },
   {
     v: '1.6.0', name: 'Geheim-Update', icon: '❓', date: 'Dezember 2026',
     intro: 'Im Shop sind drei geheime Figuren aufgetaucht …',

@@ -1673,3 +1673,45 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 @keyframes saOrbit { from { transform: rotate(0deg) translateX(1.1em) rotate(0deg); } to { transform: rotate(360deg) translateX(1.1em) rotate(-360deg); } }
 @keyframes saBase { 50% { box-shadow: 0 0 0 2px #fde68a, 0 0 26px 6px rgba(250,204,21,.95), 0 3px 0 rgba(0,0,0,.45); } }
 @media (prefers-reduced-motion: reduce) { .tk-xtree *, .tk-snowman *, .tk-santa *, .secretq, .sitem.secret::before { animation: none !important; } }
+
+/* ═════ 1.6.1: Geheime Figuren in echter 3D-Optik (gezeichnet, siehe tokart.js) ═════ */
+.art3d { display: block; line-height: 0; perspective: 4em; }
+.art3d .tart { width: 1.35em; height: 1.67em; display: block; overflow: visible; transform-origin: 50% 92%; animation: art3dTurn 5.5s ease-in-out infinite; }
+.token .pawn .art3d { margin-bottom: .32em; }
+.pawnprev .art3d { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; font-size: 50px; }
+.pawnprev .art3d .tart { width: 1.3em; height: 1.6em; }
+@keyframes art3dTurn { 0%, 100% { transform: rotateY(-22deg) rotateX(4deg); } 50% { transform: rotateY(22deg) rotateX(4deg); } }
+.tk-xtree .tfx::after { content: none; }
+.tart * { transform-box: fill-box; }
+/* Baum: Stern dreht und strahlt, Lichter blinken der Reihe nach, Kugeln glitzern, die Lichterkette läuft */
+.tart-xtree .star { transform-origin: 50% 50%; animation: tStar 2.4s ease-in-out infinite; }
+.tart-xtree .lights circle { animation: tBlink 1.2s steps(1) infinite; filter: drop-shadow(0 0 1.5px currentColor); }
+.tart-xtree .lights circle:nth-child(2n) { animation-delay: -.6s; } .tart-xtree .lights circle:nth-child(3n) { animation-delay: -.3s; }
+.tart-xtree .orn circle { animation: tShine 2.6s ease-in-out infinite; } .tart-xtree .orn circle:nth-child(odd) { animation-delay: -1.3s; }
+.tart-xtree .garl { animation: tGarl 1.4s linear infinite; }
+@keyframes tStar { 0%, 100% { transform: scale(1) rotate(-6deg); } 50% { transform: scale(1.15) rotate(6deg); filter: brightness(1.25); } }
+@keyframes tBlink { 50% { opacity: .25; } }
+@keyframes tShine { 50% { filter: brightness(1.45) saturate(1.2); } }
+@keyframes tGarl { to { stroke-dashoffset: -9; } }
+/* Schneemann: Hut lüften, Schal weht, Geldsack wippt, Goldknöpfe funkeln */
+.tart-snowman .hat { transform-origin: 30% 100%; animation: sHat 4s ease-in-out infinite; }
+.tart-snowman .scarf { transform-origin: 30% 0; animation: sScarf 1.6s ease-in-out infinite; }
+.tart-snowman .bag { transform-origin: 50% 100%; animation: sBag 1.8s ease-in-out infinite; }
+.tart-snowman .sarm.r { transform-origin: 0% 100%; animation: sArm 1.8s ease-in-out infinite; }
+.tart-snowman .btn circle { animation: tShine 1.8s ease-in-out infinite; } .tart-snowman .btn circle:nth-child(2n) { animation-delay: -.9s; }
+@keyframes sHat { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-12%) rotate(-14deg); } 90% { transform: translateY(-4%) rotate(-4deg); } }
+@keyframes sScarf { 50% { transform: rotate(14deg); } }
+@keyframes sBag { 50% { transform: translateY(-8%) rotate(6deg); } }
+@keyframes sArm { 50% { transform: rotate(-8deg); } }
+/* Weihnachtsmann: winkt, Bommel wippt, Sack mit Geschenken schaukelt, blinzelt */
+.tart-santa .warm { transform-origin: 90% 90%; animation: saWave 1.3s ease-in-out infinite; }
+.tart-santa .pom { transform-origin: 50% 0; animation: saPom 1.3s ease-in-out infinite; }
+.tart-santa .shat { transform-origin: 20% 100%; animation: saHat 2.6s ease-in-out infinite; }
+.tart-santa .sack { transform-origin: 20% 80%; animation: saSack 2.2s ease-in-out infinite; }
+.tart-santa .eyes { transform-origin: 50% 50%; animation: saBlink 4s infinite; }
+@keyframes saWave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-26deg); } }
+@keyframes saPom { 50% { transform: translate(6%, 10%); } }
+@keyframes saHat { 50% { transform: rotate(-3deg); } }
+@keyframes saSack { 50% { transform: rotate(5deg) translateY(-2%); } }
+@keyframes saBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@media (prefers-reduced-motion: reduce) { .tart, .tart * { animation: none !important; } }
