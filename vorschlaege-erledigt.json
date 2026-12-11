@@ -18,5 +18,7 @@
   {"id": "i30ffc5e8e5d3", "status": "umgesetzt", "reply": "Danke! Über Los gibt es jetzt 400 statt 200 – ab Version 1.8.0. Wer es klassisch mag, kann im Warteraum 200 einstellen.", "at": "2026-12-11"},
   {"id": "i635840b8efa2", "status": "umgesetzt", "reply": "Gute Idee! Im Hauptmenü schweben jetzt viel mehr Figuren herum – auch die Bank. Ab Version 1.8.0.", "at": "2026-12-11"},
   {"id": "id6d1099b073f", "status": "umgesetzt", "reply": "Danke! In den Einstellungen (Hauptmenü → ⚙️ Einstellungen oder im Spielmenü) kannst du jetzt „Effekte bei den Figuren“ ausschalten. Ab Version 1.8.1.", "at": "2026-12-11"},
-  {"id": "ic37c8def7e73", "status": "umgesetzt", "reply": "Frohe Weihnachten! 🎁 Ab Version 1.8.1 gibt es ein Weihnachtsthema mit Schnee, Lichterkette auf dem Brett und verschneitem Logo. Es läuft automatisch bis 6. Januar und lässt sich in den Einstellungen ausschalten.", "at": "2026-12-11"}
+  {"id": "ic37c8def7e73", "status": "umgesetzt", "reply": "Frohe Weihnachten! 🎁 Ab Version 1.8.1 gibt es ein Weihnachtsthema mit Schnee, Lichterkette auf dem Brett und verschneitem Logo. Es läuft automatisch bis 6. Januar und lässt sich in den Einstellungen ausschalten.", "at": "2026-12-11"},
+  {"id": "id63901bb9cec", "status": "umgesetzt", "reply": "Gute Idee! Ab Version 1.9.0 gibt es Tagesquests: jeden Tag drei neue Aufgaben, jede geschaffte Quest bringt Taler – und alle drei zusammen noch 25 Taler extra. Zu finden im Menü unter 🎯 Tagesquests.", "at": "2026-12-11"},
+  {"id": "i500f6f3a348e", "status": "umgesetzt", "reply": "Danke für den Hinweis! Ab Version 1.9.0 ist der Mindestpreis beim Versteigern im Eingabefeld wieder gut lesbar.", "at": "2026-12-11"}
 ]

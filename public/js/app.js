@@ -249,6 +249,7 @@ function openMenu() {
     tile('💬', 'Nachrichten', acc(srv(openMessages)), c.dm),
     tile('🛒', 'Shop', acc(() => renderShop())),
     tile('🎁', 'Tägliche Truhe', acc(() => chestButton(p).click()), c.chest ? '•' : 0),
+    tile('🎯', 'Tagesquests', acc(openQuests)),
     tile('🗳️', 'Abstimmungen', () => openPolls(), c.polls),
     tile('🏆', 'Rangliste', srv(openLeaderboard)),
     tile('📊', 'Statistik', acc(() => renderProfile('stats'))),
@@ -265,6 +266,25 @@ function openMenu() {
     h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost', onclick: () => closeModal('menu') }, 'Schließen'))), { mw: 640 });
 }
 
+// Tagesquests (Vorschlag): drei Aufgaben pro Tag, Taler gibt es nach der Partie, in der man sie schafft
+function openQuests() {
+  const p = me(); if (!p) return;
+  const q = PF.questsToday(p), done = q.list.filter((x) => x.have >= (PF.questOf(x.id)?.n || 0)).length;
+  const fmtN = (n) => n.toLocaleString('de-DE');
+  openModal('quests', (card) => card.append(
+    h('h3', {}, '🎯 Tagesquests'),
+    h('p', { class: 'sub' }, 'Jeden Tag drei neue Aufgaben. Schaffst du eine in einer Partie, gibt es die Taler direkt danach – und für alle drei zusammen noch ', h('b', {}, `${PF.QUEST_BONUS} Taler`), ' extra.'),
+    h('div', { class: 'quests' }, q.list.map((x) => {
+      const d = PF.questOf(x.id); if (!d) return null;
+      const ok = x.have >= d.n;
+      return h('div', { class: 'quest' + (ok ? ' ok' : '') }, h('i', {}, d.icon),
+        h('div', { class: 'qt' }, h('b', {}, d.text), h('div', { class: 'qbar' }, h('span', { style: `width:${Math.round((x.have / d.n) * 100)}%` })), h('small', {}, ok ? '✅ Geschafft' : `${fmtN(x.have)} / ${fmtN(d.n)}`)),
+        h('em', {}, `+${d.coins} 🪙`));
+    })),
+    h('p', { class: 'sub', style: 'text-align:center' }, q.bonus ? '🎉 Alle drei geschafft – morgen gibt es neue!' : `${done} von 3 geschafft · neue Quests um Mitternacht`),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('quests') }, 'Los geht’s'))), { mw: 480 });
+}
+
 // Einstellungen im Hauptmenü (gelten auch im Spiel)
 function openSettings() {
   const sw = (icon, label, on, fn) => h('div', { class: 'mrow' }, h('span', { class: 'mi' }, icon), h('span', { class: 'ml' }, label),
@@ -275,8 +295,8 @@ function openSettings() {
       sw('🔊', 'Soundeffekte', isSfx(), (x) => setSfx(x)),
       sw('🎵', 'Musik', isMusic(), (x) => setMusic(x)),
       sw('✨', 'Effekte bei den Figuren', tfxOn(), (x) => setTfx(x)),
-      sw('🎄', 'Weihnachtsthema', xmasOn(), (x) => setXmas(x))),
-      h('p', { class: 'sub' }, 'Ohne Figuren-Effekte bleiben die Figuren schlicht: keine Auren, Funken, Spuren oder Animationen. Das Weihnachtsthema schaltet sich vom 1. Dezember bis 6. Januar von selbst ein.'),
+      sw('❄️', 'Wintermodus', xmasOn(), (x) => setXmas(x))),
+      h('p', { class: 'sub' }, 'Ohne Figuren-Effekte bleiben die Figuren schlicht: keine Auren, Funken, Spuren oder Animationen. Der Wintermodus – Schnee auf Knöpfen und Brett, Tannen und Lichterketten – schaltet sich vom 1. Dezember bis 6. Januar von selbst ein. Hier kannst du ihn jederzeit aus- oder einschalten.'),
       h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('settings') }, 'Fertig')));
   }, { mw: 460 });
 }

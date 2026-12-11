@@ -88,6 +88,11 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 - While `st.pa` is open the street is not tradable, mortgageable or buildable in its colour group.
 - GO salary is `goSalary(st)`: 400 by default, 200 with `opts.go200`, doubled in fast mode.
 
+## Daily quests and winter mode
+
+- Daily quests live in `progress.js` (`QUESTS`, `questsFor(day)`, `questsToday`). Three per day (German date, same for everyone), advanced inside the `settle` op by `questAdvance`, so browser and server compute the same coins. Settles from an earlier day than the stored one do not count.
+- Winter mode is the `mogul.xmas` setting in `theme.js` (auto from 1 Dec to 6 Jan). Under `body.xmas` the CSS adds snow caps, a snowy board and the `#xmscene` layer (trees, garland, ground) inserted before `#app` so it stays behind the UI.
+
 ## Real-money items (secret tokens, stickers, gifts)
 
 - Any catalog item with `eur` (cents) is real-money only: secret tokens (`secret: true`) and stickers (`STICKERS` in `data.js`, catalog `sticker`). Admins can grant them per account in the in-app admin menu (`unlockPaid`, `paidItem`).

@@ -4,7 +4,7 @@
 import { ls, api } from './net.js';
 import * as P from './progress.js';
 
-export { CATALOG, CHEST_TIERS, CHEST_PPM, chestPool, chestReady, chestDay, itemOf, levelOf, levelInfo, titleOf, owns, ownedTokens, TITLES } from './progress.js';
+export { CATALOG, CHEST_TIERS, CHEST_PPM, chestPool, chestReady, chestDay, questsToday, questOf, QUEST_BONUS, itemOf, levelOf, levelInfo, titleOf, owns, ownedTokens, TITLES } from './progress.js';
 
 const KEY = 'mogul.accounts';
 let DB = null;

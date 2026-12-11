@@ -1812,7 +1812,6 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 .pa-who, .pa-name { font-weight: 800; padding: 2px 9px; border-radius: 99px; background: var(--c); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
 .pa-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .pa-row small { flex: 1; opacity: .8; }
 .pa-lead { font-weight: 800; color: #fde047; }
-.pa-min { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; } .pa-min .nm { width: 110px; }
 /* Figuren-Effekte aus (Vorschlag): schlichte Figuren ohne Auren, Funken, Spuren und Animationen */
 body.no-tfx .token .tfx, body.no-tfx .trail.emo { display: none !important; }
 body.no-tfx .token .pawn span, body.no-tfx .token .pawn .art3d, body.no-tfx .token .pawn .art3d * { animation: none !important; }
@@ -1835,3 +1834,56 @@ body.xmas .xm-lights::before { content: ""; position: absolute; left: 0; right: 
 .xm-lights.top { top: 1%; } .xm-lights.bottom { bottom: 1%; transform: scaleY(-1); animation-delay: .9s !important; }
 @keyframes xmBlink { 50% { filter: brightness(1.6) drop-shadow(0 0 7px #fff); } }
 @media (prefers-reduced-motion: reduce) { #snow { display: none; } .xm-lights { animation: none !important; } }
+
+/* Tagesquests (Vorschlag) */
+.quests { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.quest { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.quest > i { font-style: normal; font-size: 30px; }
+.quest .qt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; text-align: left; }
+.quest .qbar { height: 9px; border-radius: 99px; background: rgba(0,0,0,.3); overflow: hidden; }
+.quest .qbar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold2), var(--gold)); transition: width .6s; }
+.quest small { opacity: .75; font-weight: 700; }
+.quest em { font-style: normal; font-weight: 900; color: var(--gold); white-space: nowrap; }
+.quest.ok { border-color: rgba(52,217,138,.6); background: rgba(52,217,138,.12); }
+.quest.ok .qbar span { background: var(--good); }
+
+/* Auktion: Mindestpreis lesbar (Fehler-Vorschlag) */
+.pa-min { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 12px; }
+.pa-min input.nm { flex: 1 1 140px; min-width: 0; height: 48px; padding: 0 14px; border-radius: 14px; border: 2px solid var(--line); background: rgba(0,0,0,.25); color: #fff; font-size: 20px; font-weight: 800; outline: none; }
+.pa-min input.nm:focus { border-color: var(--gold); }
+
+/* Wintermodus (Vorschlag): Schnee auf Knöpfen, Fenstern und Brett, Tannen mit Lichtern */
+body.xmas { --snowcap: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 14'><path fill='white' d='M0 5 Q5 0 10 4 Q15 1 20 4 Q26 0 31 4 Q36 1 40 5 V9 Q37 8 35 11 Q33 8 29 9 Q23 8 19 13 Q16 8 11 9 Q6 8 4 11 Q2 8 0 9 Z'/></svg>"); }
+#xmscene { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+#xmscene svg { position: absolute; display: block; }
+#xmscene .xm-garland { top: calc(var(--sat, 0px) - 4px); left: 0; width: 100%; height: clamp(26px, 4.5vh, 40px); filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+#xmscene .xm-ground { left: 0; bottom: 0; width: 100%; height: 11vh; }
+#xmscene .xm-trees { bottom: 2vh; width: clamp(170px, 26vmin, 300px); height: clamp(150px, 23vmin, 260px); filter: drop-shadow(0 10px 14px rgba(0,0,0,.35)); }
+#xmscene .xm-trees.left { left: 0; } #xmscene .xm-trees.right { right: 0; }
+#xmscene .xl { animation: xmTwinkle 1.6s steps(2) infinite; }
+#xmscene .xl.l1 { animation-delay: .53s; } #xmscene .xl.l2 { animation-delay: 1.06s; }
+#xmscene .xstar { animation: xmStar 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes xmTwinkle { 50% { opacity: .35; } }
+@keyframes xmStar { 50% { filter: drop-shadow(0 0 6px #fde047) brightness(1.25); transform: scale(1.12); } }
+/* Knöpfe mit Schneehaube */
+body.xmas .btn::after, body.xmas .chipbtn::after, body.xmas .mtile::after {
+  content: ""; position: absolute; left: 8%; right: 8%; top: -6px; height: 13px; pointer-events: none; z-index: 2;
+  background: var(--snowcap) repeat-x 0 0 / 34px 100%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.18)); }
+body.xmas .chipbtn, body.xmas .mtile { position: relative; }
+body.xmas .btn.sm::after, body.xmas .chipbtn::after { top: -5px; height: 10px; background-size: 26px 100%; }
+/* Fenster: verschneiter oberer Rand */
+body.xmas .mcard { background: var(--snowcap) repeat-x 0 -1px / 46px 18px, linear-gradient(180deg, #2b2a78, #151d4d); border-color: rgba(220,235,255,.45); }
+/* Brett: Schnee auf dem Rahmen, den Straßen und in der Mitte */
+body.xmas .board::before { content: ""; position: absolute; left: -1.2%; right: -1.2%; top: -2.4%; height: 4.6%; pointer-events: none; z-index: 8;
+  background: var(--snowcap) repeat-x 0 0 / 3% 100%; filter: drop-shadow(0 2px 2px rgba(0,0,0,.2)); }
+body.xmas .board { box-shadow: inset 0 0 0 calc(var(--pad, 8px) * .35) rgba(255,255,255,.95), inset 0 0 calc(var(--pad, 8px) * 1.4) rgba(200,225,255,.9), 0 1px 0 #e4dfcf, 0 2px 0 #d6d0bd, 0 3px 0 #c6bfaa, 0 4px 0 #b1aa94, 0 5px 0 #968f79, 0 6px 0 #7b745f, 0 24px 40px rgba(0,0,0,.55), 0 55px 90px rgba(0,0,0,.35); }
+body.xmas .tile::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: linear-gradient(180deg, rgba(255,255,255,.6), transparent 30%), radial-gradient(circle at 18% 82%, rgba(255,255,255,.9) 0 1.5px, transparent 2px), radial-gradient(circle at 76% 58%, rgba(255,255,255,.8) 0 1.2px, transparent 2px);
+  box-shadow: inset 0 0 calc(var(--cell) * .1) rgba(215,232,255,.95); }
+body.xmas .tile .band::after { content: ""; position: absolute; left: -2%; right: -2%; top: -12%; height: 52%; pointer-events: none; background: var(--snowcap) repeat-x 0 0 / 46% 100%; }
+body.xmas .center::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'><path d='M0 9 Q12 2 25 8 T50 7 T75 6 T100 9 V20 H0 Z' fill='white'/></svg>") no-repeat bottom / 100% 14%,
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'><path d='M0 0 H100 V8 Q88 14 75 9 T50 11 T25 9 T0 12 Z' fill='white' opacity='.85'/></svg>") no-repeat top / 100% 9%,
+    linear-gradient(rgba(236,244,255,.26), rgba(236,244,255,.26)); }
+body.xmas .center { box-shadow: inset 0 0 calc(var(--cell) * .5) rgba(220,236,255,.65); }
+@media (prefers-reduced-motion: reduce) { #xmscene .xl, #xmscene .xstar { animation: none; } }

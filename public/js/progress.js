@@ -144,6 +144,7 @@ export function applyOp(p, op) {
       for (const k of ['bought', 'houses', 'hotels', 'rentIn', 'passGo', 'jail', 'cards', 'trades', 'auctions', 'doubles']) S[k] += s[k] || 0;
       S.rentMax = Math.max(S.rentMax, s.rentMax || 0);
       S.bestWorth = Math.max(S.bestWorth, r.worth || 0);
+      questAdvance(p, op, r);
       p.history.unshift({ t: op.at || Date.now(), place: r.place, n: r.n, coins: r.coins, rounds: r.rounds, vs: op.vs || [] });
       p.history = p.history.slice(0, 20);
       p.done.unshift({ gid: op.gid, r }); p.done = p.done.slice(0, 30);
@@ -219,4 +220,49 @@ export function chestApply(p, prize, t = Date.now()) {
   if (prize.cat && !p.owned.includes(`${prize.cat}:${prize.id}`)) p.owned.push(`${prize.cat}:${prize.id}`);
   const n = (p.chest?.n || 0) + 1;
   p.chest = { day: chestDay(t), n, last: { ...prize, at: t } };
+}
+
+// ───────── Tagesquests (Vorschlag) ─────────
+// Jeden Tag (deutsche Zeit) drei Aufgaben – für alle gleich. Fortschritt zählt nach jeder Partie.
+export const QUESTS = [
+  { id: 'play', icon: '🎲', text: 'Spiele 2 Partien', n: 2, coins: 15, val: () => 1 },
+  { id: 'win', icon: '🏆', text: 'Gewinne eine Partie', n: 1, coins: 30, val: (o) => (o.place === 1 ? 1 : 0) },
+  { id: 'podium', icon: '🥈', text: 'Werde zweimal Erster oder Zweiter', n: 2, coins: 20, val: (o) => (o.place <= 2 ? 1 : 0) },
+  { id: 'buy', icon: '🏘️', text: 'Kaufe 6 Straßen', n: 6, coins: 15, val: (o) => o.s.bought },
+  { id: 'build', icon: '🏠', text: 'Baue 5 Häuser', n: 5, coins: 20, val: (o) => o.s.houses + o.s.hotels },
+  { id: 'rent', icon: '💶', text: 'Kassiere 2.000 Miete', n: 2000, coins: 20, val: (o) => o.s.rentIn },
+  { id: 'doubles', icon: '🎯', text: 'Würfle 4 Pasch', n: 4, coins: 15, val: (o) => o.s.doubles },
+  { id: 'go', icon: '🏁', text: 'Zieh 5-mal über Los', n: 5, coins: 15, val: (o) => o.s.passGo },
+  { id: 'trade', icon: '🤝', text: 'Schließe 2 Handel ab', n: 2, coins: 20, val: (o) => o.s.trades },
+  { id: 'cards', icon: '🃏', text: 'Zieh 6 Karten', n: 6, coins: 15, val: (o) => o.s.cards },
+];
+export const QUEST_BONUS = 25;
+export const questOf = (id) => QUESTS.find((q) => q.id === id);
+export function questsFor(day) {
+  let h = 2166136261;
+  for (const c of String(day)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const pool = QUESTS.map((q) => q.id), out = [];
+  while (out.length < 3) { h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0; out.push(pool.splice(h % pool.length, 1)[0]); }
+  return out;
+}
+// Stand für heute (ohne zu speichern)
+export function questsToday(p, t = Date.now()) {
+  const day = chestDay(t);
+  if (p?.quests?.day === day) return p.quests;
+  return { day, list: questsFor(day).map((id) => ({ id, have: 0 })), bonus: false };
+}
+function questAdvance(p, op, r) {
+  const day = chestDay(op.at || Date.now());
+  if (p.quests?.day && day < p.quests.day) return; // alte Partie: zählt nicht für heute
+  const q = questsToday(p, op.at || Date.now());
+  const o = { place: op.place, s: { bought: 0, houses: 0, hotels: 0, rentIn: 0, doubles: 0, passGo: 0, trades: 0, cards: 0, ...(op.s || {}) } };
+  let add = 0;
+  for (const x of q.list) {
+    const def = questOf(x.id); if (!def || x.have >= def.n) continue;
+    x.have = Math.min(def.n, x.have + Math.max(0, Math.floor(+def.val(o) || 0)));
+    if (x.have >= def.n) { add += def.coins; r.lines.push({ label: `${def.icon} Quest: ${def.text}`, coins: def.coins }); }
+  }
+  if (!q.bonus && q.list.every((x) => x.have >= (questOf(x.id)?.n || 0))) { q.bonus = true; add += QUEST_BONUS; r.lines.push({ label: '🎯 Alle Tagesquests geschafft', coins: QUEST_BONUS }); }
+  p.quests = q;
+  if (add) { p.coins += add; r.coins += add; p.stats.earned += add; }
 }

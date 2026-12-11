@@ -3,8 +3,17 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.8.3';
+export const VERSION = '1.9.0';
 export const UPDATES = [
+  {
+    v: '1.9.0', name: 'Weihnachts-Update', icon: '🎅', date: 'Dezember 2026',
+    intro: 'Frohe Weihnachten! Mogul ist eingeschneit – und es gibt jeden Tag neue Aufgaben für Taler.',
+    items: [
+      ['❄️', 'Wintermodus', 'Alles voller Schnee: Schneehauben auf den Knöpfen und Fenstern, ein verschneites Brett, Tannenbäume mit blinkenden Lichtern und eine Lichterkette oben am Bildschirm. Läuft bis zum 6. Januar von selbst und lässt sich in den Einstellungen ausschalten.'],
+      ['🎯', 'Tagesquests', 'Jeden Tag drei neue Aufgaben – zum Beispiel Straßen kaufen, Miete kassieren oder Pasch würfeln. Jede geschaffte Quest bringt Taler, alle drei zusammen noch 25 Taler extra. Zu finden im Menü.'],
+      ['🔨', 'Auktion repariert', 'Beim Versteigern war der Mindestpreis im Eingabefeld nicht zu lesen – jetzt sieht man die Zahl.'],
+    ],
+  },
   {
     v: '1.8.3', name: '', icon: '❄️', date: 'Dezember 2026',
     intro: 'Kleine Korrektur.',

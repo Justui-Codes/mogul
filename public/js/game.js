@@ -1062,7 +1062,7 @@ function openMenu() {
       tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); }),
       tog('🏙️', 'Stadtleben (Autos, Leute, Vögel)', cityOn(), (x) => { ls.set('mogul.city', x); applyCity(); openMenu(); }),
       tog('✨', 'Effekte bei den Figuren', tfxOn(), (x) => { setTfx(x); openMenu(); }),
-      tog('🎄', 'Weihnachtsthema', xmasOn(), (x) => { setXmas(x); openMenu(); })));
+      tog('❄️', 'Wintermodus', xmasOn(), (x) => { setXmas(x); openMenu(); })));
     const game = h('div', { class: 'msec' }, h('h5', {}, 'Spiel'),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⌨️'), h('span', { class: 'ml' }, 'Tastatur-Steuerung'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openKeys(); } }, 'Anzeigen')),
