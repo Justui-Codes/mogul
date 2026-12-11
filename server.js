@@ -86,8 +86,21 @@ function roomView(room) {
   return {
     code: room.code, host: room.host, started: room.started, opts: room.opts,
     seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', dice: s.dice || 'white', lvl: s.lvl || 0, pcode: s.pcode || null, admin: !!s.admin, team: Number.isInteger(s.team) ? s.team : null })),
+    watchers: watcherList(room),
   };
 }
+
+// Wer schaut gerade zu? (Zuschauer ohne Platz; je Konto nur einmal, Admins als „Admin“ markiert)
+function watcherList(room) {
+  const out = new Map(); let anon = 0;
+  for (const c of room.clients || []) {
+    if (seatIndex(room, c.secret) >= 0) continue;
+    if (c.viewer) out.set(c.viewer.code, c.viewer); else anon++;
+  }
+  return [...out.values(), ...Array.from({ length: Math.min(anon, 5) }, () => ({ code: null, name: 'Jemand', avatar: null, admin: false }))];
+}
+// nur die Zuschauerliste an alle schicken (ohne den Raum als verändert zu markieren)
+function pushView(room) { for (const c of room.clients) sendTo(c, room, []); }
 
 function seatIndex(room, sec) {
   if (!sec) return -1;
@@ -349,17 +362,23 @@ async function handleApi(req, res, url) {
     });
     res.write('retry: 1500\n\n');
     const client = { res, secret: sec };
-    room.clients.add(client);
     const idx = seatIndex(room, sec);
+    if (idx < 0) {
+      // Zuschauer: mit Konto anmelden, damit die Spieler sehen, wer zuschaut
+      const v = ACC.isReady() ? ACC.auth(url.searchParams.get('me') || '') : null;
+      if (v && !room.seats.some((s) => s.pcode === v.code)) client.viewer = { code: v.code, name: v.name, avatar: v.avatar || null, admin: ACC.isAdmin(v) };
+    }
+    room.clients.add(client);
     if (idx >= 0) room.seats[idx].online++;
     sendTo(client, room, [], true);
     if (idx >= 0) broadcast(room); // Anwesenheit aktualisieren
+    else pushView(room); // neuer Zuschauer
     const hb = setInterval(() => { try { res.write(': ♥\n\n'); } catch { /* */ } }, 15000);
     req.on('close', () => {
       clearInterval(hb);
       room.clients.delete(client);
       const i = seatIndex(room, sec);
-      if (i >= 0) { room.seats[i].online = Math.max(0, room.seats[i].online - 1); broadcast(room); }
+      if (i >= 0) { room.seats[i].online = Math.max(0, room.seats[i].online - 1); broadcast(room); } else pushView(room);
     });
     return;
   }
@@ -443,6 +462,12 @@ async function handleApi(req, res, url) {
       }
       if (route === '/api/admin') {
         if (!ACC.isAdmin(a)) return fail(res, 'Nur für Admins.', 403);
+        if (body.op === 'games') {
+          // laufende Online-Spiele, damit Admins zuschauen können
+          const list = [...rooms.values()].filter((r) => r.started && r.state && !r.state.over).map((r) => ({ code: r.code, round: r.state.round, players: r.seats.map((s) => ({ name: s.name, bot: !!s.bot, online: s.online > 0, avatar: s.avatar || null })), watchers: watcherList(r).length, touched: r.touched }))
+            .sort((x, y) => y.touched - x.touched);
+          return json(res, 200, { list });
+        }
         return json(res, 200, await ACC.admin(a, body, isOnline));
       }
       // Einladung in einen Raum

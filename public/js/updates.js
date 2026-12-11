@@ -3,8 +3,18 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.7.1';
 export const UPDATES = [
+  {
+    v: '1.7.1', name: '', icon: '👀', date: 'Dezember 2026',
+    intro: 'Ein neues Logo und mehr Durchblick beim Zuschauen.',
+    items: [
+      ['👑', 'Neues Logo', 'Mogul hat ein neues, besonderes Logo: ein geschliffener Smaragd mit Goldrand im Lorbeerkranz, ein goldenes 3D-„M“ aus zwei Hochhäusern, eine Krone mit Edelsteinen und ein rotes Banner. Es funkelt, leuchtet und dreht Lichtstrahlen.'],
+      ['🏠', 'Überall zu sehen', 'Das Logo siehst du jetzt im Hauptmenü, im Warteraum und in der Mitte des Spielbretts. Als Sticker für den Chat gibt es es weiter im Shop.'],
+      ['👀', 'Wer schaut zu?', 'Schaut jemand deinem Spiel zu, siehst du oben einen Hinweis mit dem Namen – tippe darauf für die ganze Liste. Neue Zuschauer werden kurz angekündigt.'],
+      ['🛠', 'Der Admin schaut dir zu', 'Schaut ein Admin zu, steht dort „Der Admin schaut dir zu“. Admins können laufende Online-Spiele jetzt im Admin-Menü öffnen.'],
+    ],
+  },
   {
     v: '1.7.0', name: 'Geschenke-Update', icon: '🎁', date: 'Dezember 2026',
     intro: 'Mogul hat ein eigenes Logo – und ihr könnt euch jetzt gegenseitig etwas schenken.',

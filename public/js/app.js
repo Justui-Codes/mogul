@@ -14,7 +14,7 @@ import { openChest } from './chest.js';
 import { openMessages, refreshUnread, onIncoming, onDmState, DM } from './dm.js';
 import { openPolls, refreshPolls, onPoll, POLLS } from './polls.js';
 import { openUpdates, hasNew, VERSION, UPDATES } from './updates.js';
-import { stickerHtml } from './logo.js';
+import { stickerHtml, logoSvg } from './logo.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
 const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
@@ -175,7 +175,7 @@ function renderHome() {
     : h('div', { class: 'topbar' }, h('div', { class: 'pchip guest' }, avatar('👤'), h('div', { class: 'pc-txt' }, h('b', {}, 'Gast'), h('small', {}, 'ohne Konto'))),
       h('div', { class: 'tb-right' }, menuButton()));
   const hero = h('div', { class: 'hero' },
-    h('h1', { class: 'logo' }, [...'MOGUL'].map((c, i) => h('span', { style: `--i:${i}` }, c))),
+    h('h1', { class: 'hero-logo', 'aria-label': 'Mogul', html: logoSvg() }),
     h('p', { class: 'tagline' }, 'Kaufen · Bauen · Kassieren'));
   const stack = h('div', { class: 'stack' });
   if (p && PF.isExpired(p.id)) stack.append(h('button', { class: 'btn bad', onclick: () => renderAuth({ mode: 'login', email: p.email }) }, h('span', { class: 'ic' }, '🔑'), 'Bitte neu anmelden', h('small', {}, p.email)));
@@ -948,7 +948,7 @@ function watchGame(code, who) {
   closeAllModals();
   A.remote?.close();
   A.room = null; A.you = -1; A.screen = 'watch';
-  const r = A.remote = new RemoteSession({ code, secret: '' });
+  const r = A.remote = new RemoteSession({ code, secret: '', me: me() ? PF.tokenOf(me().id) || '' : '' });
   r.saveSeal = () => {}; // Zuschauer speichern keine Raum-Sicherung
   r.onSync((msg) => {
     A.room = msg.room;
@@ -1033,7 +1033,7 @@ function renderLobby() {
   const link = location.origin + location.pathname + '?r=' + r.code;
   const sheet = h('div', { class: 'sheet lobby' },
     h('button', { class: 'icon-btn back', onclick: () => leaveLobby() }, '✕'),
-    h('h2', {}, 'Warteraum'), h('p', { class: 'sub' }, isHost ? 'Lade Freunde ein oder teile den Code – und starte, sobald alle da sind.' : 'Warte, bis der Gastgeber das Spiel startet.'),
+    h('h2', { class: 'lobby-title' }, h('span', { class: 'mini-logo', html: logoSvg() }), 'Warteraum'), h('p', { class: 'sub' }, isHost ? 'Lade Freunde ein oder teile den Code – und starte, sobald alle da sind.' : 'Warte, bis der Gastgeber das Spiel startet.'),
     h('div', { class: 'code-big' }, r.code),
     h('div', { style: 'display:flex;gap:10px;justify-content:center;margin:6px 0 14px;flex-wrap:wrap' },
       h('button', { class: 'btn ghost sm', onclick: async () => {
@@ -1127,6 +1127,7 @@ async function renderAdmin(reload = true) {
     h('div', { class: 'seg' }, [['seen', 'Zuletzt aktiv'], ['coins', 'Taler'], ['lvl', 'Level'], ['created', 'Neu']].map(([k, l]) => h('button', { class: AV.sort === k ? 'on' : '', onclick: () => { AV.sort = k; sfx.tap(); renderAdmin(false); } }, l)))),
     h('div', { class: 'ad-btns' },
       h('button', { class: 'btn ghost sm', onclick: () => giveAll() }, '🎁 Allen Taler geben'),
+      h('button', { class: 'btn ghost sm', onclick: () => openLiveGames() }, '👀 Laufende Spiele'),
       h('button', { class: 'btn ghost sm', onclick: () => exportAll() }, '💾 Sicherung'),
       h('button', { class: 'btn ghost sm', onclick: () => openTransfer() }, '📦 Umzug'),
       h('button', { class: 'btn ghost sm' + (A.ideas ? ' gold' : ''), onclick: () => openIdeas() }, `💡 Vorschläge${A.ideas ? ` (${A.ideas} neu)` : ''}`),
@@ -1252,6 +1253,19 @@ async function exportAll() {
   const a = h('a', { href: URL.createObjectURL(blob), download: `mogul-konten-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a); a.click(); a.remove();
   toast('Sicherung heruntergeladen (ohne Passwörter).');
+}
+
+// Admin: laufende Online-Spiele ansehen und zuschauen (die Spieler sehen „Der Admin schaut dir zu“)
+async function openLiveGames() {
+  const r = await adminDo({ op: 'games' }); if (!r) return;
+  openModal('live', (card) => {
+    card.append(h('h3', {}, '👀 Laufende Spiele'), h('p', { class: 'sub' }, 'Wenn du zuschaust, sehen die Spieler: „🛠 Der Admin schaut dir zu“.'));
+    if (!r.list.length) card.append(h('div', { class: 'empty', style: 'padding:18px 0;text-align:center;opacity:.8' }, 'Gerade läuft kein Online-Spiel.'));
+    for (const g of r.list) card.append(h('div', { class: 'live-row' },
+      h('div', { class: 'live-av' }, g.players.slice(0, 6).map((p) => avatar(p.bot ? '🤖' : p.avatar, 'sm'))),
+      h('div', { class: 'live-main' }, h('b', {}, g.players.map((p) => p.name).join(', ')), h('small', {}, `Raum ${g.code} · Runde ${g.round}${g.watchers ? ` · 👀 ${g.watchers}` : ''}`)),
+      h('button', { class: 'btn sm good', onclick: () => { closeModal('live'); watchGame(g.code, g.players.find((p) => !p.bot)?.name || 'den Spielern'); } }, 'Zuschauen')));
+  }, { mw: 560 });
 }
 
 async function openAccount(id) {

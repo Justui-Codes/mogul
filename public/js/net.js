@@ -45,8 +45,8 @@ export class LocalSession {
 
 // ───────── Online: Server hält den Spielstand, Server-Sent-Events liefern Änderungen ─────────
 export class RemoteSession {
-  constructor({ code, secret }) {
-    this.mode = 'remote'; this.code = code; this.secret = secret;
+  constructor({ code, secret, me = '' }) {
+    this.mode = 'remote'; this.code = code; this.secret = secret; this.me = me; // me: Konto-Token, nur für Zuschauer
     this.cb = () => {}; this.statusCb = () => {}; this.chatCb = () => {};
     this.fails = 0;
   }
@@ -56,7 +56,7 @@ export class RemoteSession {
   chat(text) { return api('api/chat', { code: this.code, secret: this.secret, text }); }
   connect() {
     this.close();
-    const es = this.es = new EventSource(`api/stream?code=${encodeURIComponent(this.code)}&secret=${encodeURIComponent(this.secret)}`);
+    const es = this.es = new EventSource(`api/stream?code=${encodeURIComponent(this.code)}&secret=${encodeURIComponent(this.secret)}${this.me ? '&me=' + encodeURIComponent(this.me) : ''}`);
     es.onopen = () => { this.fails = 0; this.statusCb('open'); };
     es.onmessage = (e) => {
       try {

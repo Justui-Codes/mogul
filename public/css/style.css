@@ -1757,3 +1757,28 @@ body[data-board="night"] .city-map, body[data-board="gold"] .city-map, body[data
 .dm-ci .dm-live:empty { display: none; }
 .dm-conv.live .dm-live:not(:empty) + .dm-prev { display: none; }
 .dm-conv.live .avatar, .dm-conv.live > :first-child { box-shadow: 0 0 0 2px #22c55e; border-radius: 50%; }
+/* Zuschauer-Hinweis für Spieler */
+.watch-badge { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 8px; border: 0; padding: 6px 14px 6px 8px; border-radius: 999px; background: rgba(20,14,40,.86); color: #fff; font: inherit; font-weight: 800; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35); backdrop-filter: blur(6px); cursor: pointer; animation: watchIn .5s cubic-bezier(.3,1.5,.5,1) both; }
+.watch-badge .eye { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(255,255,255,.14); animation: specPulse 2.4s ease-in-out infinite; }
+.watch-badge.admin { background: linear-gradient(135deg, rgba(185,28,28,.92), rgba(124,58,237,.92)); box-shadow: 0 0 0 2px #fcd34d, 0 6px 20px rgba(0,0,0,.4); }
+@keyframes watchIn { from { opacity: 0; transform: translate(-50%, -20px) scale(.8); } }
+.watch-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.watch-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.07); }
+.watch-row.admin { background: linear-gradient(135deg, rgba(185,28,28,.35), rgba(124,58,237,.35)); }
+.live-row { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.06); margin-top: 8px; }
+.live-av { display: flex; } .live-av > * { margin-right: -8px; }
+.live-main { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: 10px; } .live-main small { opacity: .75; }
+/* Neues Logo (Smaragd-Wappen): Animationen und Plätze im Hauptmenü und Warteraum */
+.mlogo .beam { transform-box: view-box; transform-origin: 100px 100px; animation: logoBeam 18s linear infinite; }
+@keyframes logoBeam { to { transform: rotate(360deg); } }
+.mlogo .spark { transform-box: fill-box; transform-origin: center; animation: logoSpark 3.6s ease-in-out infinite; }
+@keyframes logoSpark { 0%, 100% { transform: scale(.2) rotate(0deg); opacity: 0; } 40% { transform: scale(1.15) rotate(45deg); opacity: 1; } 70% { transform: scale(.7) rotate(90deg); opacity: .6; } }
+.mlogo .gem { animation: logoGem 2.8s ease-in-out infinite; } .mlogo .gem.big { animation-delay: .6s; }
+@keyframes logoGem { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.7) drop-shadow(0 0 2px #fff); } }
+.mlogo .tw { animation: logoWin 2.2s steps(2) infinite; }
+.hero-logo { margin: 0; width: clamp(150px, 31vmin, 240px); aspect-ratio: 1; filter: drop-shadow(0 12px 22px rgba(0,0,0,.45)); animation: heroLogoIn .9s cubic-bezier(.3,1.5,.5,1) both; }
+.hero-logo .mlogo { width: 100%; height: 100%; display: block; animation: logoFloat 6s ease-in-out infinite; }
+@keyframes heroLogoIn { from { transform: scale(.4) rotate(-20deg); opacity: 0; } }
+.lobby-title { display: flex; align-items: center; gap: 10px; }
+.mini-logo { width: 46px; height: 46px; flex: none; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
+.mini-logo .mlogo { width: 100%; height: 100%; display: block; }

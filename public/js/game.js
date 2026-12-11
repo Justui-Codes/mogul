@@ -49,6 +49,7 @@ function stop(keepSession = false) {
   if (G.session && !keepSession) G.session.close();
   G.session = null; G.cur = null; G.queue = []; G.playing = false; G.focus = false; clearTimeout(G.focusT); applyFocus();
   if (!keepSession) { G.spectator = false; $('#game')?.classList.remove('spectating'); $('#game .spec-badge')?.remove(); }
+  $('#game .watch-badge')?.remove(); G.watchSeen = null; G.watchKeys = null;
   closeAllModals();
 }
 
@@ -125,8 +126,33 @@ addEventListener('orientationchange', () => setTimeout(() => game.layout(), 250)
 
 // ═════════════════════════ Synchronisierung ═════════════════════════
 
+// ───── Wer schaut zu? Für Spieler oben ein Hinweis; Admins erscheinen als „Der Admin schaut dir zu“ ─────
+const watchText = (w) => (w.admin ? '🛠 Der Admin schaut dir zu' : `👀 ${w.name} schaut zu`);
+function paintWatchers() {
+  const game = $('#game'); if (!game) return;
+  const list = G.spectator || !G.room ? [] : G.room.watchers || [];
+  const keys = list.map((w) => (w.admin ? 'admin:' : '') + (w.code || w.name)).sort().join('|');
+  // neue Zuschauer kurz ankündigen
+  const prev = G.watchSeen || new Set(), now = new Set(list.map((w) => w.code || w.name));
+  if (G.watchSeen) for (const w of list) if (!prev.has(w.code || w.name)) { sfx.pop(); toast(w.admin ? '🛠 Der Admin schaut dir jetzt zu' : `👀 ${w.name} schaut jetzt zu`); }
+  G.watchSeen = now;
+  if (G.watchKeys === keys && game.querySelector('.watch-badge')) return;
+  G.watchKeys = keys;
+  game.querySelector('.watch-badge')?.remove();
+  if (!list.length) return;
+  const admin = list.find((w) => w.admin), others = list.filter((w) => !w.admin);
+  const label = admin ? (others.length ? `🛠 Der Admin schaut dir zu · +${others.length}` : '🛠 Der Admin schaut dir zu')
+    : others.length === 1 ? watchText(others[0]) : `👀 ${others.length} schauen zu`;
+  game.append(h('button', { class: 'watch-badge' + (admin ? ' admin' : ''), onclick: () => {
+    sfx.tap();
+    openModal('watchers', (card) => card.append(h('h3', {}, '👀 Zuschauer'), h('p', { class: 'sub' }, 'Sie sehen das Spielbrett, können aber nicht mitspielen.'),
+      h('div', { class: 'watch-list' }, list.map((w) => h('div', { class: 'watch-row' + (w.admin ? ' admin' : '') }, avatar(w.admin ? '🛠️' : w.avatar || '👤', 'sm'), h('b', {}, w.admin ? `Der Admin (${w.name})` : w.name), w.admin ? h('span', { class: 'tag host' }, 'Admin') : null))),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('watchers') }, 'OK'))), { mw: 400 });
+  } }, h('span', { class: 'eye' }, admin ? '🛠' : '👀'), h('span', {}, label.replace(/^(👀|🛠) /, ''))));
+}
+
 function onSync(msg) {
-  if (msg.room) G.room = msg.room;
+  if (msg.room) { G.room = msg.room; paintWatchers(); }
   if (msg.you !== undefined) G.me = msg.you === null || msg.you < 0 ? null : msg.you;
   if (!msg.state) return;
   const st = msg.state;
