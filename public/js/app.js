@@ -3,7 +3,7 @@ import { TOKENS, BOT_NAMES, BOT_DICE, DEFAULT_OPTS, MAX_PLAYERS, AVATARS, AVATAR
 import { createGame, TEAMS } from './engine.js';
 import { h, $, toast, closeAllModals, openModal, closeModal, isOpen } from './dom.js';
 import { ls, api, serverAvailable, LocalSession, RemoteSession, Presence } from './net.js';
-import { game, _debug as GS } from './game.js';
+import { game, _debug as GS, keepText, openKeep } from './game.js';
 import { sfx, unlock, isSfx, setSfx, isMusic, setMusic } from './sfx.js';
 import * as fx from './fx.js';
 import * as PF from './profile.js';
@@ -1089,6 +1089,7 @@ function renderLobby() {
     h('button', { class: 'icon-btn back', onclick: () => leaveLobby() }, '✕'),
     h('h2', { class: 'lobby-title' }, h('span', { class: 'mini-logo', html: logoSvg() }), 'Warteraum'), h('p', { class: 'sub' }, isHost ? 'Lade Freunde ein oder teile den Code – und starte, sobald alle da sind.' : 'Warte, bis der Gastgeber das Spiel startet.'),
     h('div', { class: 'code-big' }, r.code),
+    me()?.admin ? h('div', { class: 'keeprow' }, h('span', { class: 'keepnote' }, '🛏️ ' + keepText(r)), h('button', { class: 'btn ghost sm', onclick: () => openKeep(r) }, 'Wachhalten')) : null,
     h('div', { style: 'display:flex;gap:10px;justify-content:center;margin:6px 0 14px;flex-wrap:wrap' },
       h('button', { class: 'btn ghost sm', onclick: async () => {
         try { if (navigator.share) await navigator.share({ title: 'Mogul', text: `Spiel mit mir Mogul! Raumcode: ${r.code}`, url: link }); else { await navigator.clipboard.writeText(link); toast('Link kopiert!'); } }

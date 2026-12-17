@@ -1,5 +1,5 @@
 // Spielbildschirm: Zustand → Oberfläche, Ereignis-Animationen, Seitenleiste, Dialoge
-import { poke } from './power.js';
+import { poke, ecoOn, setEco } from './power.js';
 import { cityOn, applyCity } from './city.js';
 import { tfxOn, setTfx, xmasOn, setXmas } from './theme.js';
 import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES, DICE } from './data.js';
@@ -1064,7 +1064,8 @@ function openMenu() {
       tog('🎲', '3D-Ansicht', G.tilt > 0, (x) => { G.tilt = x ? 11 : 0; ls.set('mogul.tilt', G.tilt); layout(); openMenu(); }),
       tog('🏙️', 'Stadtleben (Autos, Leute, Vögel)', cityOn(), (x) => { ls.set('mogul.city', x); applyCity(); openMenu(); }),
       tog('✨', 'Effekte bei den Figuren', tfxOn(), (x) => { setTfx(x); openMenu(); }),
-      tog('❄️', 'Wintermodus', xmasOn(), (x) => { setXmas(x); openMenu(); })));
+      tog('❄️', 'Wintermodus', xmasOn(), (x) => { setXmas(x); openMenu(); }),
+      tog('🔋', 'Akku sparen', ecoOn(), (x) => { setEco(x); openMenu(); })));
     const game = h('div', { class: 'msec' }, h('h5', {}, 'Spiel'),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '📖'), h('span', { class: 'ml' }, 'Spielregeln'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openRules(); } }, 'Lesen')),
       h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⌨️'), h('span', { class: 'ml' }, 'Tastatur-Steuerung'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openKeys(); } }, 'Anzeigen')),
@@ -1074,7 +1075,7 @@ function openMenu() {
     if (v !== null) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🏗️'), h('span', { class: 'ml' }, 'Bauen & Hypotheken'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openManage(v); } }, 'Öffnen')));
     if (G.session.mode === 'remote' && G.room) {
       game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🔑'), h('span', { class: 'ml' }, 'Raumcode'), h('b', { class: 'rcode' }, G.room.code)));
-      if (activeProfile()?.admin) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🛏️'), h('span', { class: 'ml' }, 'Raum wachhalten', h('small', { class: 'keepnote' }, keepText(G.room))), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openKeep(); } }, 'Einstellen')));
+      if (activeProfile()?.admin) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🛏️'), h('span', { class: 'ml' }, 'Raum wachhalten', h('small', { class: 'keepnote' }, keepText(G.room))), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openKeep(G.room); } }, 'Einstellen')));
       if (G.room.host === G.me) {
         for (const s of G.room.seats.map((x, i) => ({ ...x, i })).filter((x) => !x.bot && x.i !== G.me && !x.online && !G.cur.players[x.i].out)) {
           game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⚠️'), h('span', { class: 'ml' }, `${s.name} ist offline`), h('button', { class: 'btn sm blue', onclick: async () => { try { await G.session.lobby('botify', { index: s.i }); closeModal('menu'); } catch (e) { toast(e.message, 'err'); } } }, '🤖 übernimmt')));
@@ -1090,24 +1091,24 @@ function openMenu() {
 
 // ───── Raum wachhalten (nur Admins) ─────
 const keepClock = (ms) => new Date(ms).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', hour: '2-digit', minute: '2-digit' });
-function keepText(room) {
+export function keepText(room) {
   if (room.keep === -1) return 'Bleibt unbegrenzt bestehen';
   if (room.keep > Date.now()) return `Bleibt bestehen bis ${keepClock(room.keep)} Uhr – auch wenn niemand online ist`;
   if (room.keepAuto) return 'Bleibt bestehen, solange ein Admin mitspielt';
   return 'Aus: Raum läuft nach 24 h ohne Aktivität ab';
 }
-function openKeep() {
-  const room = G.room; if (!room) return;
+export function openKeep(room = G.room) {
+  if (!room) return;
   let time = '22:00';
   const send = async (until) => {
-    try { const r = await adminCall({ op: 'roomKeep', code: room.code, until }); room.keep = r.keep; room.keepAuto = r.keepAuto; toast(until ? '🛏️ Raum bleibt wach' : '🛏️ Wachhalten ausgeschaltet'); openKeep(); }
+    try { const r = await adminCall({ op: 'roomKeep', code: room.code, until }); room.keep = r.keep; room.keepAuto = r.keepAuto; toast(until ? '🛏️ Raum bleibt wach' : '🛏️ Wachhalten ausgeschaltet'); openKeep(room); }
     catch (e) { toast(e.message || 'Hat nicht geklappt', 'err'); }
   };
   openModal('keep', (card) => {
     card.innerHTML = '';
     card.append(h('h3', {}, '🛏️ Raum wachhalten'),
       h('p', { class: 'sub' }, 'Der Raum bleibt samt Spielstand erhalten, auch wenn keiner mehr online ist – du auch nicht. Sitzt ein Admin im Raum, bleibt er ohnehin bestehen, solange das Spiel läuft.'),
-      h('div', { class: 'keepnow' }, keepText(G.room)),
+      h('div', { class: 'keepnow' }, keepText(room)),
       h('label', { class: 'sub' }, 'Wachhalten bis (deutsche Uhrzeit)'),
       h('div', { class: 'pa-min' }, h('input', { class: 'nm', type: 'time', value: time, oninput: (e) => { time = e.target.value; } }),
         h('button', { class: 'btn good', onclick: () => (/^\d{1,2}:\d{2}$/.test(time) ? send({ time }) : toast('Bitte eine Uhrzeit wählen.', 'err')) }, '🛏️ Wachhalten')),

@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.9.5';
+export const VERSION = '1.9.6';
 export const UPDATES = [
+  {
+    v: '1.9.6', name: '', icon: '🔋', date: 'Dezember 2026',
+    intro: 'Kleine Ergänzungen.',
+    items: [
+      ['🛏️', 'Raum-Status im Warteraum', 'Admins sehen schon im Warteraum, ob der Raum wachgehalten wird, und können es dort einstellen.'],
+      ['🔋', 'Akku sparen im Spielmenü', 'Der Schalter „Akku sparen“ ist jetzt auch im Menü während des Spiels – nicht nur in den Einstellungen.'],
+    ],
+  },
   {
     v: '1.9.5', name: '', icon: '🛏️', date: 'Dezember 2026',
     intro: 'Räume bleiben länger wach.',

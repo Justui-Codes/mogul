@@ -1922,3 +1922,5 @@ body.calm .stk .mlogo { animation-play-state: running !important; }
 /* Raum wachhalten (Admin) */
 .keepnote { display: block; font-weight: 600; font-size: .78em; opacity: .7; margin-top: 2px; }
 .keepnow { margin: 4px 0 14px; padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,.07); border: 1px solid var(--line); font-weight: 700; }
+.keeprow { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+.keeprow .keepnote { margin: 0; }
