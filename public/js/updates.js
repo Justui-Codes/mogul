@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.9.4';
+export const VERSION = '1.9.5';
 export const UPDATES = [
+  {
+    v: '1.9.5', name: '', icon: '🛏️', date: 'Dezember 2026',
+    intro: 'Räume bleiben länger wach.',
+    items: [
+      ['🛏️', 'Raum wachhalten', 'Admins können im Spielmenü einstellen, bis wann ein Raum bestehen bleibt – z. B. bis heute Abend – auch wenn niemand mehr online ist. Oder unbegrenzt.'],
+      ['♾️', 'Admin im Raum', 'Sitzt ein Admin mit am Tisch, läuft der Raum nicht mehr ab, solange das Spiel nicht beendet ist.'],
+    ],
+  },
   {
     v: '1.9.4', name: '', icon: '👑', date: 'Dezember 2026',
     intro: 'Ein neuer besonderer Sticker.',

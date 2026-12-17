@@ -102,6 +102,10 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 - The screen wake lock lives in `power.js` too: requested in a game, released when leaving it and after 4 min without input.
 - Avoid in always-on UI: `backdrop-filter`, animated `filter`/`box-shadow`/`stroke-dashoffset`, many separate SVG child animations (group them, as the tree lights are), `left`/`top` animations. `sfx.js` suspends the AudioContext 8 s after the last sound when music is off.
 
+## Room keep-alive
+
+- Rooms expire after `ROOM_TTL` (24 h) without clients. `roomKept(room)` in server.js exempts rooms with `room.keep` (-1 = unlimited, else a timestamp) or with an admin seat while the game is not over. Admins set it via `/api/admin` op `roomKeep` (`{code, until: null | {forever:true} | {time:'HH:MM'}}`, Berlin time, max 30 days); `keep` is persisted in `roomData`.
+
 ## Real-money items (secret tokens, stickers, gifts)
 
 - Any catalog item with `eur` (cents) is real-money only: secret tokens (`secret: true`) and stickers (`STICKERS` in `data.js`, catalog `sticker`). Admins can grant them per account in the in-app admin menu (`unlockPaid`, `paidItem`).

@@ -11,7 +11,7 @@ import {
 import { botAction, botPaBid } from './bot.js';
 import { board, tokenOf, CHEST_SVG } from './board.js';
 import { qmark } from './art.js';
-import { settle, levelInfo, titleOf } from './profile.js';
+import { settle, levelInfo, titleOf, activeProfile, admin as adminCall } from './profile.js';
 import { tokBadge, avatar, coinsEl, xpBar, miniHouse, miniHotel, buildSlots, num } from './ui.js';
 import { sfx, setSfx, setMusic, isSfx, isMusic, unlock } from './sfx.js';
 import * as fx from './fx.js';
@@ -1074,6 +1074,7 @@ function openMenu() {
     if (v !== null) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🏗️'), h('span', { class: 'ml' }, 'Bauen & Hypotheken'), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openManage(v); } }, 'Öffnen')));
     if (G.session.mode === 'remote' && G.room) {
       game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🔑'), h('span', { class: 'ml' }, 'Raumcode'), h('b', { class: 'rcode' }, G.room.code)));
+      if (activeProfile()?.admin) game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '🛏️'), h('span', { class: 'ml' }, 'Raum wachhalten', h('small', { class: 'keepnote' }, keepText(G.room))), h('button', { class: 'btn sm ghost', onclick: () => { closeModal('menu'); openKeep(); } }, 'Einstellen')));
       if (G.room.host === G.me) {
         for (const s of G.room.seats.map((x, i) => ({ ...x, i })).filter((x) => !x.bot && x.i !== G.me && !x.online && !G.cur.players[x.i].out)) {
           game.append(h('div', { class: 'mrow' }, h('span', { class: 'mi' }, '⚠️'), h('span', { class: 'ml' }, `${s.name} ist offline`), h('button', { class: 'btn sm blue', onclick: async () => { try { await G.session.lobby('botify', { index: s.i }); closeModal('menu'); } catch (e) { toast(e.message, 'err'); } } }, '🤖 übernimmt')));
@@ -1085,6 +1086,36 @@ function openMenu() {
       h('button', { class: 'btn ghost', onclick: () => closeModal('menu') }, 'Weiterspielen'),
       h('button', { class: 'btn bad', onclick: () => { closeModal('menu'); confirmLeave(); } }, G.session.mode === 'remote' ? 'Spiel verlassen' : 'Pausieren & Beenden')));
   }, { mw: 500 });
+}
+
+// ───── Raum wachhalten (nur Admins) ─────
+const keepClock = (ms) => new Date(ms).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+function keepText(room) {
+  if (room.keep === -1) return 'Bleibt unbegrenzt bestehen';
+  if (room.keep > Date.now()) return `Bleibt bestehen bis ${keepClock(room.keep)} Uhr – auch wenn niemand online ist`;
+  if (room.keepAuto) return 'Bleibt bestehen, solange ein Admin mitspielt';
+  return 'Aus: Raum läuft nach 24 h ohne Aktivität ab';
+}
+function openKeep() {
+  const room = G.room; if (!room) return;
+  let time = '22:00';
+  const send = async (until) => {
+    try { const r = await adminCall({ op: 'roomKeep', code: room.code, until }); room.keep = r.keep; room.keepAuto = r.keepAuto; toast(until ? '🛏️ Raum bleibt wach' : '🛏️ Wachhalten ausgeschaltet'); openKeep(); }
+    catch (e) { toast(e.message || 'Hat nicht geklappt', 'err'); }
+  };
+  openModal('keep', (card) => {
+    card.innerHTML = '';
+    card.append(h('h3', {}, '🛏️ Raum wachhalten'),
+      h('p', { class: 'sub' }, 'Der Raum bleibt samt Spielstand erhalten, auch wenn keiner mehr online ist – du auch nicht. Sitzt ein Admin im Raum, bleibt er ohnehin bestehen, solange das Spiel läuft.'),
+      h('div', { class: 'keepnow' }, keepText(G.room)),
+      h('label', { class: 'sub' }, 'Wachhalten bis (deutsche Uhrzeit)'),
+      h('div', { class: 'pa-min' }, h('input', { class: 'nm', type: 'time', value: time, oninput: (e) => { time = e.target.value; } }),
+        h('button', { class: 'btn good', onclick: () => (/^\d{1,2}:\d{2}$/.test(time) ? send({ time }) : toast('Bitte eine Uhrzeit wählen.', 'err')) }, '🛏️ Wachhalten')),
+      h('div', { class: 'row-actions' },
+        h('button', { class: 'btn ghost', onclick: () => send({ forever: true }) }, '♾️ Unbegrenzt'),
+        h('button', { class: 'btn ghost', onclick: () => send(null) }, 'Aus'),
+        h('button', { class: 'btn', onclick: () => closeModal('keep') }, 'Fertig')));
+  }, { mw: 460 });
 }
 
 function confirmLeave() {

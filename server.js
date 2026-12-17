@@ -24,6 +24,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PORT = Number(process.env.PORT || 3000);
 const MAX_SEATS = 9;
 const ROOM_TTL = 1000 * 60 * 60 * 24; // 24 h ohne Aktivität
+const KEEP_MAX = 1000 * 60 * 60 * 24 * 30; // Wachhalten höchstens 30 Tage am Stück (außer „unbegrenzt“)
 
 // Version der App = Prüfsumme aller Dateien in public/ – ändert sich mit jedem Update
 function appVersion() {
@@ -82,11 +83,35 @@ function addSeat(room, { name, token, bot = false, ...extra }) {
   return seat;
 }
 
+// ── Raum wachhalten ──
+// Ein Raum läuft sonst nach 24 h ohne Aktivität (und ohne verbundene Geräte) ab. Er bleibt bestehen, wenn
+//  - ein Admin am Raum teilnimmt (Platz mit Admin-Konto): dann unbegrenzt, solange das Spiel nicht vorbei ist, oder
+//  - ein Admin ihn bewusst wachhält: bis zu einer Uhrzeit (room.keep = Zeitpunkt in ms) oder unbegrenzt (room.keep = -1) –
+//    auch wenn niemand mehr online ist, nicht einmal der Admin.
+function hasAdminSeat(room) {
+  if (room.started && room.state?.phase === 'gameover') return false;
+  return room.seats.some((s) => {
+    if (s.bot || !s.pcode) return false;
+    const a = ACC.findCode(s.pcode);
+    return a ? ACC.isAdmin(a) : !!s.admin; // Konten noch nicht geladen (Server-Start): gemerktes Kennzeichen
+  });
+}
+const roomKept = (room, now = Date.now()) => room.keep === -1 || room.keep > now || hasAdminSeat(room);
+// Nächste Uhrzeit hh:mm in deutscher Zeit (heute, sonst morgen) als Zeitpunkt in ms
+function nextBerlinTime(hh, mm, now = Date.now()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map((x) => [x.type, x.value]));
+  const cur = Number(p.hour) * 60 + Number(p.minute);
+  let delta = (hh * 60 + mm - cur + 1440) % 1440;
+  if (delta === 0) delta = 1440;
+  return Math.floor(now / 60000) * 60000 + delta * 60000;
+}
+
 function roomView(room) {
   return {
     code: room.code, host: room.host, started: room.started, opts: room.opts,
     seats: room.seats.map((s) => ({ name: s.name, token: s.token, color: s.color, bot: s.bot, online: s.online > 0, avatar: s.avatar || null, skin: s.skin || 'silver', dice: s.dice || 'white', lvl: s.lvl || 0, pcode: s.pcode || null, admin: !!s.admin, team: Number.isInteger(s.team) ? s.team : null })),
     watchers: watcherList(room),
+    keep: room.keep || 0, keepAuto: hasAdminSeat(room),
   };
 }
 
@@ -110,7 +135,7 @@ function seatIndex(room, sec) {
 // ───────────────────────── Senden ─────────────────────────
 
 // Raum als Datensatz (ohne Verbindungen) – für Datei und versiegelte Sicherung
-const roomData = (r) => ({ code: r.code, created: r.created, touched: r.touched, host: r.host, seats: r.seats.map(({ chatRate, ...s }) => ({ ...s, online: 0 })), opts: r.opts, started: r.started, state: r.state, chat: (r.chat || []).slice(-40), chatSeq: r.chatSeq || 0 });
+const roomData = (r) => ({ code: r.code, created: r.created, touched: r.touched, keep: r.keep || 0, host: r.host, seats: r.seats.map(({ chatRate, ...s }) => ({ ...s, online: 0 })), opts: r.opts, started: r.started, state: r.state, chat: (r.chat || []).slice(-40), chatSeq: r.chatSeq || 0 });
 const roomSeal = (r) => (r._seal ||= ACC.seal({ k: 'room', r: roomData(r), at: Date.now() }));
 
 function sendTo(client, room, events = [], first = false) {
@@ -321,7 +346,7 @@ function loadRooms() {
   try {
     const list = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'rooms.json'), 'utf8'));
     for (const r of list) {
-      if (Date.now() - r.touched > ROOM_TTL) continue;
+      if (Date.now() - r.touched > ROOM_TTL && !roomKept(r)) continue;
       rooms.set(r.code, { ...r, clients: new Set(), botTimer: null });
       scheduleBot(rooms.get(r.code)); schedulePa(rooms.get(r.code));
     }
@@ -332,7 +357,7 @@ function loadRooms() {
 setInterval(() => {
   const now = Date.now();
   for (const [code, r] of rooms) {
-    if (r.clients.size === 0 && now - r.touched > ROOM_TTL) { clearTimeout(r.botTimer); rooms.delete(code); }
+    if (r.clients.size === 0 && now - r.touched > ROOM_TTL && !roomKept(r, now)) { clearTimeout(r.botTimer); rooms.delete(code); }
   }
 }, 1000 * 60 * 30).unref();
 
@@ -484,6 +509,22 @@ async function handleApi(req, res, url) {
           const list = [...rooms.values()].filter((r) => r.started && r.state && !r.state.over).map((r) => ({ code: r.code, round: r.state.round, players: r.seats.map((s) => ({ name: s.name, bot: !!s.bot, online: s.online > 0, avatar: s.avatar || null })), watchers: watcherList(r).length, touched: r.touched }))
             .sort((x, y) => y.touched - x.touched);
           return json(res, 200, { list });
+        }
+        if (body.op === 'roomKeep') {
+          // Raum wachhalten: until = { time: 'HH:MM' } | { forever: true } | null (aus)
+          const room = rooms.get(String(body.code || '').toUpperCase());
+          if (!room) return fail(res, 'Den Raum gibt es nicht mehr.', 404);
+          const u = body.until;
+          if (!u) room.keep = 0;
+          else if (u.forever === true) room.keep = -1;
+          else {
+            const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(u.time || ''));
+            if (!m) return fail(res, 'Uhrzeit bitte als HH:MM angeben.');
+            room.keep = Math.min(nextBerlinTime(Number(m[1]), Number(m[2])), Date.now() + KEEP_MAX);
+          }
+          console.log(`🛏 Raum ${room.code}: Wachhalten ${room.keep === -1 ? 'unbegrenzt' : room.keep ? 'bis ' + new Date(room.keep).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' }) : 'aus'} (von ${a.name})`);
+          saveSoon(); pushView(room);
+          return json(res, 200, { keep: room.keep, keepAuto: hasAdminSeat(room) });
         }
         return json(res, 200, await ACC.admin(a, body, isOnline));
       }
