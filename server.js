@@ -89,7 +89,7 @@ function addSeat(room, { name, token, bot = false, ...extra }) {
 //  - ein Admin ihn bewusst wachhält: bis zu einer Uhrzeit (room.keep = Zeitpunkt in ms) oder unbegrenzt (room.keep = -1) –
 //    auch wenn niemand mehr online ist, nicht einmal der Admin.
 function hasAdminSeat(room) {
-  if (room.started && room.state?.phase === 'gameover') return false;
+  if (!room.started || room.state?.phase === 'gameover') return false; // Lobby und beendete Spiele laufen normal ab
   return room.seats.some((s) => {
     if (s.bot || !s.pcode) return false;
     const a = ACC.findCode(s.pcode);
