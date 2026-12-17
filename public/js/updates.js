@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.9.2';
+export const VERSION = '1.9.3';
 export const UPDATES = [
+  {
+    v: '1.9.3', name: '', icon: '🔧', date: 'Dezember 2026',
+    intro: 'Kleine Korrekturen zum Akku-Update.',
+    items: [
+      ['🏷️', 'Sticker bleiben sichtbar', 'Mit dem Ruhezustand konnten Sticker bei offenem Fenster unsichtbar bleiben – jetzt erscheinen sie immer.'],
+      ['📱', 'Bildschirm-Sperre', 'Auch wenn Computer-Gegner oder andere Spieler weiterziehen, darf sich der Bildschirm nach 4 Minuten ohne deine Eingabe ausschalten.'],
+    ],
+  },
   {
     v: '1.9.2', name: '', icon: '🔋', date: 'Dezember 2026',
     intro: 'Mogul schont jetzt deinen Akku.',

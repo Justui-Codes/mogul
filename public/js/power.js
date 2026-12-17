@@ -21,10 +21,16 @@ function apply() {
   for (const fn of subs) { try { fn(c); } catch { /* */ } }
 }
 
-// Etwas passiert (Eingabe oder Spielereignis): wieder lebendig, Ruhe-Uhr neu starten
-export function activity() {
+// Auf dem Bildschirm tut sich etwas (z. B. Spielereignis): Deko wieder lebendig, Ruhe-Uhr neu starten.
+// Verlängert NICHT die Bildschirm-Sperre – die richtet sich nur nach echten Eingaben.
+export function poke() {
   if (idle) { idle = false; apply(); }
   clearTimeout(idleT); idleT = setTimeout(() => { idle = true; apply(); }, IDLE_MS);
+}
+
+// Eingabe des Spielers: wie poke(), außerdem bleibt der Bildschirm weiter wach
+export function activity() {
+  poke();
   clearTimeout(wakeT); wakeT = 0;
   if (wake) wakeT = setTimeout(releaseAwake, WAKE_MS);
   else if (inGame()) acquire();

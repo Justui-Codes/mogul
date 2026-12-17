@@ -1,5 +1,5 @@
 // Spielbildschirm: Zustand → Oberfläche, Ereignis-Animationen, Seitenleiste, Dialoge
-import { activity } from './power.js';
+import { poke } from './power.js';
 import { cityOn, applyCity } from './city.js';
 import { tfxOn, setTfx, xmasOn, setXmas } from './theme.js';
 import { TILES, GROUPS, GROUP_TILES, OWNABLE, fmt, BOT_NAMES, DICE } from './data.js';
@@ -171,7 +171,7 @@ function onSync(msg) {
 }
 
 async function pump() {
-  activity();
+  poke();
   if (G.playing) return;
   G.playing = true;
   pending(true);
