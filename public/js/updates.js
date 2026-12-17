@@ -3,8 +3,18 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.9.1';
+export const VERSION = '1.9.2';
 export const UPDATES = [
+  {
+    v: '1.9.2', name: '', icon: '🔋', date: 'Dezember 2026',
+    intro: 'Mogul schont jetzt deinen Akku.',
+    items: [
+      ['🔋', 'Viel weniger Stromverbrauch', 'Der Glanz auf dem Logo und der pulsierende Würfel-Knopf haben ständig neu gezeichnet – das ist behoben. Der Stadtverkehr auf dem Brett läuft sparsamer, und die Unschärfe hinter Fenstern und Leisten ist weg.'],
+      ['😴', 'Ruhe, wenn niemand hinschaut', 'Nach etwa 20 Sekunden ohne Eingabe, bei offenem Fenster oder wenn die App im Hintergrund ist, pausieren Schnee, Lichter, Stadtverkehr und Logo-Glanz. Beim nächsten Tippen geht es sofort weiter.'],
+      ['📱', 'Bildschirm darf ausgehen', 'Der Bildschirm bleibt im Spiel nur noch wach, solange du spielst – nach 4 Minuten ohne Eingabe darf er sich ausschalten.'],
+      ['⚙️', 'Neu: „Akku sparen“', 'In den Einstellungen gibt es den Schalter „Akku sparen“, der alle Deko-Bewegungen dauerhaft anhält. Gespielt wird ganz normal.'],
+    ],
+  },
   {
     v: '1.9.1', name: '', icon: '🎄', date: 'Dezember 2026',
     intro: 'Auch das App-Bild feiert mit.',

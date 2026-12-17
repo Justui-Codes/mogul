@@ -1,6 +1,7 @@
 // Stadt in der Brettmitte: gezeichnete Stadtkarte (Ringstraße, Park mit Teich, Platz mit Brunnen)
 // und – abschaltbar über „Stadtleben“ im Menü – fahrende Autos, Fußgänger und vorbeifliegende Vögel.
 import { ls } from './net.js';
+import { isCalm, onCalm } from './power.js';
 
 const R = { x: 7, y: 7, w: 86, h: 86, r: 9 }; // Ringstraße (in % der Brettmitte)
 const CAR_COLORS = ['#e2231a', '#2f6fdf', '#f5b70a', '#1f9d55', '#7c3aed', '#f97316'];
@@ -60,7 +61,9 @@ const carSvg = (c) => `<svg viewBox="0 0 20 10" aria-hidden="true"><rect x="1" y
 const walkerSvg = (skin, shirt) => `<svg viewBox="0 0 10 10" aria-hidden="true"><ellipse cx="5" cy="5" rx="3.6" ry="2.4" fill="${shirt}" stroke="rgba(0,0,0,.35)" stroke-width=".4"/><circle cx="5.4" cy="5" r="1.7" fill="${skin}" stroke="rgba(0,0,0,.3)" stroke-width=".3"/></svg>`;
 const birdSvg = `<svg viewBox="0 0 20 12" aria-hidden="true"><path class="wing" d="M10 6 Q5 0 0 3 Q5 4 10 7 Q15 4 20 3 Q15 0 10 6 Z" fill="#33363d"/><ellipse cx="10" cy="6.6" rx="1.3" ry="2.4" fill="#2a2d33"/></svg>`;
 
-const C = { root: null, layer: null, movers: [], raf: 0, last: 0, birdT: 0 };
+const C = { root: null, layer: null, movers: [], raf: 0, last: 0, birdT: 0, W: 0, H: 0, ro: null };
+const FRAME_MS = 33; // höchstens ~30 Bilder pro Sekunde – für Autos im Schritttempo reicht das, und der Akku dankt es
+const measure = () => { if (C.layer) { C.W = C.layer.clientWidth; C.H = C.layer.clientHeight; } };
 
 export function mountCity(center) {
   stopCity();
@@ -72,6 +75,7 @@ export function mountCity(center) {
   layer.className = 'city-life';
   map.append(layer);
   C.root = map; C.layer = layer; C.movers = [];
+  C.ro = new ResizeObserver(measure); C.ro.observe(layer);
   const L0 = pathLen(0);
   const add = (cls, html, d, speed, off) => { const el = document.createElement('i'); el.className = cls; el.innerHTML = html; layer.append(el); C.movers.push({ el, d, speed, off }); };
   // Autos fahren in beiden Richtungen (rechts und links der Mittellinie)
@@ -86,26 +90,34 @@ export function applyCity() {
   const on = cityOn();
   C.root.classList.toggle('alive', on);
   cancelAnimationFrame(C.raf); C.raf = 0;
-  if (on) { C.last = performance.now(); C.raf = requestAnimationFrame(tick); }
+  if (on && !isCalm()) { C.last = performance.now(); C.raf = requestAnimationFrame(tick); }
 }
 
-export function stopCity() { cancelAnimationFrame(C.raf); C.raf = 0; C.root = null; C.layer = null; C.movers = []; }
+export function stopCity() { cancelAnimationFrame(C.raf); C.raf = 0; C.ro?.disconnect(); C.ro = null; C.root = null; C.layer = null; C.movers = []; }
+
+// Ruht das Spiel (Hintergrund, Fenster offen, lange keine Eingabe), steht auch der Verkehr still
+onCalm((c) => {
+  if (!C.root) return;
+  for (const a of C.layer?.getAnimations() || []) { if (c) a.pause(); else a.play(); }
+  if (c) { cancelAnimationFrame(C.raf); C.raf = 0; } else applyCity();
+});
 
 function tick(now) {
   if (!C.root || !C.root.isConnected) { stopCity(); return; }
-  const dt = Math.min(0.1, (now - C.last) / 1000); C.last = now;
-  if (!document.hidden) {
-    for (const m of C.movers) {
-      m.d += m.speed * dt;
-      const [x, y] = ptAt(m.d, m.off), [x2, y2] = ptAt(m.d + Math.sign(m.speed) * .5, m.off);
-      const a = Math.atan2(y2 - y, x2 - x) * 180 / Math.PI;
-      m.el.style.left = x + '%'; m.el.style.top = y + '%';
-      m.el.style.transform = `translate(-50%, -50%) rotate(${a}deg)`;
-    }
-    C.birdT -= dt;
-    if (C.birdT <= 0) { C.birdT = 14 + Math.random() * 16; flock(); }
-  }
   C.raf = requestAnimationFrame(tick);
+  if (now - C.last < FRAME_MS) return;
+  const dt = Math.min(0.1, (now - C.last) / 1000); C.last = now;
+  if (!C.W) measure();
+  const kx = C.W / 100, ky = C.H / 100;
+  for (const m of C.movers) {
+    m.d += m.speed * dt;
+    const [x, y] = ptAt(m.d, m.off), [x2, y2] = ptAt(m.d + Math.sign(m.speed) * .5, m.off);
+    const a = Math.atan2(y2 - y, x2 - x) * 180 / Math.PI;
+    // nur transform (keine left/top): der Browser muss das Brett nicht jedes Mal neu berechnen
+    m.el.style.transform = `translate(${(x * kx).toFixed(1)}px, ${(y * ky).toFixed(1)}px) translate(-50%, -50%) rotate(${a.toFixed(1)}deg)`;
+  }
+  C.birdT -= dt;
+  if (C.birdT <= 0) { C.birdT = 14 + Math.random() * 16; flock(); }
 }
 
 // Ein kleiner Vogelschwarm fliegt quer über das Brett
@@ -120,9 +132,10 @@ function flock() {
     const dx = -i * 4, dy = (i % 2 ? 1 : -1) * i * 2.2;
     b.style.setProperty('--wing', (0.22 + Math.random() * .08) + 's');
     C.layer.append(b);
+    const px = (v) => ((v / 100) * (C.W || 1)).toFixed(1) + 'px', py = (v) => ((v / 100) * (C.H || 1)).toFixed(1) + 'px';
     const a = b.animate([
-      { left: (fromLeft ? -8 + dx : 108 - dx) + '%', top: y0 + dy + '%', transform: `translate(-50%,-50%) rotate(${ang + 90}deg)` },
-      { left: (fromLeft ? 108 + dx : -8 - dx) + '%', top: y1 + dy + '%', transform: `translate(-50%,-50%) rotate(${ang + 90}deg)` },
+      { transform: `translate(${px(fromLeft ? -8 + dx : 108 - dx)}, ${py(y0 + dy)}) translate(-50%,-50%) rotate(${ang + 90}deg)` },
+      { transform: `translate(${px(fromLeft ? 108 + dx : -8 - dx)}, ${py(y1 + dy)}) translate(-50%,-50%) rotate(${ang + 90}deg)` },
     ], { duration: 7000 + Math.random() * 2000, delay: i * 140, easing: 'linear', fill: 'both' });
     a.onfinish = () => b.remove();
   }

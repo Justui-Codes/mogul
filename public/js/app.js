@@ -16,6 +16,7 @@ import { openPolls, refreshPolls, onPoll, POLLS } from './polls.js';
 import { openUpdates, hasNew, VERSION, UPDATES } from './updates.js';
 import { stickerHtml, logoSvg } from './logo.js';
 import { tfxOn, setTfx, xmasOn, setXmas } from './theme.js';
+import { initPower, keepAwake, releaseAwake, ecoOn, setEco } from './power.js';
 import { tokOf, tokBadge, pawn, avatar, coinsEl, xpBar, tabs, num } from './ui.js';
 
 const A = { server: false, remote: null, local: null, room: null, you: -1, inGame: false, conn: null, screen: 'home', invites: [], invited: new Set(), lastKey: '', guest: false };
@@ -23,10 +24,12 @@ const presence = new Presence();
 const me = () => PF.activeProfile();
 
 addEventListener('pointerdown', () => unlock(), { once: false, passive: true });
+initPower(() => A.inGame);
 
 function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id);
   if (id === 'game') requestAnimationFrame(() => game.layout());
+  else releaseAwake();
 }
 
 // Eigene Designs (Brett, Tisch, Würfel) anwenden
@@ -295,8 +298,9 @@ function openSettings() {
       sw('🔊', 'Soundeffekte', isSfx(), (x) => setSfx(x)),
       sw('🎵', 'Musik', isMusic(), (x) => setMusic(x)),
       sw('✨', 'Effekte bei den Figuren', tfxOn(), (x) => setTfx(x)),
+      sw('🔋', 'Akku sparen', ecoOn(), (x) => setEco(x)),
       sw('❄️', 'Wintermodus', xmasOn(), (x) => setXmas(x))),
-      h('p', { class: 'sub' }, 'Ohne Figuren-Effekte bleiben die Figuren schlicht: keine Auren, Funken, Spuren oder Animationen. Der Wintermodus – Schnee auf Knöpfen und Brett, Tannen und Lichterketten – schaltet sich vom 1. Dezember bis 6. Januar von selbst ein. Hier kannst du ihn jederzeit aus- oder einschalten.'),
+      h('p', { class: 'sub' }, 'Ohne Figuren-Effekte bleiben die Figuren schlicht: keine Auren, Funken, Spuren oder Animationen. „Akku sparen“ hält zusätzlich alle Deko-Bewegungen an (Schnee, Hintergrund, Stadtverkehr, Logo-Glanz) – gespielt wird ganz normal. Der Wintermodus – Schnee auf Knöpfen und Brett, Tannen und Lichterketten – schaltet sich vom 1. Dezember bis 6. Januar von selbst ein. Hier kannst du ihn jederzeit aus- oder einschalten.'),
       h('div', { class: 'row-actions' }, h('button', { class: 'btn good', onclick: () => closeModal('settings') }, 'Fertig')));
   }, { mw: 460 });
 }
@@ -1384,12 +1388,6 @@ function confirmAdmin(title, text, fn) {
 
 // ═════════════════════════ Start ═════════════════════════
 
-let wake = null;
-async function keepAwake() {
-  try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch { /* nicht verfügbar */ }
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && A.inGame) keepAwake(); });
-
 // ═════════════════════════ Automatische Updates ═════════════════════════
 // Die App fragt regelmäßig und beim Zurückkehren (auch als Home-Bildschirm-App) nach der Server-Version.
 // Gibt es eine neue, lädt sie sich neu – mitten im Spiel erst auf Knopfdruck oder danach, und es geht genau dort weiter.
@@ -1432,7 +1430,7 @@ async function reloadNow() {
   try { await Promise.race([PF.flush(), new Promise((ok) => setTimeout(ok, 1500))]); } catch { /* */ }
   location.reload();
 }
-setInterval(() => checkUpdate(true), 90000);
+setInterval(() => { if (!document.hidden) checkUpdate(true); }, 90000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 addEventListener('focus', () => checkUpdate());
 addEventListener('pageshow', () => checkUpdate());

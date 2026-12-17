@@ -18,7 +18,7 @@ export function applyTheme() {
   let snow = document.getElementById('snow');
   if (x && !snow) {
     snow = document.createElement('div'); snow.id = 'snow'; snow.setAttribute('aria-hidden', 'true');
-    const n = 46;
+    const n = 28;
     for (let i = 0; i < n; i++) {
       const f = document.createElement('i');
       f.textContent = i % 5 === 0 ? '❄' : '•';
@@ -48,19 +48,21 @@ function tree(x, y, s, k) {
     g += `<path d="M${-w} ${bt} Q${-w * 0.5} ${bt - 9} ${-w * 0.25} ${bt + 3} Q0 ${bt - 8} ${w * 0.25} ${bt + 3} Q${w * 0.5} ${bt - 9} ${w} ${bt} Q0 ${bt + 13} ${-w} ${bt} Z" fill="#f8fbff"/>`;
     g += `<path d="M0 ${t} L${w * 0.32} ${t + hgt * 0.42} Q0 ${t + hgt * 0.32} ${-w * 0.32} ${t + hgt * 0.42} Z" fill="#f8fbff"/>`;
   });
-  const cols = ['#ef4444', '#facc15', '#38bdf8', '#f472b6', '#4ade80'];
+  const cols = ['#ef4444', '#facc15', '#38bdf8', '#f472b6', '#4ade80'], grp = ['', '', ''];
   for (let i = 0; i < 11; i++) {
     const r = i / 10, yy = 34 + r * 116, ww = (12 + r * 66) * (i % 2 ? 0.55 : -0.5);
-    g += `<circle class="xl l${(i + k) % 3}" cx="${ww.toFixed(1)}" cy="${yy.toFixed(1)}" r="4.2" fill="${cols[(i + k) % cols.length]}"/>`;
+    grp[(i + k) % 3] += `<circle cx="${ww.toFixed(1)}" cy="${yy.toFixed(1)}" r="4.2" fill="${cols[(i + k) % cols.length]}"/>`;
   }
+  // Lichter in 3 Gruppen, die abwechselnd blinken (statt jedes Lämpchen einzeln zu animieren – das spart viel Rechenzeit)
+  g += grp.map((c, n) => `<g class="xlg l${n}">${c}</g>`).join('');
   g += `<path class="xstar" d="M0 -14 L4.5 -4 L15 -3.5 L7 3.5 L9.5 14 L0 8.5 L-9.5 14 L-7 3.5 L-15 -3.5 L-4.5 -4 Z" fill="#fde047"/></g>`;
   return g;
 }
 function winterScene() {
-  const bulbs = [];
+  const bulbs = ['', '', ''];
   const cols = ['#ef4444', '#facc15', '#38bdf8', '#f472b6', '#4ade80'];
-  for (let i = 0; i < 26; i++) { const x = 20 + i * 38.4, y = 14 + Math.sin((i / 25) * Math.PI * 6) * 6 + 10; bulbs.push(`<g class="xl l${i % 3}"><rect x="${x - 2}" y="${y - 6}" width="4" height="5" fill="#334155"/><ellipse cx="${x}" cy="${y + 4}" rx="5" ry="7" fill="${cols[i % cols.length]}"/></g>`); }
-  return `<svg class="xm-garland" viewBox="0 0 1000 40" preserveAspectRatio="none"><path d="M0 18 Q 83 38 166 18 T 333 18 T 500 18 T 666 18 T 833 18 T 1000 18" fill="none" stroke="#14532d" stroke-width="3"/>${bulbs.join('')}</svg>`
+  for (let i = 0; i < 26; i++) { const x = 20 + i * 38.4, y = 14 + Math.sin((i / 25) * Math.PI * 6) * 6 + 10; bulbs[i % 3] += `<rect x="${x - 2}" y="${y - 6}" width="4" height="5" fill="#334155"/><ellipse cx="${x}" cy="${y + 4}" rx="5" ry="7" fill="${cols[i % cols.length]}"/>`; }
+  return `<svg class="xm-garland" viewBox="0 0 1000 40" preserveAspectRatio="none"><path d="M0 18 Q 83 38 166 18 T 333 18 T 500 18 T 666 18 T 833 18 T 1000 18" fill="none" stroke="#14532d" stroke-width="3"/>${bulbs.map((c, n) => `<g class="xlg l${n}">${c}</g>`).join('')}</svg>`
     + `<svg class="xm-trees left" viewBox="0 0 300 260" preserveAspectRatio="xMinYMax meet">${tree(80, 40, 1.15, 0)}${tree(210, 110, .72, 1)}</svg>`
     + `<svg class="xm-trees right" viewBox="0 0 300 260" preserveAspectRatio="xMaxYMax meet">${tree(220, 40, 1.15, 2)}${tree(92, 110, .72, 0)}</svg>`
     + `<svg class="xm-ground" viewBox="0 0 1000 80" preserveAspectRatio="none"><path d="M0 40 Q 120 10 260 34 T 520 30 T 780 26 T 1000 34 V80 H0 Z" fill="#e8f1ff"/><path d="M0 56 Q 160 36 330 52 T 680 48 T 1000 54 V80 H0 Z" fill="#fff"/></svg>`;

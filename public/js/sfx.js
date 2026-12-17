@@ -32,8 +32,16 @@ export function setMusic(on) {
   if (on) { unlock(); startMusic(); } else stopMusic();
 }
 
+// Ohne Ton legt sich die Audio-Hardware schlafen (spart Akku), beim nächsten Klang wacht sie wieder auf
+let sleepT = 0;
+function audioAwake() {
+  clearTimeout(sleepT);
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  if (!musicOn) sleepT = setTimeout(() => { if (!musicOn && ctx) ctx.suspend().catch(() => {}); }, 8000);
+}
 function tone(freq, dur, o = {}) {
   if (!ctx || !sfxOn) return;
+  audioAwake();
   const t = ctx.currentTime + (o.at || 0);
   const osc = ctx.createOscillator(), g = ctx.createGain();
   osc.type = o.type || 'sine';
@@ -48,6 +56,7 @@ function tone(freq, dur, o = {}) {
 
 function noise(dur, o = {}) {
   if (!ctx || !sfxOn) return;
+  audioAwake();
   const t = ctx.currentTime + (o.at || 0);
   const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
   const f = ctx.createBiquadFilter(); f.type = o.type || 'bandpass'; f.Q.value = o.q ?? 1;
@@ -141,4 +150,4 @@ function startMusic() {
     while (nextT < ctx.currentTime + 0.4) { scheduleStep(nextT, step); nextT += SPB / 2; step++; }
   }, 120);
 }
-function stopMusic() { clearInterval(musicTimer); musicTimer = null; }
+function stopMusic() { clearInterval(musicTimer); musicTimer = null; if (ctx) { clearTimeout(sleepT); sleepT = setTimeout(() => { if (!musicOn && ctx) ctx.suspend().catch(() => {}); }, 3000); } }

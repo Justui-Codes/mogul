@@ -94,6 +94,12 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 - Winter mode is the `mogul.xmas` setting in `theme.js` (auto from 1 Dec to 6 Jan). Under `body.xmas` the CSS adds snow caps, a snowy board and the `#xmscene` layer (trees, garland, ground) inserted before `#app` so it stays behind the UI.
 - App icons come from `tools/make-icons.cjs`, which also writes a Christmas set to `public/icons/xmas/`. `serveStatic` in server.js serves that set for `/icons/*.png` from 1 Dec to 6 Jan (Berlin time).
 
+## Battery
+
+- `public/js/power.js` sets `body.calm` when the page is hidden, a modal is open, there was no input for ~20 s, or the "Akku sparen" setting (`mogul.eco`) is on. `body.calm` pauses only the endless decorative loops (list at the end of `style.css`); short animations (toasts, modals, cards) must keep running. `onCalm` lets JS loops (the city in `city.js`) stop too. `activity()` is called on input and from `pump()`.
+- The screen wake lock lives in `power.js` too: requested in a game, released when leaving it and after 4 min without input.
+- Avoid in always-on UI: `backdrop-filter`, animated `filter`/`box-shadow`/`stroke-dashoffset`, many separate SVG child animations (group them, as the tree lights are), `left`/`top` animations. `sfx.js` suspends the AudioContext 8 s after the last sound when music is off.
+
 ## Real-money items (secret tokens, stickers, gifts)
 
 - Any catalog item with `eur` (cents) is real-money only: secret tokens (`secret: true`) and stickers (`STICKERS` in `data.js`, catalog `sticker`). Admins can grant them per account in the in-app admin menu (`unlockPaid`, `paidItem`).
