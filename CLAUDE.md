@@ -15,7 +15,9 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 ```
 
 - There are no unit tests. Rule changes are verified with `test/sim.js`, plus small ad-hoc Node scripts that import `public/js/engine.js` directly and call `createGame` / `apply`.
-- UI changes are checked with Playwright scripts against a local server.
+- UI changes are checked with Playwright scripts against a local server. Playwright and Chromium are installed globally (`NODE_PATH=$(npm root -g) node script.cjs`). Browser code can be driven directly from a page via dynamic imports, e.g. `await import('./js/profile.js')` and `(await import('./js/game.js'))._debug` for the current game session.
+- Use a fresh `PORT` and `DATA_DIR` for each test server run: stale servers keep ports busy, and registering many test accounts trips the "Zu viele neue Konten" rate limit.
+- `node tools/make-icons.cjs` regenerates the PNG app icons (normal and Christmas). `tools/bundle.cjs` builds the gitignored `dist/`.
 
 ## Architecture
 
@@ -64,7 +66,7 @@ PORT=3923 DATA_DIR=/tmp/mogul-data node server.js   # isolated local server with
 1. Bump `VERSION` in `public/js/updates.js` and add an `UPDATES` entry at the top.
    - Small updates increment the patch number and use `name: ''`, which shows as "Kleines Update".
    - Named releases are reserved for big updates.
-2. Bump `CACHE` in `public/sw.js` (`mogul-vNN`) so installed PWAs refresh.
+2. Bump `CACHE` in `public/sw.js` (`mogul-vNN`) so installed PWAs refresh. A new JS module must also be added to the `ASSETS` list there, or it is missing offline.
 3. Update the in-game rules text in `game.js` if rules changed.
 
 **Deployment.**
