@@ -261,7 +261,8 @@ export const DICE = [
 // Seltenheit nach Preis
 // Sticker für Chat und Nachrichten – gegen Echtgeld, mit Vorschau im Shop
 export const STICKERS = [
-  { id: 'logo', name: 'Mogul-Logo', price: SECRET, eur: 99, desc: 'Unser offizielles Logo als Sticker – für den Spiel-Chat und deine Nachrichten' },
+  { id: 'logo', name: 'Mogul-Logo', price: SECRET, eur: 299, desc: 'Unser offizielles Logo als Sticker – für den Spiel-Chat und deine Nachrichten' },
+  { id: 'crown', name: 'Goldene Krone', price: SECRET + 1, eur: 99, desc: 'Die Krone für echte Moguln: Gold, Edelsteine und Glanz – für den Spiel-Chat und deine Nachrichten' },
 ];
 export const RARITY = [
   { id: 'free', name: 'Standard', min: 0 }, { id: 'common', name: 'Gewöhnlich', min: 1 }, { id: 'rare', name: 'Selten', min: 1500 },

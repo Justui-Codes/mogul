@@ -50,7 +50,35 @@ export function logoSvg() { const k = 'l' + (++seq).toString(36); return SVG.rep
 // Text einer Nachricht, der einen Sticker meint. Der Server lässt ihn nur zu, wenn der Absender den Sticker besitzt.
 export const stickerText = (id) => `[sticker:${id}]`;
 export const stickerOf = (text) => { const m = /^\[sticker:([a-z0-9]+)\]$/.exec(String(text || '').trim()); return m ? m[1] : null; };
-const ART = { logo: logoSvg };
+// Goldene Krone: bewusst ohne Animation (Akku) – der Glanz ist aufgemalt
+const CROWN = `<svg class="mlogo mcrown" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Goldene Krone">
+<defs>
+  <radialGradient id="cb@" cx="50%" cy="28%" r="90%"><stop offset="0" stop-color="#14b8a6"/><stop offset=".5" stop-color="#0b4a5e"/><stop offset="1" stop-color="#050f26"/></radialGradient>
+  <linearGradient id="cg@" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c2"/><stop offset=".4" stop-color="#ffd84a"/><stop offset="1" stop-color="#e0890f"/></linearGradient>
+  <radialGradient id="rb@" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffb3c1"/><stop offset=".5" stop-color="#ef2f55"/><stop offset="1" stop-color="#8f1030"/></radialGradient>
+  <radialGradient id="sb@" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#bfe3ff"/><stop offset=".5" stop-color="#2f7df0"/><stop offset="1" stop-color="#143a99"/></radialGradient>
+  <radialGradient id="eb@" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#c8ffe0"/><stop offset=".5" stop-color="#22c55e"/><stop offset="1" stop-color="#0b6b3c"/></radialGradient>
+  <clipPath id="cc@"><rect width="512" height="512" rx="110"/></clipPath>
+</defs>
+<g clip-path="url(#cc@)">
+  <rect width="512" height="512" fill="url(#cb@)"/>
+  <g opacity=".12" fill="#fff">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<polygon points="256,300 ${256 + 420 * Math.cos((i * Math.PI) / 4 - 0.12)},${300 + 420 * Math.sin((i * Math.PI) / 4 - 0.12)} ${256 + 420 * Math.cos((i * Math.PI) / 4 + 0.12)},${300 + 420 * Math.sin((i * Math.PI) / 4 + 0.12)}"/>`).join('')}</g>
+  <ellipse cx="256" cy="440" rx="170" ry="22" fill="#000" opacity=".3"/>
+  <g stroke="#8a4a00" stroke-width="10" stroke-linejoin="round">
+    <path d="M104 352 L84 168 L184 256 L256 112 L328 256 L428 168 L408 352 Z" fill="url(#cg@)"/>
+    <rect x="98" y="336" width="316" height="76" rx="22" fill="url(#cg@)"/>
+    <circle cx="84" cy="156" r="22" fill="url(#cg@)"/><circle cx="256" cy="98" r="26" fill="url(#cg@)"/><circle cx="428" cy="156" r="22" fill="url(#cg@)"/>
+  </g>
+  <path d="M120 350 L104 200 L186 272 L256 150" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="374" r="26" fill="url(#rb@)" stroke="#6b0f26" stroke-width="6"/><circle cx="248" cy="366" r="7" fill="#fff" opacity=".8"/>
+  <circle cx="170" cy="374" r="17" fill="url(#sb@)" stroke="#0f2a74" stroke-width="5"/><circle cx="342" cy="374" r="17" fill="url(#eb@)" stroke="#064d2a" stroke-width="5"/>
+  <circle cx="256" cy="98" r="9" fill="url(#rb@)"/><circle cx="84" cy="156" r="8" fill="url(#sb@)"/><circle cx="428" cy="156" r="8" fill="url(#eb@)"/>
+  ${[[70, 90, 20], [450, 70, 16], [440, 300, 22], [62, 330, 14], [360, 60, 12]].map(([x, y, r]) => `<path d="M${x} ${y - r} L${x + r * 0.28} ${y - r * 0.28} L${x + r} ${y} L${x + r * 0.28} ${y + r * 0.28} L${x} ${y + r} L${x - r * 0.28} ${y + r * 0.28} L${x - r} ${y} L${x - r * 0.28} ${y - r * 0.28} Z" fill="#fff" opacity=".85"/>`).join('')}
+</g>
+<rect x="3" y="3" width="506" height="506" rx="110" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="6"/>
+</svg>`;
+const crownSvg = () => CROWN.replace(/@/g, 'k' + (++seq).toString(36));
+const ART = { logo: logoSvg, crown: crownSvg };
 export function stickerHtml(id) { return ART[id] ? ART[id]() : '🏷️'; }
 // Kurzer Text für Vorschauen und Hinweise
 export const plainText = (text) => (stickerOf(text) ? '🏷️ Sticker' : text);

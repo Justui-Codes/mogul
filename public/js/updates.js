@@ -3,8 +3,16 @@ import { h, openModal, closeModal } from './dom.js';
 import { ls } from './net.js';
 import { sfx } from './sfx.js';
 
-export const VERSION = '1.9.3';
+export const VERSION = '1.9.4';
 export const UPDATES = [
+  {
+    v: '1.9.4', name: '', icon: '👑', date: 'Dezember 2026',
+    intro: 'Ein neuer besonderer Sticker.',
+    items: [
+      ['👑', 'Neuer Sticker: Goldene Krone', 'Gold, Edelsteine und Glanz – für den Spiel-Chat und deine Nachrichten. Zu finden im Shop unter „Sticker“ für 0,99 €, du kannst ihn auch verschenken.'],
+      ['🏷️', 'Mogul-Logo-Sticker', 'Der Mogul-Logo-Sticker kostet jetzt 2,99 €. Wer ihn schon besitzt, behält ihn natürlich.'],
+    ],
+  },
   {
     v: '1.9.3', name: '', icon: '🔧', date: 'Dezember 2026',
     intro: 'Kleine Korrekturen zum Akku-Update.',
